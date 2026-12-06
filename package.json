@@ -13,7 +13,7 @@
         "check": "vp check",
         "check:fix": "vp check --fix",
         "dev:schedule": "go run . schedule:work",
-        "dev:shop": "npm --prefix vitrina run dev -- --port 4321"
+        "dev:shop": "npm --prefix vitrina run dev"
     },
     "dependencies": {
         "@fontsource-variable/bricolage-grotesque": "^5.3.0",
