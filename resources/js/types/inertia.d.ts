@@ -7,7 +7,7 @@ declare module '@inertiajs/core' {
         auth: { user: User | null };
         name: string;
         status?: string | null;
-        flash: { toast?: string };
+        flash?: { toast?: string };
         errors: Record<string, string>;
     }
 }

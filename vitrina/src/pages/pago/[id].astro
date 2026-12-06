@@ -1,0 +1,33 @@
+---
+import Base from '../../layouts/Base.astro';
+import Payment from '../../components/react/Payment';
+import { api } from '../../lib/api';
+import { ApiError } from '../../lib/errors';
+import type { Order } from '../../lib/types';
+
+const id = Astro.params.id ?? '';
+const token = Astro.url.searchParams.get('token') ?? '';
+
+// The secret token in the link is the only way in: without it, the order does not exist.
+if (!/^\d+$/.test(id) || token === '') {
+    Astro.response.status = 404;
+
+    return Astro.rewrite('/404');
+}
+
+let order: Order;
+
+try {
+    order = await api<Order>(`/api/orders/${id}?token=${encodeURIComponent(token)}`);
+} catch (error) {
+    const hidden = error instanceof ApiError && error.status === 404;
+
+    Astro.response.status = hidden ? 404 : 502;
+
+    return Astro.rewrite(hidden ? '/404' : '/503');
+}
+---
+
+<Base title={`Pagar el pedido ${order.code}`}>
+    <Payment client:load order={order} token={token} />
+</Base>

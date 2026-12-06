@@ -94,6 +94,7 @@ type Customer struct {
 
 type Item struct {
 	ProductName string          `json:"product_name"`
+	Kind        string          `json:"kind"`
 	Size        string          `json:"size"`
 	UnitPrice   numeric.Decimal `json:"unit_price"`
 	Quantity    int64           `json:"quantity"`
@@ -141,11 +142,16 @@ func NewOrder(order models.Order) Order {
 
 	for _, item := range order.Items {
 		var image *string
+		kind := ""
 		if item.Product != nil {
 			image = imageURL(item.Product.Cover())
+			if item.Product.Category != nil {
+				kind = item.Product.Category.Slug
+			}
 		}
 		page.Items = append(page.Items, Item{
 			ProductName: item.ProductName,
+			Kind:        kind,
 			Size:        item.Size,
 			UnitPrice:   money(item.UnitPrice),
 			Quantity:    item.Quantity,

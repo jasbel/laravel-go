@@ -100,6 +100,9 @@ func loadOrder(r *web.Request, order *models.Order) error {
 	if err := model.LoadQuery(r, order, "items.product.images", models.ImagesInOrder); err != nil {
 		return err
 	}
+	if err := model.Load(r, order, "items.product.category"); err != nil {
+		return err
+	}
 
 	return model.Load(r, order, "payments")
 }

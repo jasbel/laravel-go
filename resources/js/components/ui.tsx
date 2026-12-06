@@ -1,6 +1,11 @@
-import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAttributes, TextareaHTMLAttributes } from 'react';
+import type {
+    ButtonHTMLAttributes,
+    InputHTMLAttributes,
+    ReactNode,
+    SelectHTMLAttributes,
+    TextareaHTMLAttributes,
+} from 'react';
 import { Link } from '@inertiajs/react';
-import type { Visit } from '@inertiajs/core';
 
 import type { Tone } from '@/lib/format';
 
@@ -30,25 +35,32 @@ const buttonVariants = {
     danger: 'border-thread/50 text-thread-dark hover:bg-thread hover:text-paper',
 };
 
-export function Button({ variant = 'secondary', size = 'md', className = '', type = 'button', href, ...props }: ButtonProps) {
+export function Button({
+    variant = 'secondary',
+    size = 'md',
+    className = '',
+    type = 'button',
+    href,
+    ...props
+}: ButtonProps) {
     const classes = `inline-flex items-center justify-center gap-2 border font-semibold transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50 ${
         size === 'sm' ? 'px-3 py-1 text-xs' : 'px-4 py-2 text-sm'
     } ${buttonVariants[variant]} ${className}`;
 
     if (href) {
-        return <Link href={href} className={classes} />;
+        return (
+            <Link href={href} className={classes}>
+                {props.children}
+            </Link>
+        );
     }
 
     return <button type={type} className={classes} {...props} />;
 }
 
-/** Asks before a form does something that can't be undone. */
+/** Asks before a form does something that can't be undone; returning false from onBefore cancels it. */
 export function useConfirm(message: string) {
-    return (visit: Visit) => {
-        if (!window.confirm(message)) {
-            visit.cancel();
-        }
-    };
+    return () => window.confirm(message);
 }
 
 type FieldProps = { label: string; error?: string; hint?: string; className?: string; children: ReactNode };
@@ -82,7 +94,17 @@ export function Select({ className = '', ...props }: SelectHTMLAttributes<HTMLSe
     return <select className={`${control} ${className}`} {...props} />;
 }
 
-export function Card({ title, children, actions, className = '' }: { title?: string; children: ReactNode; actions?: ReactNode; className?: string }) {
+export function Card({
+    title,
+    children,
+    actions,
+    className = '',
+}: {
+    title?: string;
+    children: ReactNode;
+    actions?: ReactNode;
+    className?: string;
+}) {
     return (
         <section className={`border border-ink/15 bg-paper ${className}`}>
             {title && (
@@ -96,7 +118,15 @@ export function Card({ title, children, actions, className = '' }: { title?: str
     );
 }
 
-export function PageHeader({ title, description, actions }: { title: string; description?: string; actions?: ReactNode }) {
+export function PageHeader({
+    title,
+    description,
+    actions,
+}: {
+    title: string;
+    description?: string;
+    actions?: ReactNode;
+}) {
     return (
         <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
             <div>
@@ -118,7 +148,13 @@ export function Stat({ label, value, to }: { label: string; value: ReactNode; to
 
     return (
         <div className="seam pt-4">
-            {to ? <Link href={to} className="block transition-opacity hover:opacity-70">{body}</Link> : body}
+            {to ? (
+                <Link href={to} className="block transition-opacity hover:opacity-70">
+                    {body}
+                </Link>
+            ) : (
+                body
+            )}
         </div>
     );
 }
@@ -137,7 +173,11 @@ export function Thumb({ src, alt, className = '' }: { src?: string | null; alt: 
     return src ? (
         <img src={src} alt={alt} className={`bg-linen object-cover ${className}`} />
     ) : (
-        <span role="img" aria-label={alt} className={`flex items-center justify-center bg-linen font-display text-xs font-bold text-ink-soft/70 uppercase ${className}`}>
+        <span
+            role="img"
+            aria-label={alt}
+            className={`flex items-center justify-center bg-linen font-display text-xs font-bold text-ink-soft/70 uppercase ${className}`}
+        >
             {alt.slice(0, 2)}
         </span>
     );

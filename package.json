@@ -2,7 +2,7 @@
     "private": true,
     "type": "module",
     "scripts": {
-        "dev": "concurrently --kill-others --names server,queue,vite --prefix-colors blue,green,magenta \"npm run dev:server\" \"npm run dev:queue\" \"npm run dev:vite\"",
+        "dev": "concurrently --kill-others --names server,queue,vite,schedule,shop --prefix-colors blue,green,magenta,yellow,cyan \"npm run dev:server\" \"npm run dev:queue\" \"npm run dev:vite\" \"npm run dev:schedule\" \"npm run dev:shop\"",
         "dev:server": "go run github.com/air-verse/air@v1.67.4",
         "dev:queue": "go run github.com/air-verse/air@v1.67.4 -tmp_dir storage/framework/air-queue -build.args_bin queue:work",
         "dev:vite": "vp dev",
@@ -11,7 +11,9 @@
         "ssr": "node bootstrap/ssr/app.js",
         "types:check": "tsc --noEmit",
         "check": "vp check",
-        "check:fix": "vp check --fix"
+        "check:fix": "vp check --fix",
+        "dev:schedule": "go run . schedule:work",
+        "dev:shop": "npm --prefix vitrina run dev -- --port 4321"
     },
     "dependencies": {
         "@fontsource-variable/bricolage-grotesque": "^5.3.0",

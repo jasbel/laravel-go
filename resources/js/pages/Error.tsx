@@ -14,8 +14,13 @@ export default function Error({ error }: { error: { status: number; message: str
             <main className="relative z-10 max-w-md border border-paper/20 bg-paper p-10 text-ink">
                 <span className="tag text-thread-dark">{error.status}</span>
                 <h1 className="mt-4 font-display text-4xl font-bold tracking-tight">{error.message}</h1>
-                <p className="mt-3 text-sm text-ink-soft">{reasons[error.status] ?? 'Vuelve al panel para continuar.'}</p>
-                <a href="/" className="mt-6 inline-block text-sm font-semibold text-thread-dark underline decoration-thread/50 underline-offset-4">
+                <p className="mt-3 text-sm text-ink-soft">
+                    {reasons[error.status] ?? 'Vuelve al panel para continuar.'}
+                </p>
+                <a
+                    href="/"
+                    className="mt-6 inline-block text-sm font-semibold text-thread-dark underline decoration-thread/50 underline-offset-4"
+                >
                     Ir al panel
                 </a>
             </main>

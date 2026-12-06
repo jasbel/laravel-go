@@ -1,0 +1,108 @@
+---
+import Base from '../layouts/Base.astro';
+import Placeholder from '../components/Placeholder.astro';
+import ProductCard from '../components/ProductCard.astro';
+import { api } from '../lib/api';
+import { ApiError } from '../lib/errors';
+import { asset } from '../lib/format';
+import type { Catalog } from '../lib/types';
+
+let catalog: Catalog;
+
+try {
+    catalog = await api<Catalog>('/api/catalog');
+} catch (error) {
+    Astro.response.status = error instanceof ApiError ? error.status : 502;
+
+    return Astro.rewrite('/503');
+}
+
+const featured = catalog.products.filter((product) => product.in_stock).slice(0, 4);
+const [first, second] = featured;
+---
+
+<Base title="Camisas y poleras" categories={catalog.categories}>
+    <section class="mx-auto max-w-7xl px-6 pt-12 pb-20 lg:grid lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:items-center lg:gap-12">
+        <div>
+            <p class="tag reveal text-thread-dark">Taller textil · Bolivia</p>
+            <h1 class="reveal mt-6 font-display text-[clamp(3rem,8.5vw,7.5rem)] leading-[0.9] font-extrabold tracking-[-0.035em]" style="--i: 1">
+                Prendas que<br />
+                <em class="font-medium text-thread">duran</em> más<br />
+                que la moda.
+            </h1>
+            <p class="reveal mt-6 max-w-lg text-lg text-ink-soft" style="--i: 2">
+                Camisas de algodón y poleras de corte bueno. Pagas con QR desde la app de tu banco y verificamos tu pago antes de preparar el pedido.
+            </p>
+            <div class="reveal mt-8 flex flex-wrap gap-3" style="--i: 3">
+                <a href="/productos" class="btn btn-primary">Ver la tienda</a>
+                <a href="#como-pagas" class="btn btn-secondary">Cómo pagas con QR</a>
+            </div>
+        </div>
+
+        <div class="reveal relative mt-12 hidden h-[520px] lg:mt-0 lg:block" style="--i: 2">
+            <div class="absolute top-0 right-24 aspect-[3/4] w-64 rotate-[-6deg] overflow-hidden bg-linen shadow-2xl shadow-ink/20">
+                {first && (first.image ? <img src={asset(first.image)} alt={first.name} class="h-full w-full object-cover" /> : <Placeholder name={first.name} kind={first.category.slug} />)}
+            </div>
+            <div class="absolute top-28 right-0 aspect-[3/4] w-60 rotate-[5deg] overflow-hidden bg-linen shadow-2xl shadow-ink/20">
+                {second && (second.image ? <img src={asset(second.image)} alt={second.name} class="h-full w-full object-cover" /> : <Placeholder name={second.name} kind={second.category.slug} />)}
+            </div>
+            <svg class="pointer-events-none absolute -top-10 -left-6 h-[120%] w-[120%] text-thread/40" viewBox="0 0 400 500" fill="none" aria-hidden="true">
+                <path d="M30 470 C 60 300, 120 360, 150 220 S 260 60, 380 30" stroke="currentColor" stroke-width="1.5" stroke-dasharray="6 6"></path>
+            </svg>
+        </div>
+    </section>
+
+    <section class="border-y border-ink/15 bg-linen/60">
+        <div class="mx-auto grid max-w-7xl gap-px sm:grid-cols-2">
+            {
+                catalog.categories.map((category, index) => (
+                    <a
+                        href={`/productos?categoria=${category.slug}`}
+                        class="reveal group flex items-end justify-between gap-6 bg-paper px-6 py-10 transition-colors hover:bg-paper/70 sm:px-10"
+                        style={`--i: ${index + 3}`}
+                    >
+                        <div>
+                            <p class="text-xs font-semibold tracking-wider text-ink-soft uppercase">{category.products_count ?? 0} productos</p>
+                            <h2 class="mt-1 font-display text-5xl font-extrabold tracking-tight transition-colors group-hover:text-thread-dark">{category.name}</h2>
+                        </div>
+                        <span class="font-display text-3xl text-thread transition-transform duration-300 group-hover:translate-x-2">→</span>
+                    </a>
+                ))
+            }
+        </div>
+    </section>
+
+    <section class="mx-auto max-w-7xl px-6 py-20">
+        <div class="flex flex-wrap items-end justify-between gap-4">
+            <h2 class="font-display text-4xl font-extrabold tracking-tight">Novedades</h2>
+            <a href="/productos" class="text-sm font-semibold text-thread-dark underline-offset-4 hover:underline">Ver todo →</a>
+        </div>
+        <div class="mt-8 grid gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-4">
+            {featured.map((product, index) => (
+                <ProductCard product={product} index={index} />
+            ))}
+        </div>
+    </section>
+
+    <section id="como-pagas" class="seam mx-auto max-w-7xl px-6 py-20">
+        <h2 class="font-display text-4xl font-extrabold tracking-tight">Cómo pagas</h2>
+        <p class="mt-2 max-w-2xl text-ink-soft">Sin tarjeta y sin registrarte. Solo tu app de banco.</p>
+        <ol class="mt-10 grid gap-6 md:grid-cols-3">
+            <li class="reveal border border-ink/15 bg-paper p-6" style="--i: 0">
+                <span class="font-display text-5xl font-extrabold text-thread">01</span>
+                <h3 class="mt-3 font-display text-xl font-bold">Elige y confirma</h3>
+                <p class="mt-1 text-sm text-ink-soft">Agrega camisas o poleras al carrito y deja tu nombre y correo. El stock queda apartado para ti.</p>
+            </li>
+            <li class="reveal border border-ink/15 bg-paper p-6" style="--i: 1">
+                <span class="font-display text-5xl font-extrabold text-thread">02</span>
+                <h3 class="mt-3 font-display text-xl font-bold">Escanea el QR</h3>
+                <p class="mt-1 text-sm text-ink-soft">Paga el monto exacto desde la app de cualquier banco. El QR sirve por 15 minutos.</p>
+            </li>
+            <li class="reveal border border-ink/15 bg-paper p-6" style="--i: 2">
+                <span class="font-display text-5xl font-extrabold text-thread">03</span>
+                <h3 class="mt-3 font-display text-xl font-bold">Verificamos tu pago</h3>
+                <p class="mt-1 text-sm text-ink-soft">Consultamos al banco en segundos. Si algo no cuadra, revisamos tu comprobante a mano.</p>
+            </li>
+        </ol>
+    </section>
+</Base>

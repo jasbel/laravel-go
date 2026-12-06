@@ -14,7 +14,7 @@ export default function AppLayout({ title, children }: { title: string; children
     const { url, props } = usePage();
     const user = props.auth.user;
     const path = url.split('?')[0];
-    const toast = props.flash.toast;
+    const toast = props.flash?.toast;
 
     return (
         <div className="grain flex min-h-screen">

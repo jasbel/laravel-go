@@ -1,0 +1,80 @@
+---
+import { api } from '../lib/api';
+import type { Category } from '../lib/types';
+import CartBadge from './react/CartBadge';
+
+type Props = { categories?: Category[] };
+
+const path = Astro.url.pathname;
+const storeName = import.meta.env.PUBLIC_STORE_NAME ?? 'Hilo';
+const query = Astro.url.searchParams.get('q') ?? '';
+const activeCategory = Astro.url.searchParams.get('categoria');
+
+let categories: Category[] = Astro.props.categories ?? [];
+
+if (!Astro.props.categories) {
+    try {
+        categories = (await api<{ categories: Category[] }>('/api/catalog')).categories;
+    } catch {
+        categories = [];
+    }
+}
+
+const isCurrent = (href: string) => (href === '/productos' ? path === '/productos' && !activeCategory : false);
+---
+
+<div class="relative z-10">
+    <p class="bg-denim px-4 py-1.5 text-center text-xs font-semibold tracking-wide text-paper/90">
+        Pagas con QR desde la app de tu banco · Verificamos tu pago antes de preparar el pedido
+    </p>
+    <header class="seam sticky top-0 z-30 border-b border-ink/15 bg-paper/90 backdrop-blur">
+        <div class="mx-auto flex max-w-7xl flex-wrap items-center gap-x-6 gap-y-3 px-6 py-3">
+            <a href="/" class="font-display text-3xl font-extrabold tracking-tight" aria-label={`${storeName}, inicio`}>
+                {storeName}<span class="text-thread">.</span>
+            </a>
+
+            <nav class="flex flex-wrap items-center gap-1 text-sm font-semibold" aria-label="Categorías">
+                <a
+                    href="/productos"
+                    aria-current={isCurrent('/productos') ? 'page' : undefined}
+                    class:list={['px-3 py-1.5 transition-colors hover:text-thread-dark', isCurrent('/productos') && 'text-thread-dark underline decoration-thread underline-offset-8']}
+                >
+                    Todo
+                </a>
+                {
+                    categories.map((category) => (
+                        <a
+                            href={`/productos?categoria=${category.slug}`}
+                            aria-current={activeCategory === category.slug ? 'page' : undefined}
+                            class:list={[
+                                'px-3 py-1.5 transition-colors hover:text-thread-dark',
+                                activeCategory === category.slug && 'text-thread-dark underline decoration-thread underline-offset-8',
+                            ]}
+                        >
+                            {category.name}
+                        </a>
+                    ))
+                }
+            </nav>
+
+            <form action="/productos" method="get" role="search" class="relative w-full sm:ml-auto sm:w-64">
+                <svg class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-ink-soft" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <circle cx="11" cy="11" r="7"></circle>
+                    <path d="m20 20-3.5-3.5"></path>
+                </svg>
+                <input class="input pl-9" type="search" name="q" value={query} placeholder="Buscar…" aria-label="Buscar productos" />
+            </form>
+
+            <a href="/pedidos" class="text-sm font-semibold underline-offset-4 hover:text-thread-dark hover:underline">Mis pedidos</a>
+
+            <a href="/carrito" class="btn btn-secondary gap-2 px-4" aria-label="Ver carrito">
+                <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"></path>
+                    <path d="M3 6h18"></path>
+                    <path d="M16 10a4 4 0 0 1-8 0"></path>
+                </svg>
+                <CartBadge client:load />
+            </a>
+        </div>
+    </header>
+</div>

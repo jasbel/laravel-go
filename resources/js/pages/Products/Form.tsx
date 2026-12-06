@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Form, Link } from '@inertiajs/react';
+import { Form } from '@inertiajs/react';
 import { Camera, Plus, Trash2 } from 'lucide-react';
 import AppLayout from '@/layouts/AppLayout';
 import { Button, Card, Field, Input, PageHeader, Select, Textarea, Thumb } from '@/components/ui';
@@ -14,7 +14,14 @@ const emptyRow = (): SizeRow => ({ id: 0, size: '', stock: '' });
 
 export default function ProductForm({ product, categories }: Props) {
     const editing = product !== undefined;
-    const [rows, setRows] = useState<SizeRow[]>(() => product?.variants.map((variant) => ({ id: variant.id, size: variant.size, stock: String(variant.stock) })) ?? [emptyRow()]);
+    const [rows, setRows] = useState<SizeRow[]>(
+        () =>
+            product?.variants.map((variant) => ({
+                id: variant.id,
+                size: variant.size,
+                stock: String(variant.stock),
+            })) ?? [emptyRow()],
+    );
     const [removed, setRemoved] = useState<number[]>([]);
     const [chosen, setChosen] = useState<File[]>([]);
 
@@ -24,7 +31,8 @@ export default function ProductForm({ product, categories }: Props) {
     const updateRow = (index: number, change: Partial<SizeRow>) =>
         setRows((current) => current.map((row, i) => (i === index ? { ...row, ...change } : row)));
 
-    const removeRow = (index: number) => setRows((current) => (current.length > 1 ? current.filter((_, i) => i !== index) : current));
+    const removeRow = (index: number) =>
+        setRows((current) => (current.length > 1 ? current.filter((_, i) => i !== index) : current));
 
     const toggleRemoved = (id: number) =>
         setRemoved((current) => (current.includes(id) ? current.filter((value) => value !== id) : [...current, id]));
@@ -33,12 +41,12 @@ export default function ProductForm({ product, categories }: Props) {
         <AppLayout title={editing ? 'Editar producto' : 'Nuevo producto'}>
             <PageHeader
                 title={editing ? product.name : 'Nuevo producto'}
-                description={editing ? 'Los cambios aparecen en la vitrina en cuanto guardas.' : 'Sube las fotos, define las tallas y publica.'}
-                actions={
-                    <Button href="/products">
-                        Volver a productos
-                    </Button>
+                description={
+                    editing
+                        ? 'Los cambios aparecen en la vitrina en cuanto guardas.'
+                        : 'Sube las fotos, define las tallas y publica.'
                 }
+                actions={<Button href="/products">Volver a productos</Button>}
             />
 
             <Form action={editing ? `/products/${product.id}` : '/products'} method={editing ? 'put' : 'post'}>
@@ -48,7 +56,12 @@ export default function ProductForm({ product, categories }: Props) {
                             <Card title="Datos del producto">
                                 <div className="grid gap-4 sm:grid-cols-2">
                                     <Field label="Nombre" error={errors.name} className="sm:col-span-2">
-                                        <Input name="name" defaultValue={product?.name} required placeholder="Camisa Oxford azul" />
+                                        <Input
+                                            name="name"
+                                            defaultValue={product?.name}
+                                            required
+                                            placeholder="Camisa Oxford azul"
+                                        />
                                     </Field>
                                     <Field label="Categoría" error={errors.category_id}>
                                         <Select name="category_id" defaultValue={product?.category_id} required>
@@ -62,14 +75,39 @@ export default function ProductForm({ product, categories }: Props) {
                                             ))}
                                         </Select>
                                     </Field>
-                                    <Field label="Precio (Bs)" error={errors.price} hint="Hasta dos decimales, por ejemplo 149.90">
-                                        <Input name="price" type="text" inputMode="decimal" defaultValue={product?.price} required placeholder="0.00" />
+                                    <Field
+                                        label="Precio (Bs)"
+                                        error={errors.price}
+                                        hint="Hasta dos decimales, por ejemplo 149.90"
+                                    >
+                                        <Input
+                                            name="price"
+                                            type="text"
+                                            inputMode="decimal"
+                                            defaultValue={product?.price}
+                                            required
+                                            placeholder="0.00"
+                                        />
                                     </Field>
-                                    <Field label="Slug" error={errors.slug} hint="Se genera desde el nombre si lo dejas vacío." className="sm:col-span-2">
-                                        <Input name="slug" defaultValue={product?.slug} placeholder="camisa-oxford-azul" />
+                                    <Field
+                                        label="Slug"
+                                        error={errors.slug}
+                                        hint="Se genera desde el nombre si lo dejas vacío."
+                                        className="sm:col-span-2"
+                                    >
+                                        <Input
+                                            name="slug"
+                                            defaultValue={product?.slug}
+                                            placeholder="camisa-oxford-azul"
+                                        />
                                     </Field>
                                     <Field label="Descripción" error={errors.description} className="sm:col-span-2">
-                                        <Textarea name="description" rows={5} defaultValue={product?.description ?? ''} placeholder="Tela, corte, cómo queda…" />
+                                        <Textarea
+                                            name="description"
+                                            rows={5}
+                                            defaultValue={product?.description ?? ''}
+                                            placeholder="Tela, corte, cómo queda…"
+                                        />
                                     </Field>
                                 </div>
                             </Card>
@@ -82,13 +120,41 @@ export default function ProductForm({ product, categories }: Props) {
                                 </div>
                                 <div className="space-y-2">
                                     {rows.map((row, index) => (
-                                        <div key={row.id || `new-${index}`} className="grid grid-cols-[1fr_1fr_auto] items-center gap-3">
-                                            <Input name={`variants[${index}][size]`} value={row.size} onChange={(event) => updateRow(index, { size: event.target.value.toUpperCase() })} placeholder="M" required />
-                                            <Input name={`variants[${index}][stock]`} type="number" min="0" step="1" value={row.stock} onChange={(event) => updateRow(index, { stock: event.target.value })} placeholder="0" required />
-                                            <Button variant="ghost" size="sm" onClick={() => removeRow(index)} disabled={rows.length === 1} aria-label="Quitar talla">
+                                        <div
+                                            key={row.id || `new-${index}`}
+                                            className="grid grid-cols-[1fr_1fr_auto] items-center gap-3"
+                                        >
+                                            <Input
+                                                name={`variants[${index}][size]`}
+                                                value={row.size}
+                                                onChange={(event) =>
+                                                    updateRow(index, { size: event.target.value.toUpperCase() })
+                                                }
+                                                placeholder="M"
+                                                required
+                                            />
+                                            <Input
+                                                name={`variants[${index}][stock]`}
+                                                type="number"
+                                                min="0"
+                                                step="1"
+                                                value={row.stock}
+                                                onChange={(event) => updateRow(index, { stock: event.target.value })}
+                                                placeholder="0"
+                                                required
+                                            />
+                                            <Button
+                                                variant="ghost"
+                                                size="sm"
+                                                onClick={() => removeRow(index)}
+                                                disabled={rows.length === 1}
+                                                aria-label="Quitar talla"
+                                            >
                                                 <Trash2 className="size-4" aria-hidden />
                                             </Button>
-                                            {row.id > 0 && <input type="hidden" name={`variants[${index}][id]`} value={row.id} />}
+                                            {row.id > 0 && (
+                                                <input type="hidden" name={`variants[${index}][id]`} value={row.id} />
+                                            )}
                                         </div>
                                     ))}
                                 </div>
@@ -97,9 +163,12 @@ export default function ProductForm({ product, categories }: Props) {
                                         <Plus className="size-4" aria-hidden />
                                         Agregar talla
                                     </Button>
-                                    <span className="text-xs text-ink-soft">Quitar una talla libera su stock del producto.</span>
+                                    <span className="text-xs text-ink-soft">
+                                        Quitar una talla libera su stock del producto.
+                                    </span>
                                 </div>
-                                {(errors.variants || Object.keys(errors).some((key) => key.startsWith('variants.'))) && (
+                                {(errors.variants ||
+                                    Object.keys(errors).some((key) => key.startsWith('variants.'))) && (
                                     <ul className="mt-3 space-y-1 text-xs font-semibold text-thread-dark">
                                         {Object.entries(errors)
                                             .filter(([key]) => key.startsWith('variants'))
@@ -117,26 +186,54 @@ export default function ProductForm({ product, categories }: Props) {
                                     {product?.images
                                         .filter((image) => !removed.includes(image.id))
                                         .map((image) => (
-                                            <Thumb key={image.id} src={asset(image.path)} alt={product.name} className="aspect-[3/4] w-full" />
+                                            <Thumb
+                                                key={image.id}
+                                                src={asset(image.path)}
+                                                alt={product.name}
+                                                className="aspect-[3/4] w-full"
+                                            />
                                         ))}
                                     {previews.map((url, index) => (
-                                        <Thumb key={url} src={url} alt={chosen[index].name} className="aspect-[3/4] w-full" />
+                                        <Thumb
+                                            key={url}
+                                            src={url}
+                                            alt={chosen[index].name}
+                                            className="aspect-[3/4] w-full"
+                                        />
                                     ))}
                                 </div>
                                 <label className="mt-4 flex cursor-pointer items-center justify-center gap-2 border border-dashed border-ink/30 px-3 py-4 text-sm font-semibold text-ink-soft transition-colors hover:border-thread hover:text-thread-dark">
                                     <Camera className="size-4" aria-hidden />
-                                    {chosen.length > 0 ? `${chosen.length} foto${chosen.length > 1 ? 's' : ''} lista para subir` : 'Elegir fotos'}
-                                    <input type="file" name="images" accept="image/jpeg,image/png,image/webp" multiple className="sr-only" onChange={(event) => setChosen(Array.from(event.target.files ?? []))} />
+                                    {chosen.length > 0
+                                        ? `${chosen.length} foto${chosen.length > 1 ? 's' : ''} lista para subir`
+                                        : 'Elegir fotos'}
+                                    <input
+                                        type="file"
+                                        name="images"
+                                        accept="image/jpeg,image/png,image/webp"
+                                        multiple
+                                        className="sr-only"
+                                        onChange={(event) => setChosen(Array.from(event.target.files ?? []))}
+                                    />
                                 </label>
-                                <p className="mt-2 text-xs text-ink-soft">JPG, PNG o WebP de hasta 4 MB. La primera foto es la portada.</p>
-                                {errors.images && <p className="mt-2 text-xs font-semibold text-thread-dark">{errors.images}</p>}
+                                <p className="mt-2 text-xs text-ink-soft">
+                                    JPG, PNG o WebP de hasta 4 MB. La primera foto es la portada.
+                                </p>
+                                {errors.images && (
+                                    <p className="mt-2 text-xs font-semibold text-thread-dark">{errors.images}</p>
+                                )}
 
                                 {product && product.images.length > 0 && (
                                     <fieldset className="mt-4 border-t border-ink/15 pt-3">
-                                        <legend className="text-xs font-semibold tracking-wider text-ink-soft uppercase">Quitar fotos actuales</legend>
+                                        <legend className="text-xs font-semibold tracking-wider text-ink-soft uppercase">
+                                            Quitar fotos actuales
+                                        </legend>
                                         <div className="mt-2 flex flex-wrap gap-2">
                                             {product.images.map((image) => (
-                                                <label key={image.id} className="flex items-center gap-1.5 text-xs font-semibold">
+                                                <label
+                                                    key={image.id}
+                                                    className="flex items-center gap-1.5 text-xs font-semibold"
+                                                >
                                                     <input
                                                         type="checkbox"
                                                         checked={removed.includes(image.id)}
@@ -156,7 +253,12 @@ export default function ProductForm({ product, categories }: Props) {
 
                             <Card title="Publicación">
                                 <label className="flex items-center gap-3 text-sm font-semibold">
-                                    <input type="checkbox" name="active" defaultChecked={product?.active ?? true} className="size-5 accent-thread" />
+                                    <input
+                                        type="checkbox"
+                                        name="active"
+                                        defaultChecked={product?.active ?? true}
+                                        className="size-5 accent-thread"
+                                    />
                                     Visible en la vitrina
                                 </label>
                                 <div className="mt-5 flex flex-col gap-2">

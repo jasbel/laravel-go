@@ -4,7 +4,7 @@
 
 @source '../js';
 @source not '../../storage';
-@source not '../../storefront';
+@source not '../../vitrina';
 
 /* Hilo's atelier palette: warm paper, denim ink and a cochineal thread. */
 @theme {

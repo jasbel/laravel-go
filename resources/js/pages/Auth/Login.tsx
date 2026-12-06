@@ -12,10 +12,23 @@ export default function Login() {
                 {({ errors, processing }) => (
                     <div className="space-y-4">
                         <Field label="Correo" error={errors.email}>
-                            <Input type="email" name="email" required autoComplete="username" autoFocus placeholder="admin@hilo.test" />
+                            <Input
+                                type="email"
+                                name="email"
+                                required
+                                autoComplete="username"
+                                autoFocus
+                                placeholder="admin@hilo.test"
+                            />
                         </Field>
                         <Field label="Contraseña" error={errors.password}>
-                            <Input type="password" name="password" required autoComplete="current-password" placeholder="••••••••" />
+                            <Input
+                                type="password"
+                                name="password"
+                                required
+                                autoComplete="current-password"
+                                placeholder="••••••••"
+                            />
                         </Field>
                         <label className="flex items-center gap-2 text-sm font-semibold">
                             <input type="checkbox" name="remember" className="size-4 accent-thread" />

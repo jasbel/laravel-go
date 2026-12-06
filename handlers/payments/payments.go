@@ -75,8 +75,9 @@ func Show(r *web.Request) *web.Response {
 	}
 
 	return inertia.Render("Payments/Show", inertia.Props{
-		"payment": payment,
-		"sandbox": services.From(r).Sandbox != nil,
+		"payment":    payment,
+		"hasVoucher": payment.HasVoucher(),
+		"sandbox":    services.From(r).Sandbox != nil,
 	})
 }
 

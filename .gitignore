@@ -7,3 +7,9 @@
 .env
 /storage/framework/air
 /storage/framework/air-queue
+/storage/database.sqlite
+/storage/database.sqlite-shm
+/storage/database.sqlite-wal
+/vitrina/node_modules
+/vitrina/dist
+/vitrina/.astro

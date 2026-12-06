@@ -1,0 +1,74 @@
+---
+import Base from '../../layouts/Base.astro';
+import ProductCard from '../../components/ProductCard.astro';
+import { api } from '../../lib/api';
+import { ApiError } from '../../lib/errors';
+import type { Catalog } from '../../lib/types';
+
+const category = Astro.url.searchParams.get('categoria') ?? '';
+const query = Astro.url.searchParams.get('q') ?? '';
+const params = new URLSearchParams();
+
+if (category) {
+    params.set('category', category);
+}
+if (query) {
+    params.set('q', query);
+}
+
+let catalog: Catalog;
+
+try {
+    catalog = await api<Catalog>(`/api/catalog?${params}`);
+} catch (error) {
+    Astro.response.status = error instanceof ApiError ? error.status : 502;
+
+    return Astro.rewrite(error instanceof ApiError && error.status === 404 ? '/404' : '/503');
+}
+
+const title = catalog.category?.name ?? (query ? `Resultados para «${query}»` : 'Todos los productos');
+---
+
+<Base title={title} categories={catalog.categories}>
+    <div class="mx-auto max-w-7xl px-6 py-12">
+        <p class="text-xs font-semibold tracking-wider text-ink-soft uppercase">Tienda</p>
+        <h1 class="mt-1 font-display text-5xl font-extrabold tracking-tight md:text-6xl">{title}</h1>
+
+        <nav class="mt-6 flex flex-wrap gap-2" aria-label="Categorías">
+            <a href="/productos" class:list={['btn px-4 py-1.5 text-sm', !category && 'btn-denim', category && 'btn-secondary']}>Todo</a>
+            {
+                catalog.categories.map((item) => (
+                    <a
+                        href={`/productos?categoria=${item.slug}`}
+                        class:list={['btn px-4 py-1.5 text-sm', category === item.slug ? 'btn-denim' : 'btn-secondary']}
+                    >
+                        {item.name}
+                    </a>
+                ))
+            }
+        </nav>
+
+        {
+            catalog.products.length === 0 ? (
+                <div class="mt-16 max-w-xl">
+                    <p class="font-display text-2xl font-bold">No encontramos prendas{query ? ` con «${query}»` : ''}.</p>
+                    <p class="mt-2 text-ink-soft">Prueba con otra palabra o mira todo lo que hay.</p>
+                    <a href="/productos" class="btn btn-secondary mt-6">
+                        Ver todos los productos
+                    </a>
+                </div>
+            ) : (
+                <>
+                    <p class="mt-8 text-sm text-ink-soft">
+                        {catalog.products.length} producto{catalog.products.length === 1 ? '' : 's'}
+                    </p>
+                    <div class="mt-4 grid gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                        {catalog.products.map((product, index) => (
+                            <ProductCard product={product} index={Math.min(index, 8)} />
+                        ))}
+                    </div>
+                </>
+            )
+        }
+    </div>
+</Base>

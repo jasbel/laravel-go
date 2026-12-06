@@ -4,6 +4,8 @@ go 1.27
 
 ignore ./node_modules
 
+ignore ./vitrina
+
 require go.laravel.com v0.2.0
 
 require (

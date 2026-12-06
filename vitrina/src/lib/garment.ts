@@ -1,0 +1,41 @@
+const cloths = [
+    ['#3b5578', '#33496a'],
+    ['#efe8da', '#e2d8c5'],
+    ['#b86f4e', '#a5603f'],
+    ['#8a9a7b', '#788a69'],
+    ['#cdb995', '#b9a37d'],
+    ['#4a4f57', '#3d4148'],
+];
+
+/**
+ * Draws a product that has no photo yet as its garment on linen, so the catalog keeps its shape.
+ * Returns SVG markup of our own making, safe to inject as HTML.
+ */
+export function garment(name: string, kind: string, full = true): string {
+    const [cloth, shade] = cloths[[...name].reduce((sum, letter) => sum + (letter.codePointAt(0) ?? 0), 0) % cloths.length];
+    const shirt = !kind.startsWith('pol');
+
+    const drawing = shirt
+        ? `
+            <path d="M100 64 54 98 30 262l46 8 26-128Z" fill="${shade}"/>
+            <path d="M200 64 246 98 270 262l-46 8-26-128Z" fill="${shade}"/>
+            <path d="M100 64q50 30 100 0l4 262q-54 18-108 0Z" fill="${cloth}"/>
+            <path d="M100 64q50 30 100 0l-6 26q-44 22-88 0Z" fill="${shade}" opacity="0.55"/>
+            <path d="M120 58 150 112 180 58q-15 20-30 20t-30-20Z" fill="var(--color-paper)"/>
+            <path d="M120 58 150 112l-22-6Z" fill="var(--color-paper)" opacity="0.8"/>
+            <path d="M180 58 150 112l22-6Z" fill="var(--color-paper)" opacity="0.8"/>
+            <rect x="146" y="112" width="8" height="214" fill="${shade}" opacity="0.5"/>
+            ${[134, 172, 210, 248, 286].map((y) => `<circle cx="150" cy="${y}" r="3.5" fill="var(--color-paper)"/>`).join('')}`
+        : `
+            <path d="M104 62 52 94l24 62 28-14v192h92V142l28 14 24-62-48-32q-50 40-100 0Z" fill="${cloth}"/>
+            <path d="M104 62q50 40 100 0l-8 30q-42 30-84 0Z" fill="${shade}" opacity="0.5"/>
+            <path d="M122 62q28 30 64 0" fill="none" stroke="var(--color-paper)" stroke-width="5" stroke-linecap="round"/>
+            <path d="M52 94l24 62" stroke="${shade}" stroke-width="3"/>
+            <path d="M248 94l-24 62" stroke="${shade}" stroke-width="3"/>`;
+
+    return `<svg viewBox="0 0 300 400" preserveAspectRatio="xMidYMid ${full ? 'meet' : 'slice'}" aria-hidden="true" focusable="false">
+        ${full ? '<rect width="300" height="400" fill="var(--color-linen)"/>' : ''}
+        ${full ? '<ellipse cx="150" cy="352" rx="96" ry="12" fill="var(--color-ink)" opacity="0.07"/>' : ''}
+        ${drawing}
+    </svg>`;
+}

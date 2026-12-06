@@ -13,10 +13,20 @@ type Props = {
     reviews: Payment[];
 };
 
-export default function Dashboard({ pendingOrders, awaitingReview, paidOrders, paidTotal, recentOrders, reviews }: Props) {
+export default function Dashboard({
+    pendingOrders,
+    awaitingReview,
+    paidOrders,
+    paidTotal,
+    recentOrders,
+    reviews,
+}: Props) {
     return (
         <AppLayout title="Panel">
-            <PageHeader title="Buen día" description="Lo que pasa en la tienda: pedidos por atender y pagos que esperan tu confirmación." />
+            <PageHeader
+                title="Buen día"
+                description="Lo que pasa en la tienda: pedidos por atender y pagos que esperan tu confirmación."
+            />
 
             <div className="mb-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
                 <Stat label="Pedidos pendientes" value={pendingOrders} to="/orders?status=pending" />
@@ -28,13 +38,19 @@ export default function Dashboard({ pendingOrders, awaitingReview, paidOrders, p
             <div className="grid gap-6 lg:grid-cols-[3fr_2fr]">
                 <Card title="Últimos pedidos">
                     {recentOrders.length === 0 ? (
-                        <EmptyState title="Todavía no hay pedidos" hint="Cuando alguien compre en la tienda, el pedido aparecerá aquí." />
+                        <EmptyState
+                            title="Todavía no hay pedidos"
+                            hint="Cuando alguien compre en la tienda, el pedido aparecerá aquí."
+                        />
                     ) : (
                         <Table head={['Pedido', 'Cliente', 'Total', 'Estado', 'Fecha']}>
                             {recentOrders.map((order) => (
                                 <Row key={order.id}>
                                     <Cell>
-                                        <Link href={`/orders/${order.id}`} className="font-semibold text-thread-dark underline-offset-4 hover:underline">
+                                        <Link
+                                            href={`/orders/${order.id}`}
+                                            className="font-semibold text-thread-dark underline-offset-4 hover:underline"
+                                        >
                                             {orderCode(order.id)}
                                         </Link>
                                     </Cell>
@@ -44,9 +60,13 @@ export default function Dashboard({ pendingOrders, awaitingReview, paidOrders, p
                                     </Cell>
                                     <Cell className="tabular-nums">{money(order.total)}</Cell>
                                     <Cell>
-                                        <Badge tone={orderStatus[order.status].tone}>{orderStatus[order.status].label}</Badge>
+                                        <Badge tone={orderStatus[order.status].tone}>
+                                            {orderStatus[order.status].label}
+                                        </Badge>
                                     </Cell>
-                                    <Cell className="whitespace-nowrap text-ink-soft">{dateTime(order.created_at)}</Cell>
+                                    <Cell className="whitespace-nowrap text-ink-soft">
+                                        {dateTime(order.created_at)}
+                                    </Cell>
                                 </Row>
                             ))}
                         </Table>
@@ -55,7 +75,10 @@ export default function Dashboard({ pendingOrders, awaitingReview, paidOrders, p
 
                 <Card title="Esperando tu verificación" className={reviews.length > 0 ? 'border-thread/50' : ''}>
                     {reviews.length === 0 ? (
-                        <EmptyState title="Nada por verificar" hint="Los comprobantes y los cobros con monto distinto llegan a esta lista." />
+                        <EmptyState
+                            title="Nada por verificar"
+                            hint="Los comprobantes y los cobros con monto distinto llegan a esta lista."
+                        />
                     ) : (
                         <ul className="divide-y divide-ink/10">
                             {reviews.map((payment) => (
@@ -78,9 +101,14 @@ function Review({ payment }: { payment: Payment }) {
         <li className="flex items-center gap-4 py-3 first:pt-0 last:pb-0">
             <Thumb src={cover && asset(cover.path)} alt={item?.product_name ?? 'Pedido'} className="size-12 shrink-0" />
             <div className="min-w-0 flex-1">
-                <Link href={`/payments/${payment.id}`} className="block truncate font-semibold text-thread-dark underline-offset-4 hover:underline">
+                <Link
+                    href={`/payments/${payment.id}`}
+                    className="block truncate font-semibold text-thread-dark underline-offset-4 hover:underline"
+                >
                     {orderCode(payment.order_id)}
-                    {payment.order && <span className="font-normal text-ink-soft"> · {payment.order.customer_name}</span>}
+                    {payment.order && (
+                        <span className="font-normal text-ink-soft"> · {payment.order.customer_name}</span>
+                    )}
                 </Link>
                 <p className="mt-0.5 line-clamp-2 text-xs text-ink-soft">{payment.review_reason}</p>
             </div>

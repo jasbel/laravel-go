@@ -1,0 +1,9 @@
+---
+import { garment } from '../lib/garment';
+
+type Props = { name: string; kind: string };
+
+const { name, kind } = Astro.props;
+---
+
+<span class="block h-full w-full [&>svg]:h-full [&>svg]:w-full" role="img" aria-label={`${name} (sin foto aún)`} set:html={garment(name, kind)} />
