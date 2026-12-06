@@ -60,7 +60,7 @@ npm run dev
 | Qué | Dónde |
 | --- | --- |
 | Vitrina | http://localhost:4321 |
-| Backoffice | http://127.0.0.1:8000 · `admin@hilo.test` / `password` |
+| Backoffice | http://localhost:8000 · `admin@hilo.test` / `password` |
 
 Para correr por separado usa `laravel dev` (API + cola + Vite), `laravel schedule:work` y `npm --prefix vitrina run dev`.
 
@@ -120,7 +120,7 @@ npm run build && go build -o app . && ./app migrate --force
 npm --prefix vitrina run build && node vitrina/dist/server/entry.mjs
 ```
 
-La vitrina (puerto 4321 por defecto) y la API (8000) comparten dominio con un reverse proxy que envíe `/api/*` y `/storage/*` a la API y el resto a la vitrina. Programa además `./app schedule:run` cada minuto y un `queue:work`.
+La vitrina (puerto 4321 por defecto) y la API (8000) comparten dominio con un reverse proxy que envíe `/api/*` y `/storage/*` a la API y el resto a la vitrina. Programa además `./app schedule:run` cada minuto: expira los QR, vuelve a preguntar al banco por los cobros sin resolver y cancela los pedidos abandonados.
 
 ## Pruebas y calidad
 
