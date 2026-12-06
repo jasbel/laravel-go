@@ -1,0 +1,213 @@
+// Package storefront shapes the JSON that the public store reads. It leaves out
+// what only the backoffice should see, like the hash of an order's token.
+package storefront
+
+import (
+	"strconv"
+	"time"
+
+	"go.laravel.com/numeric"
+
+	"app/models"
+)
+
+type Category struct {
+	ID            int64  `json:"id"`
+	Name          string `json:"name"`
+	Slug          string `json:"slug"`
+	ProductsCount *int   `json:"products_count,omitempty"`
+}
+
+func NewCategory(category models.Category) Category {
+	return Category{ID: category.ID, Name: category.Name, Slug: category.Slug, ProductsCount: category.ProductsCount}
+}
+
+type Image struct {
+	ID  int64  `json:"id"`
+	URL string `json:"url"`
+}
+
+type Variant struct {
+	ID    int64  `json:"id"`
+	Size  string `json:"size"`
+	Stock int64  `json:"stock"`
+}
+
+// ProductCard is a product as the catalog lists it.
+type ProductCard struct {
+	ID       int64           `json:"id"`
+	Slug     string          `json:"slug"`
+	Name     string          `json:"name"`
+	Price    numeric.Decimal `json:"price"`
+	Image    *string         `json:"image"`
+	Category Category        `json:"category"`
+	InStock  bool            `json:"in_stock"`
+	Sizes    []string        `json:"sizes"`
+}
+
+// Product is a product with everything its own page shows.
+type Product struct {
+	ProductCard
+	Description *string   `json:"description"`
+	Images      []Image   `json:"images"`
+	Variants    []Variant `json:"variants"`
+}
+
+func NewProductCard(product models.Product) ProductCard {
+	card := ProductCard{
+		ID:      product.ID,
+		Slug:    product.Slug,
+		Name:    product.Name,
+		Price:   money(product.Price),
+		Image:   imageURL(product.Cover()),
+		InStock: product.Stock() > 0,
+		Sizes:   product.Sizes(),
+	}
+	if product.Category != nil {
+		card.Category = NewCategory(*product.Category)
+	}
+
+	return card
+}
+
+func NewProduct(product models.Product) Product {
+	page := Product{
+		ProductCard: NewProductCard(product),
+		Description: product.Description,
+		Images:      []Image{},
+		Variants:    []Variant{},
+	}
+	for _, image := range product.Images {
+		page.Images = append(page.Images, Image{ID: image.ID, URL: image.URL()})
+	}
+	for _, variant := range product.Variants {
+		page.Variants = append(page.Variants, Variant{ID: variant.ID, Size: variant.Size, Stock: variant.Stock})
+	}
+
+	return page
+}
+
+type Customer struct {
+	Name  string `json:"name"`
+	Email string `json:"email"`
+}
+
+type Item struct {
+	ProductName string          `json:"product_name"`
+	Size        string          `json:"size"`
+	UnitPrice   numeric.Decimal `json:"unit_price"`
+	Quantity    int64           `json:"quantity"`
+	Subtotal    numeric.Decimal `json:"subtotal"`
+	Image       *string         `json:"image"`
+}
+
+// Payment is the one the customer should act on: the open one, or the last one once it closed.
+type Payment struct {
+	ID              int64                `json:"id"`
+	Status          models.PaymentStatus `json:"status"`
+	Amount          numeric.Decimal      `json:"amount"`
+	QRPayload       *string              `json:"qr_payload"`
+	ExpiresAt       *time.Time           `json:"expires_at"`
+	VoucherURL      *string              `json:"voucher_url"`
+	Note            *string              `json:"note"`
+	ReviewReason    *string              `json:"review_reason"`
+	RejectionReason *string              `json:"rejection_reason"`
+}
+
+type Order struct {
+	ID               int64              `json:"id"`
+	Code             string             `json:"code"`
+	Status           models.OrderStatus `json:"status"`
+	Total            numeric.Decimal    `json:"total"`
+	Currency         string             `json:"currency"`
+	Customer         Customer           `json:"customer"`
+	Items            []Item             `json:"items"`
+	Payment          *Payment           `json:"payment"`
+	CanRequestQR     bool               `json:"can_request_qr"`
+	CanUploadVoucher bool               `json:"can_upload_voucher"`
+}
+
+// NewOrder needs the order with its items (and their products) and its payments loaded.
+func NewOrder(order models.Order) Order {
+	page := Order{
+		ID:       order.ID,
+		Code:     order.Code(),
+		Status:   order.Status,
+		Total:    money(order.Total),
+		Currency: order.Currency,
+		Customer: Customer{Name: order.CustomerName, Email: order.CustomerEmail},
+		Items:    []Item{},
+	}
+
+	for _, item := range order.Items {
+		var image *string
+		if item.Product != nil {
+			image = imageURL(item.Product.Cover())
+		}
+		page.Items = append(page.Items, Item{
+			ProductName: item.ProductName,
+			Size:        item.Size,
+			UnitPrice:   money(item.UnitPrice),
+			Quantity:    item.Quantity,
+			Subtotal:    money(item.Subtotal),
+			Image:       image,
+		})
+	}
+
+	var open, latest *models.Payment
+	for i := range order.Payments {
+		payment := &order.Payments[i]
+		if payment.IsOpen() {
+			open = payment
+		}
+		if latest == nil || payment.ID > latest.ID {
+			latest = payment
+		}
+	}
+
+	if open != nil {
+		view := NewPayment(*open)
+		page.Payment = &view
+	} else if latest != nil {
+		view := NewPayment(*latest)
+		page.Payment = &view
+	}
+
+	waitingForCustomer := open == nil || open.Status == models.PaymentPending
+	page.CanRequestQR = order.IsPending() && waitingForCustomer
+	page.CanUploadVoucher = order.IsPending() && waitingForCustomer
+
+	return page
+}
+
+func NewPayment(payment models.Payment) Payment {
+	view := Payment{
+		ID:              payment.ID,
+		Status:          payment.Status,
+		Amount:          money(payment.Amount),
+		QRPayload:       payment.QRPayload,
+		ExpiresAt:       payment.ExpiresAt,
+		Note:            payment.VoucherNote,
+		ReviewReason:    payment.ReviewReason,
+		RejectionReason: payment.RejectionReason,
+	}
+	if payment.HasVoucher() {
+		url := "/api/orders/" + strconv.FormatInt(payment.OrderID, 10) + "/voucher"
+		view.VoucherURL = &url
+	}
+
+	return view
+}
+
+func money(amount numeric.Decimal) numeric.Decimal {
+	return models.Bolivianos(amount)
+}
+
+func imageURL(image *models.ProductImage) *string {
+	if image == nil {
+		return nil
+	}
+	url := image.URL()
+
+	return &url
+}

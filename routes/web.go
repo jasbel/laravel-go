@@ -3,15 +3,65 @@ package routes
 import (
 	"net/http"
 
+	"go.laravel.com/auth"
 	"go.laravel.com/config"
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
 
-	"app/handlers/welcome"
+	"app/backoffice"
+	"app/handlers/categories"
+	"app/handlers/dashboard"
+	"app/handlers/ordercancellations"
+	"app/handlers/orders"
+	"app/handlers/paymentrejections"
+	"app/handlers/payments"
+	"app/handlers/paymentverifications"
+	"app/handlers/products"
+	"app/handlers/sandboxpayments"
+	"app/handlers/sessions"
 )
 
 func Web(route *routing.Router, cfg *config.Config) {
-	route.Get("/", welcome.Show)
+	route.Middleware(auth.RedirectIfAuthenticated{}).Group(func(route *routing.Router) {
+		route.Get("/login", sessions.Create).Name("login")
+		route.Post("/login", sessions.Store)
+	})
+
+	staff := route.Middleware(auth.Authenticate{}, backoffice.Admin{}).Limits(web.Limits{Uploads: 25 << 20})
+
+	staff.Post("/logout", sessions.Destroy).Name("logout")
+	staff.Get("/", dashboard.Show).Name("dashboard")
+
+	staff.Resource("products", routing.Resource{
+		Index:   products.Index,
+		Create:  products.Create,
+		Store:   products.Store,
+		Edit:    products.Edit,
+		Update:  products.Update,
+		Destroy: products.Destroy,
+	})
+
+	staff.Resource("categories", routing.Resource{
+		Index:   categories.Index,
+		Store:   categories.Store,
+		Update:  categories.Update,
+		Destroy: categories.Destroy,
+	})
+
+	staff.Get("/orders", orders.Index).Name("orders.index")
+	staff.Get("/orders/{order}", orders.Show).Name("orders.show")
+	staff.Post("/orders/{order}/cancel", ordercancellations.Store).Name("ordercancellations.store")
+
+	staff.Get("/payments", payments.Index).Name("payments.index")
+	staff.Get("/payments/{payment}", payments.Show).Name("payments.show")
+	staff.Get("/payments/{payment}/voucher", payments.Voucher).Name("payments.voucher")
+	staff.Post("/payments/{payment}/verification", paymentverifications.Store).Name("paymentverifications.store")
+	staff.Post("/payments/{payment}/rejection", paymentrejections.Store).Name("paymentrejections.store")
+
+	// The sandbox bank exists outside production, so the backoffice can simulate it there.
+	if cfg.App.Env != config.Production {
+		staff.Post("/payments/{payment}/sandbox", sandboxpayments.Store).Name("sandboxpayments.store")
+	}
 
 	route.Fallback(func(*web.Request) *web.Response {
 		return web.Abort(http.StatusNotFound)

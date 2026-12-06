@@ -1,0 +1,105 @@
+package checkout
+
+import (
+	"log/slog"
+
+	"go.laravel.com/model"
+	"go.laravel.com/validation"
+	"go.laravel.com/validation/rule"
+	"go.laravel.com/web"
+
+	"app/actions"
+	"app/models"
+	"app/rules"
+	"app/storefront"
+)
+
+type Customer struct {
+	Name  string  `json:"name"`
+	Email string  `json:"email" transform:"lowercase"`
+	Phone *string `json:"phone"`
+}
+
+func (c *Customer) Rules() validation.Rules {
+	return validation.For(c,
+		rule.Field(&c.Name, rules.Required, rules.MaxChars(255)).Label("el nombre"),
+		rule.Field(&c.Email, rules.Required, rules.Email).Label("el correo"),
+		rule.Field(&c.Phone, rules.MaxChars(30)).Label("el teléfono"),
+	)
+}
+
+type Item struct {
+	VariantID int64 `json:"variant_id"`
+	Quantity  int64 `json:"quantity"`
+}
+
+func (i *Item) Rules() validation.Rules {
+	return validation.For(i,
+		rule.Field(&i.Quantity, rules.Required, rules.Between(1, 99)).Label("la cantidad").Invalid("Escribe un número entero."),
+	)
+}
+
+type PlaceOrder struct {
+	Customer Customer `json:"customer"`
+	Items    []Item   `json:"items"`
+}
+
+func (f *PlaceOrder) Rules() validation.Rules {
+	return validation.For(f,
+		rule.Field(&f.Items, rules.Required, rules.Between(1, 50)).Label("los productos"),
+	)
+}
+
+func Store(r *web.Request) *web.Response {
+	form, err := r.Validate[PlaceOrder]()
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	lines := make([]actions.Line, len(form.Items))
+	for i, item := range form.Items {
+		lines[i] = actions.Line{VariantID: item.VariantID, Quantity: item.Quantity}
+	}
+
+	order, token, err := actions.PlaceOrder(r, actions.Customer{
+		Name:  form.Customer.Name,
+		Email: form.Customer.Email,
+		Phone: form.Customer.Phone,
+	}, lines)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	if err := loadOrder(r, &order); err != nil {
+		return web.Fail(err)
+	}
+
+	return web.Created(map[string]any{"order": storefront.NewOrder(order), "token": token})
+}
+
+// Show answers the payment page's polling with the order's current state, after
+// asking the bank about a payment the customer may have just completed.
+func Show(r *web.Request) *web.Response {
+	order, err := model.FromRoute[models.Order](r, "order")
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	if err := actions.Sync(r, &order); err != nil {
+		slog.WarnContext(r, "The payment page could not reach the QR acquirer.", "order_id", order.ID, "error", err)
+	}
+	if err := loadOrder(r, &order); err != nil {
+		return web.Fail(err)
+	}
+
+	return web.JSON(storefront.NewOrder(order))
+}
+
+// loadOrder reads everything the payment page shows about an order.
+func loadOrder(r *web.Request, order *models.Order) error {
+	if err := model.LoadQuery(r, order, "items.product.images", models.ImagesInOrder); err != nil {
+		return err
+	}
+
+	return model.Load(r, order, "payments")
+}

@@ -1,0 +1,171 @@
+import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAttributes, TextareaHTMLAttributes } from 'react';
+import { Link } from '@inertiajs/react';
+import type { Visit } from '@inertiajs/core';
+
+import type { Tone } from '@/lib/format';
+
+const tones: Record<Tone, string> = {
+    thread: 'bg-thread/10 text-thread-dark border-thread/50',
+    moss: 'bg-moss/10 text-moss border-moss/50',
+    ochre: 'bg-ochre/10 text-ochre border-ochre/50',
+    ink: 'bg-ink/5 text-ink-soft border-ink/25',
+    denim: 'bg-denim/8 text-denim border-denim/30',
+};
+
+export function Badge({ tone = 'ink', children }: { tone?: Tone; children: ReactNode }) {
+    return <span className={`tag rounded-sm ${tones[tone]}`}>{children}</span>;
+}
+
+type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
+    variant?: 'primary' | 'secondary' | 'ghost' | 'danger';
+    size?: 'sm' | 'md';
+    /** Renders the button as a client-side link instead. */
+    href?: string;
+};
+
+const buttonVariants = {
+    primary: 'border-transparent bg-thread text-paper hover:bg-thread-dark',
+    secondary: 'border-ink/25 text-ink hover:border-ink hover:bg-linen',
+    ghost: 'border-transparent text-ink-soft hover:bg-linen hover:text-ink',
+    danger: 'border-thread/50 text-thread-dark hover:bg-thread hover:text-paper',
+};
+
+export function Button({ variant = 'secondary', size = 'md', className = '', type = 'button', href, ...props }: ButtonProps) {
+    const classes = `inline-flex items-center justify-center gap-2 border font-semibold transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50 ${
+        size === 'sm' ? 'px-3 py-1 text-xs' : 'px-4 py-2 text-sm'
+    } ${buttonVariants[variant]} ${className}`;
+
+    if (href) {
+        return <Link href={href} className={classes} />;
+    }
+
+    return <button type={type} className={classes} {...props} />;
+}
+
+/** Asks before a form does something that can't be undone. */
+export function useConfirm(message: string) {
+    return (visit: Visit) => {
+        if (!window.confirm(message)) {
+            visit.cancel();
+        }
+    };
+}
+
+type FieldProps = { label: string; error?: string; hint?: string; className?: string; children: ReactNode };
+
+export function Field({ label, error, hint, className = '', children }: FieldProps) {
+    return (
+        <label className={`block ${className}`}>
+            <span className="mb-1.5 block text-sm font-semibold text-ink">{label}</span>
+            {children}
+            {error ? (
+                <span className="mt-1 block text-xs font-semibold text-thread-dark">{error}</span>
+            ) : hint ? (
+                <span className="mt-1 block text-xs text-ink-soft">{hint}</span>
+            ) : null}
+        </label>
+    );
+}
+
+const control =
+    'w-full border border-ink/20 bg-paper px-3 py-2 text-sm text-ink outline-none transition placeholder:text-ink-soft/60 focus:border-thread focus:ring-2 focus:ring-thread/20';
+
+export function Input({ className = '', ...props }: InputHTMLAttributes<HTMLInputElement>) {
+    return <input className={`${control} ${className}`} {...props} />;
+}
+
+export function Textarea({ className = '', ...props }: TextareaHTMLAttributes<HTMLTextAreaElement>) {
+    return <textarea className={`${control} resize-y ${className}`} {...props} />;
+}
+
+export function Select({ className = '', ...props }: SelectHTMLAttributes<HTMLSelectElement>) {
+    return <select className={`${control} ${className}`} {...props} />;
+}
+
+export function Card({ title, children, actions, className = '' }: { title?: string; children: ReactNode; actions?: ReactNode; className?: string }) {
+    return (
+        <section className={`border border-ink/15 bg-paper ${className}`}>
+            {title && (
+                <header className="flex items-center justify-between gap-4 border-b border-ink/15 px-5 py-3">
+                    <h2 className="font-display text-lg font-semibold">{title}</h2>
+                    {actions}
+                </header>
+            )}
+            <div className="p-5">{children}</div>
+        </section>
+    );
+}
+
+export function PageHeader({ title, description, actions }: { title: string; description?: string; actions?: ReactNode }) {
+    return (
+        <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+            <div>
+                <h1 className="font-display text-3xl font-bold tracking-tight">{title}</h1>
+                {description && <p className="mt-1 max-w-2xl text-sm text-ink-soft">{description}</p>}
+            </div>
+            {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
+        </div>
+    );
+}
+
+export function Stat({ label, value, to }: { label: string; value: ReactNode; to?: string }) {
+    const body = (
+        <>
+            <span className="block text-xs font-semibold tracking-wider text-ink-soft uppercase">{label}</span>
+            <span className="mt-1 block font-display text-3xl font-bold tabular-nums">{value}</span>
+        </>
+    );
+
+    return (
+        <div className="seam pt-4">
+            {to ? <Link href={to} className="block transition-opacity hover:opacity-70">{body}</Link> : body}
+        </div>
+    );
+}
+
+export function EmptyState({ title, hint, children }: { title: string; hint?: string; children?: ReactNode }) {
+    return (
+        <div className="flex flex-col items-center gap-2 px-6 py-14 text-center">
+            <p className="font-display text-lg font-semibold">{title}</p>
+            {hint && <p className="max-w-md text-sm text-ink-soft">{hint}</p>}
+            {children}
+        </div>
+    );
+}
+
+export function Thumb({ src, alt, className = '' }: { src?: string | null; alt: string; className?: string }) {
+    return src ? (
+        <img src={src} alt={alt} className={`bg-linen object-cover ${className}`} />
+    ) : (
+        <span role="img" aria-label={alt} className={`flex items-center justify-center bg-linen font-display text-xs font-bold text-ink-soft/70 uppercase ${className}`}>
+            {alt.slice(0, 2)}
+        </span>
+    );
+}
+
+export function Table({ head, children }: { head: string[]; children: ReactNode }) {
+    return (
+        <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+                <thead>
+                    <tr className="border-b border-ink/20 text-xs font-semibold tracking-wider text-ink-soft uppercase">
+                        {head.map((label) => (
+                            <th key={label} className="px-4 py-2.5 font-semibold">
+                                {label}
+                            </th>
+                        ))}
+                    </tr>
+                </thead>
+                <tbody>{children}</tbody>
+            </table>
+        </div>
+    );
+}
+
+export function Row({ children }: { children: ReactNode }) {
+    return <tr className="border-b border-ink/10 transition-colors hover:bg-linen/50">{children}</tr>;
+}
+
+export function Cell({ children, className = '' }: { children?: ReactNode; className?: string }) {
+    return <td className={`px-4 py-3 align-middle ${className}`}>{children}</td>;
+}

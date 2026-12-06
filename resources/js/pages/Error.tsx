@@ -1,21 +1,24 @@
-interface Props {
-    error: {
-        status: number;
-        message: string;
-    };
-}
+import { Head } from '@inertiajs/react';
 
-export default function Error({ error }: Props) {
+export default function Error({ error }: { error: { status: number; message: string } }) {
+    const reasons: Record<number, string> = {
+        403: 'No tienes permiso para ver esta página.',
+        404: 'La página que buscas no existe o se movió.',
+        419: 'La página expiró. Recarga y vuelve a intentar.',
+        500: 'Algo falló de nuestro lado.',
+    };
+
     return (
-        <>
-            <div className="flex min-h-screen items-center justify-center bg-white px-6 text-[#1b1b18]">
-                <main className="flex items-center gap-4 text-[#706f6c]">
-                    <span className="border-r border-[#1b1b18]/10 pr-4 text-lg font-medium text-[#1b1b18]">
-                        {error.status}
-                    </span>
-                    <p className="text-sm">{error.message}</p>
-                </main>
-            </div>
-        </>
+        <div className="grain flex min-h-screen items-center justify-center bg-denim px-6 text-paper">
+            <Head title={`${error.status} · Hilo`} />
+            <main className="relative z-10 max-w-md border border-paper/20 bg-paper p-10 text-ink">
+                <span className="tag text-thread-dark">{error.status}</span>
+                <h1 className="mt-4 font-display text-4xl font-bold tracking-tight">{error.message}</h1>
+                <p className="mt-3 text-sm text-ink-soft">{reasons[error.status] ?? 'Vuelve al panel para continuar.'}</p>
+                <a href="/" className="mt-6 inline-block text-sm font-semibold text-thread-dark underline decoration-thread/50 underline-offset-4">
+                    Ir al panel
+                </a>
+            </main>
+        </div>
     );
 }

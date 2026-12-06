@@ -4,22 +4,83 @@ import (
 	"context"
 
 	laravel "go.laravel.com"
+	"go.laravel.com/db"
+	"go.laravel.com/model"
+	"go.laravel.com/numeric"
 
 	"app/database/factories"
 	"app/models"
 )
 
 var All = []laravel.Seeder{
-	{Name: "database", Run: database},
+	{Name: "admin", Run: admin},
+	{Name: "catalog", Run: catalog},
 }
 
-func database(ctx context.Context) error {
-	// _, err := factories.User.CreateMany(ctx, 10)
+// admin creates the first user of the backoffice, whose password is "password".
+func admin(ctx context.Context) error {
+	exists, err := model.Query[models.User]().WhereEq("email", "admin@hilo.test").Exists(ctx)
+	if err != nil || exists {
+		return err
+	}
 
-	_, err := factories.User.Create(ctx, func(user *models.User) {
-		user.Name = "Test User"
-		user.Email = "test@example.com"
+	_, err = factories.User.Create(ctx, func(user *models.User) {
+		user.Name = "Admin"
+		user.Email = "admin@hilo.test"
+		user.IsAdmin = true
 	})
 
 	return err
+}
+
+func catalog(ctx context.Context) error {
+	return db.Transaction(ctx, func(ctx context.Context) error {
+		shirts, err := newCategory(ctx, "Camisas")
+		if err != nil {
+			return err
+		}
+		polos, err := newCategory(ctx, "Poleras")
+		if err != nil {
+			return err
+		}
+
+		for _, product := range []struct {
+			category models.Category
+			name     string
+			price    string
+		}{
+			{shirts, "Camisa Oxford azul", "249.00"},
+			{shirts, "Camisa de lino blanco", "229.00"},
+			{shirts, "Camisa de cuadros tierra", "199.00"},
+			{polos, "Polera básica negra", "119.00"},
+			{polos, "Polera gráfica Andes", "149.00"},
+			{polos, "Polera cuello V blanco", "129.00"},
+		} {
+			if err := newProduct(ctx, product.category, product.name, product.price); err != nil {
+				return err
+			}
+		}
+
+		return nil
+	})
+}
+
+func newCategory(ctx context.Context, name string) (models.Category, error) {
+	category := models.Category{Name: name}
+
+	return category, model.Create(ctx, &category)
+}
+
+func newProduct(ctx context.Context, category models.Category, name string, price string) error {
+	product := models.Product{CategoryID: category.ID, Name: name, Price: numeric.MustParse(price), Active: true}
+	if err := model.Create(ctx, &product); err != nil {
+		return err
+	}
+
+	return model.CreateManyRelated(ctx, &product, "variants", []models.ProductVariant{
+		{Size: "S", Stock: 8},
+		{Size: "M", Stock: 12},
+		{Size: "L", Stock: 10},
+		{Size: "XL", Stock: 5},
+	})
 }

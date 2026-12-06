@@ -1,0 +1,156 @@
+package feature_test
+
+import (
+	"net/url"
+	"strconv"
+	"testing"
+	"time"
+
+	"go.laravel.com/factory"
+	"go.laravel.com/laraveltest"
+	"go.laravel.com/model"
+	"go.laravel.com/numeric"
+	"go.laravel.com/webtest"
+
+	"app/actions"
+	"app/database/factories"
+	"app/models"
+	"app/services"
+)
+
+func admin(client *laraveltest.Client) models.User {
+	return client.Create(factories.User.State(factories.Admin))
+}
+
+// namedProduct creates an active product with the given name, without variants.
+func namedProduct(client *laraveltest.Client, category models.Category, name, price string) models.Product {
+	return client.Create(factories.Product.For("category", category), func(p *models.Product) {
+		p.Name = name
+		p.Price = numeric.MustParse(price)
+	})
+}
+
+// product creates an active product that costs price, with one variant per size holding stock units.
+func product(client *laraveltest.Client, category models.Category, price string, stock int64, sizes ...string) (models.Product, []models.ProductVariant) {
+	created := namedProduct(client, category, "Camisa de prueba "+client.Faker().Word(), price)
+
+	variants := client.CreateMany(len(sizes), factories.ProductVariant.Sequence(func(_ *factory.Faker, v *models.ProductVariant, i int) {
+		v.ProductID = created.ID
+		v.Size = sizes[i]
+	}), func(v *models.ProductVariant) {
+		v.Stock = stock
+	})
+
+	return created, variants
+}
+
+func size(variants []models.ProductVariant, name string) models.ProductVariant {
+	for _, variant := range variants {
+		if variant.Size == name {
+			return variant
+		}
+	}
+
+	panic("no variant of size " + name)
+}
+
+type placedOrder struct {
+	Order struct {
+		ID int64 `json:"id"`
+	} `json:"order"`
+	Token string `json:"token"`
+}
+
+// placeOrder goes through the checkout as a customer does.
+func placeOrder(client *laraveltest.Client, lines ...actions.Line) placedOrder {
+	items := make([]map[string]any, len(lines))
+	for i, line := range lines {
+		items[i] = map[string]any{"variant_id": line.VariantID, "quantity": line.Quantity}
+	}
+
+	return client.PostJSON("/api/orders", map[string]any{
+		"customer": map[string]any{"name": "Ana Pérez", "email": "Ana@Example.com"},
+		"items":    items,
+	}).AssertCreated().JSON[placedOrder]()
+}
+
+type paymentView struct {
+	ID              int64      `json:"id"`
+	Status          string     `json:"status"`
+	Amount          string     `json:"amount"`
+	QRPayload       *string    `json:"qr_payload"`
+	ExpiresAt       *time.Time `json:"expires_at"`
+	VoucherURL      *string    `json:"voucher_url"`
+	Note            *string    `json:"note"`
+	ReviewReason    *string    `json:"review_reason"`
+	RejectionReason *string    `json:"rejection_reason"`
+}
+
+type orderView struct {
+	ID               int64        `json:"id"`
+	Status           string       `json:"status"`
+	Total            string       `json:"total"`
+	CanRequestQR     bool         `json:"can_request_qr"`
+	CanUploadVoucher bool         `json:"can_upload_voucher"`
+	Payment          *paymentView `json:"payment"`
+}
+
+func orderPath(order placedOrder, suffix string) string {
+	return "/api/orders/" + strconv.FormatInt(order.Order.ID, 10) + suffix
+}
+
+func asCustomer(client *laraveltest.Client, order placedOrder) *laraveltest.Client {
+	return client.WithHeader("X-Order-Token", order.Token)
+}
+
+func viewOrder(client *laraveltest.Client, order placedOrder) orderView {
+	return asCustomer(client, order).GetJSON(orderPath(order, "")).AssertOK().JSON[orderView]()
+}
+
+func requestQR(client *laraveltest.Client, order placedOrder) paymentView {
+	return asCustomer(client, order).PostJSON(orderPath(order, "/qr"), nil).AssertSuccessful().JSON[paymentView]()
+}
+
+func image(name string) webtest.File {
+	return webtest.FakeImage("images", name, 64, 64)
+}
+
+func voucherFile() webtest.File {
+	return webtest.FakeImage("voucher", "comprobante.png", 320, 480)
+}
+
+func uploadVoucher(client *laraveltest.Client, order placedOrder, note string) paymentView {
+	return asCustomer(client, order).Upload(orderPath(order, "/voucher"), url.Values{"note": {note}}, voucherFile()).
+		AssertCreated().JSON[paymentView]()
+}
+
+func latestPayment(t *testing.T, client *laraveltest.Client, orderID int64) models.Payment {
+	t.Helper()
+
+	payment, err := model.Query[models.Payment]().WhereEq("order_id", orderID).Latest("id").First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return payment
+}
+
+// payCharge makes the sandbox bank report that the customer paid the QR, with the amount it says.
+func payCharge(t *testing.T, client *laraveltest.Client, payment models.Payment, amount string) {
+	t.Helper()
+
+	if err := services.From(client.Context()).Sandbox.Pay(*payment.QRReference, numeric.MustParse(amount)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func storedOrder(t *testing.T, client *laraveltest.Client, orderID int64) models.Order {
+	t.Helper()
+
+	order, err := model.Find[models.Order](client.Context(), orderID)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return order
+}
