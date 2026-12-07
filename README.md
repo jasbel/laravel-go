@@ -3,6 +3,7 @@
 Una tienda de prueba construida para conocer **Laravel Go** (beta, `go.laravel.com` v0.2.0) con una **vitrina en Astro**.
 
 - **Backoffice** (Inertia + React + Tailwind): productos con fotos y tallas, categorías, pedidos y la **verificación de pagos**.
+- **Carga desde el celular**: una pantalla pensada para el pulgar que abre la cámara, sube cada foto mientras escribes y publica el producto de una vez (`/products/capture`).
 - **API JSON** para la vitrina: catálogo, pedidos y pagos.
 - **Vitrina pública** (Astro 7, `vitrina/`): catálogo, carrito, checkout y la pantalla de pago por **QR**.
 - **Pago por QR**: un adquirente *sandbox* hace de banco. El pago se confirma solo con la respuesta del banco; si el cliente envía su comprobante, un administrador lo verifica a mano.
@@ -30,6 +31,7 @@ Inertia + React                        Astro (SSR) + islas React
 | `actions/` | Las operaciones del negocio: reservar stock, crear el QR, conciliar el pago, adjuntar comprobante, verificar, rechazar y el barrido programado. |
 | `models/` | Modelos con sus relaciones y la política `ManageStore`. |
 | `acquirer/` | La interfaz `Provider` que ofrece un banco o agregador QR, y `Sandbox`, su implementación de prueba. |
+| `vision/` | La interfaz `Provider` del modelo que lee las fotos, y `ZAI`, que habla con la API de Z.ai. |
 | `storefront/` | Las formas JSON que la vitrina consume. |
 | `backoffice/`, `orderaccess/`, `rules/` | Middleware de administradores, middleware del token secreto de un pedido y reglas de validación en español. |
 | `resources/js/` | Las páginas Inertia del backoffice. |
@@ -110,6 +112,11 @@ Los importes viajan como texto con dos decimales (`"149.00"`).
 | `QR_EXPIRES_MINUTES` | `15` | Vigencia de cada QR. |
 | `QR_WEBHOOK_SECRET` | vacío | Si se define, el banco debe enviarlo en `X-QR-Webhook-Secret`. |
 | `ORDER_ABANDON_MINUTES` | `1440` | Cuánto espera un pedido sin pago antes de cancelarse. |
+| `SESSION_LIFETIME` | `7200` | Minutos de inactividad antes de cerrar sesión: 5 días, renovados en cada visita. |
+| `AI_KEY` | vacío | Clave del modelo de visión. Sin ella, la pantalla de carga no ofrece sugerencias. |
+| `AI_BASE_URL` | `https://api.z.ai/api/paas/v4` | API compatible con OpenAI del modelo. |
+| `AI_MODEL` | `glm-5.4` | El modelo con visión que lee las fotos. |
+| `AI_REASONING_EFFORT` | `low` | Cuánto razona el modelo: `low`, `high` o `max`. GLM siempre razona, y `low` no gasta tokens en ello. |
 | `API_BASE_URL` (en `vitrina/`) | `http://127.0.0.1:8000` | A dónde llama la vitrina desde el servidor. |
 | `PUBLIC_API_BASE_URL` (en `vitrina/`) | vacío | A dónde llama el navegador; vacío significa el mismo origen. |
 

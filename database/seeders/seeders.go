@@ -15,6 +15,7 @@ import (
 var All = []laravel.Seeder{
 	{Name: "admin", Run: admin},
 	{Name: "catalog", Run: catalog},
+	{Name: "presets", Run: presets},
 }
 
 // admin creates the first user of the backoffice, whose password is "password".
@@ -63,6 +64,33 @@ func catalog(ctx context.Context) error {
 
 		return nil
 	})
+}
+
+// presets fills the chips the capture screen offers, so naming a product from a
+// phone is mostly tapping.
+func presets(ctx context.Context) error {
+	exists, err := model.Query[models.ProductPreset]().Exists(ctx)
+	if err != nil || exists {
+		return err
+	}
+
+	var chips []models.ProductPreset
+	for _, group := range []struct {
+		kind   string
+		values []string
+	}{
+		{"base", []string{"Camisa", "Polera", "Chompa", "Casaca", "Pantalón", "Vestido", "Falda", "Short"}},
+		{"tela", []string{"de algodón", "de lino", "de jean", "de gabardina", "de piqué", "de polar"}},
+		{"manga", []string{"manga corta", "manga larga", "sin mangas"}},
+		{"corte", []string{"clásica", "slim fit", "holgada", "oversize"}},
+		{"color", []string{"blanca", "negra", "azul", "celeste", "gris", "beige", "verde", "roja", "tierra"}},
+	} {
+		for i, value := range group.values {
+			chips = append(chips, models.ProductPreset{Kind: group.kind, Value: value, Position: int64(i)})
+		}
+	}
+
+	return model.InsertMany(ctx, chips)
 }
 
 func newCategory(ctx context.Context, name string) (models.Category, error) {

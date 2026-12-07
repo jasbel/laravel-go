@@ -1,0 +1,17 @@
+{
+    "name": "Hilo Backoffice",
+    "short_name": "Hilo",
+    "description": "Carga el inventario de la tienda desde el celular.",
+    "start_url": "/products/capture",
+    "scope": "/",
+    "display": "standalone",
+    "orientation": "portrait",
+    "background_color": "#f4eee4",
+    "theme_color": "#1d2a3a",
+    "lang": "es",
+    "icons": [
+        { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+        { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+        { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    ]
+}

@@ -8,6 +8,13 @@ import (
 	"go.laravel.com/numeric"
 )
 
+// A product is a draft while an administrator is still filling it in from their
+// phone, and published once it may reach the storefront.
+const (
+	ProductDraft     = "draft"
+	ProductPublished = "published"
+)
+
 type Product struct {
 	ID          int64           `json:"id"`
 	CategoryID  int64           `json:"category_id"`
@@ -16,6 +23,7 @@ type Product struct {
 	Description *string         `json:"description"`
 	Price       numeric.Decimal `json:"price"`
 	Active      bool            `json:"active" db:"is_active"`
+	Status      string          `json:"status" db:",default"`
 	CreatedAt   time.Time       `json:"created_at"`
 	UpdatedAt   time.Time       `json:"updated_at"`
 
@@ -36,6 +44,15 @@ func (p *Product) Creating(ctx context.Context) error {
 	p.Slug = slug
 
 	return nil
+}
+
+func (p *Product) IsDraft() bool {
+	return p.Status == ProductDraft
+}
+
+// ProductSlug returns the slug a product named name may use.
+func ProductSlug(ctx context.Context, name string) (string, error) {
+	return availableSlug[Product](ctx, slugify(name))
 }
 
 // Cover is the image shown in listings: the one saved first, or nil when the product has none.
@@ -72,6 +89,11 @@ func (p *Product) Sizes() []string {
 	return sizes
 }
 
+// OnSale narrows a query to the products the storefront may show.
+func OnSale(q *model.Builder[Product]) *model.Builder[Product] {
+	return q.WhereEq("status", ProductPublished).WhereEq("is_active", true)
+}
+
 // WithGallery loads what every product page shows: its category, its sizes in
 // the order they were saved, and its images in order.
 func WithGallery(q *model.Builder[Product]) *model.Builder[Product] {
@@ -106,4 +128,36 @@ type ProductImage struct {
 
 func (i ProductImage) URL() string {
 	return "/storage/" + i.Path
+}
+
+// The words the capture screen offers as chips, in the order it shows them: a
+// noun to start the name with, then the details that follow it.
+var PresetKinds = []string{"base", "tela", "manga", "corte", "color"}
+
+// A ProductPreset is one of those words. A preset without a category shows up
+// for every category.
+type ProductPreset struct {
+	ID         int64  `json:"id"`
+	CategoryID *int64 `json:"category_id"`
+	Kind       string `json:"kind"`
+	Value      string `json:"value"`
+	Position   int64  `json:"position"`
+}
+
+// PresetsInOrder sorts presets the way the capture screen lays out its chips.
+func PresetsInOrder(q *model.Builder[ProductPreset]) *model.Builder[ProductPreset] {
+	return q.OrderBy("kind").OrderBy("position").OrderBy("id")
+}
+
+// A ProductSuggestion is what the vision model read in a product's photo. It is
+// kept so a second tap on the suggest button costs nothing.
+type ProductSuggestion struct {
+	ID          int64     `json:"id"`
+	ProductID   int64     `json:"product_id"`
+	ImagePath   string    `json:"image_path"`
+	Name        string    `json:"name"`
+	Description string    `json:"description"`
+	Color       string    `json:"color"`
+	CategoryID  *int64    `json:"category_id"`
+	CreatedAt   time.Time `json:"created_at"`
 }

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Form, Link } from '@inertiajs/react';
-import { Plus } from 'lucide-react';
+import { Camera, Plus } from 'lucide-react';
 import AppLayout from '@/layouts/AppLayout';
 import { Badge, Button, Cell, EmptyState, Input, PageHeader, Row, Table, Thumb, useConfirm } from '@/components/ui';
 import { asset, money } from '@/lib/format';
@@ -22,10 +22,16 @@ export default function Index({ products }: { products: Product[] }) {
                 title="Productos"
                 description="Camisas y poleras a la venta. Cada producto tiene sus tallas, su stock y sus fotos."
                 actions={
-                    <Button variant="primary" href="/products/create">
-                        <Plus className="size-4" aria-hidden />
-                        Nuevo producto
-                    </Button>
+                    <>
+                        <Button variant="primary" href="/products/capture">
+                            <Camera className="size-4" aria-hidden />
+                            Desde el celular
+                        </Button>
+                        <Button href="/products/create">
+                            <Plus className="size-4" aria-hidden />
+                            Nuevo producto
+                        </Button>
+                    </>
                 }
             />
 
@@ -76,12 +82,18 @@ export default function Index({ products }: { products: Product[] }) {
                                                 className="size-12 shrink-0"
                                             />
                                             <div className="min-w-0">
-                                                <Link
-                                                    href={`/products/${product.id}/edit`}
-                                                    className="block truncate font-semibold underline-offset-4 hover:underline"
-                                                >
-                                                    {product.name}
-                                                </Link>
+                                                {product.status === 'draft' ? (
+                                                    <span className="block truncate font-semibold text-ink-soft">
+                                                        {product.name || 'Sin nombre'}
+                                                    </span>
+                                                ) : (
+                                                    <Link
+                                                        href={`/products/${product.id}/edit`}
+                                                        className="block truncate font-semibold underline-offset-4 hover:underline"
+                                                    >
+                                                        {product.name}
+                                                    </Link>
+                                                )}
                                                 <span className="block truncate text-xs text-ink-soft">
                                                     {product.variants.map((variant) => variant.size).join(' · ')}
                                                 </span>
@@ -99,14 +111,20 @@ export default function Index({ products }: { products: Product[] }) {
                                         )}
                                     </Cell>
                                     <Cell>
-                                        <Badge tone={product.active ? 'moss' : 'ink'}>
-                                            {product.active ? 'Publicado' : 'Oculto'}
-                                        </Badge>
+                                        {product.status === 'draft' ? (
+                                            <Badge tone="ochre">Borrador</Badge>
+                                        ) : (
+                                            <Badge tone={product.active ? 'moss' : 'ink'}>
+                                                {product.active ? 'Publicado' : 'Oculto'}
+                                            </Badge>
+                                        )}
                                     </Cell>
                                     <Cell className="whitespace-nowrap text-right">
-                                        <Button size="sm" href={`/products/${product.id}/edit`}>
-                                            Editar
-                                        </Button>
+                                        {product.status === 'published' && (
+                                            <Button size="sm" href={`/products/${product.id}/edit`}>
+                                                Editar
+                                            </Button>
+                                        )}
                                         <Form
                                             action={`/products/${product.id}`}
                                             method="delete"

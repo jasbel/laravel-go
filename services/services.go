@@ -6,8 +6,10 @@ import (
 
 	laravel "go.laravel.com"
 	"go.laravel.com/config"
+	"go.laravel.com/httpclient"
 
 	"app/acquirer"
+	"app/vision"
 )
 
 type Services struct {
@@ -21,6 +23,9 @@ type Services struct {
 	AbandonAfter time.Duration
 	// WebhookSecret, when set, must arrive in X-QR-Webhook-Secret for the acquirer's callbacks.
 	WebhookSecret string
+	// Vision suggests a product's name and description from its photo, or is nil
+	// when no model is configured.
+	Vision vision.Provider
 }
 
 func New(env *config.Env, app *laravel.App) Services {
@@ -34,6 +39,18 @@ func New(env *config.Env, app *laravel.App) Services {
 		sandbox := acquirer.NewSandbox()
 		services.QR = sandbox
 		services.Sandbox = sandbox
+	}
+
+	if key := env.String("AI_KEY", ""); key != "" {
+		services.Vision = vision.ZAI{
+			Client: httpclient.BaseURL(env.String("AI_BASE_URL", "https://api.z.ai/api/paas/v4")).
+				Token(key).
+				AcceptJSON().
+				Timeout(time.Duration(env.Int("AI_TIMEOUT_SECONDS", 25)) * time.Second).
+				EnsureSuccessful(),
+			Model:  env.String("AI_MODEL", "glm-5.4"),
+			Effort: env.String("AI_REASONING_EFFORT", "low"),
+		}
 	}
 
 	return services

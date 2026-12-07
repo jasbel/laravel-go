@@ -17,7 +17,6 @@ import (
 type Login struct {
 	Email    string `json:"email" transform:"lowercase"`
 	Password string `json:"password"`
-	Remember bool   `json:"remember"`
 }
 
 func (f *Login) Rules() validation.Rules {
@@ -60,7 +59,9 @@ func Store(r *web.Request) *web.Response {
 
 	_ = rate.Clear(r, key)
 
-	if err := auth.Login(r, user, form.Remember); err != nil {
+	// The session itself lasts five days and renews on every request, so no
+	// "remember me" cookie, which would keep the phone signed in for a year...
+	if err := auth.Login(r, user, false); err != nil {
 		return web.Fail(err)
 	}
 

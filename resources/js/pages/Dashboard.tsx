@@ -1,4 +1,5 @@
 import { Link } from '@inertiajs/react';
+import { Camera, ChevronRight } from 'lucide-react';
 import AppLayout from '@/layouts/AppLayout';
 import { Badge, Card, EmptyState, PageHeader, Stat, Table, Row, Cell, Thumb } from '@/components/ui';
 import { asset, dateTime, money, orderCode, orderStatus, paymentStatus } from '@/lib/format';
@@ -27,6 +28,22 @@ export default function Dashboard({
                 title="Buen día"
                 description="Lo que pasa en la tienda: pedidos por atender y pagos que esperan tu confirmación."
             />
+
+            <Link
+                href="/products/capture"
+                className="mb-8 flex items-center gap-4 border border-thread/40 bg-thread/10 px-5 py-4 transition-colors hover:bg-thread/20"
+            >
+                <span className="flex size-12 shrink-0 items-center justify-center rounded-full bg-thread text-paper">
+                    <Camera className="size-6" aria-hidden />
+                </span>
+                <span className="min-w-0">
+                    <span className="block font-display text-lg font-bold">Agregar producto</span>
+                    <span className="block text-sm text-ink-soft">
+                        Saca la foto desde el celular y publícalo en un minuto.
+                    </span>
+                </span>
+                <ChevronRight className="ml-auto size-5 shrink-0 text-thread-dark" aria-hidden />
+            </Link>
 
             <div className="mb-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
                 <Stat label="Pedidos pendientes" value={pendingOrders} to="/orders?status=pending" />

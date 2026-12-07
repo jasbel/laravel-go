@@ -30,10 +30,9 @@ export default function Login() {
                                 placeholder="••••••••"
                             />
                         </Field>
-                        <label className="flex items-center gap-2 text-sm font-semibold">
-                            <input type="checkbox" name="remember" className="size-4 accent-thread" />
-                            Recordarme en este equipo
-                        </label>
+                        <p className="text-xs text-ink-soft">
+                            La sesión dura 5 días y se renueva cada vez que usas el panel.
+                        </p>
                         <Button type="submit" variant="primary" className="w-full" disabled={processing}>
                             {processing ? 'Entrando…' : 'Entrar'}
                         </Button>

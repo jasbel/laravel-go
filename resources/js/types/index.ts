@@ -26,6 +26,8 @@ export type ProductVariant = {
     stock: number;
 };
 
+export type ProductStatus = 'draft' | 'published';
+
 export type Product = {
     id: number;
     category_id: number;
@@ -34,11 +36,41 @@ export type Product = {
     description: string | null;
     price: string;
     active: boolean;
+    status: ProductStatus;
     created_at: string;
     updated_at: string;
     category?: Category;
     variants: ProductVariant[];
     images: ProductImage[];
+};
+
+/** A word the capture screen offers as a chip while naming a product. */
+export type ProductPreset = {
+    id: number;
+    category_id: number | null;
+    kind: string;
+    value: string;
+    position: number;
+};
+
+/** What the vision model read in a product's photo. */
+export type ProductSuggestion = {
+    id: number;
+    product_id: number;
+    image_path: string;
+    name: string;
+    description: string;
+    color: string;
+    category_id: number | null;
+    created_at: string;
+};
+
+/** A photo as the capture screen's upload endpoint returns it. */
+export type ProductPhoto = {
+    id: number;
+    path: string;
+    position: number;
+    url: string;
 };
 
 export type OrderStatus = 'pending' | 'paid' | 'cancelled';

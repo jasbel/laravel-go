@@ -18,3 +18,14 @@ var ProductVariant = factory.New(func(_ *factory.Faker) models.ProductVariant {
 var ProductImage = factory.New(func(fake *factory.Faker) models.ProductImage {
 	return models.ProductImage{Path: "products/" + fake.Word() + ".jpg"}
 })
+
+var ProductPreset = factory.New(func(fake *factory.Faker) models.ProductPreset {
+	return models.ProductPreset{Kind: "base", Value: fake.Word()}
+})
+
+// Draft is a product an administrator is still filling in from their phone.
+func Draft(_ *factory.Faker, product *models.Product) {
+	product.Name = "Borrador"
+	product.Status = models.ProductDraft
+	product.Active = false
+}

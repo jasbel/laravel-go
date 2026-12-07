@@ -11,4 +11,7 @@ var All = []db.Migration{
 	{Name: "2026_12_06_120549_create_products_table", Run: createProductsTable},
 	{Name: "2026_12_06_120551_create_orders_table", Run: createOrdersTable},
 	{Name: "2026_12_06_120554_create_payments_table", Run: createPaymentsTable},
+	{Name: "2026_12_07_010000_add_status_to_products_table", Run: addStatusToProductsTable},
+	{Name: "2026_12_07_010001_create_product_presets_table", Run: createProductPresetsTable},
+	{Name: "2026_12_07_010002_create_product_suggestions_table", Run: createProductSuggestionsTable},
 }
