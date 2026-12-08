@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"strings"
 
 	"go.laravel.com/db"
 	"go.laravel.com/inertia"
@@ -146,14 +147,29 @@ func Update(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
+	wasDraft := product.IsDraft()
+	placeholderSlug := wasDraft && strings.HasPrefix(product.Slug, "borrador") && (form.Slug == "" || form.Slug == product.Slug)
+
 	err = db.Transaction(r, func(ctx context.Context) error {
 		product.CategoryID = form.CategoryID
 		product.Name = form.Name
 		product.Description = form.Description
 		product.Price = form.Price.Round(2)
 		product.Active = form.Active
+		if form.Active {
+			product.Status = models.ProductPublished
+		}
 		if form.Slug != "" {
 			product.Slug = form.Slug
+		}
+		if wasDraft && placeholderSlug {
+			// A draft that was never named still carries the slug of the word
+			// "Borrador": now that it has a name, it takes the name's slug.
+			slug, err := models.ProductSlug(ctx, product.Name)
+			if err != nil {
+				return err
+			}
+			product.Slug = slug
 		}
 		if err := model.Save(ctx, &product); err != nil {
 			return err

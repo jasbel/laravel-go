@@ -83,9 +83,12 @@ export default function Index({ products }: { products: Product[] }) {
                                             />
                                             <div className="min-w-0">
                                                 {product.status === 'draft' ? (
-                                                    <span className="block truncate font-semibold text-ink-soft">
-                                                        {product.name || 'Sin nombre'}
-                                                    </span>
+                                                    <Link
+                                                        href={`/products/capture?product=${product.id}`}
+                                                        className="block truncate font-semibold text-ink-soft underline-offset-4 hover:underline"
+                                                    >
+                                                        {product.name === 'Borrador' ? 'Sin nombre' : product.name}
+                                                    </Link>
                                                 ) : (
                                                     <Link
                                                         href={`/products/${product.id}/edit`}
@@ -120,28 +123,41 @@ export default function Index({ products }: { products: Product[] }) {
                                         )}
                                     </Cell>
                                     <Cell className="whitespace-nowrap text-right">
-                                        {product.status === 'published' && (
-                                            <Button size="sm" href={`/products/${product.id}/edit`}>
-                                                Editar
+                                        {product.status === 'draft' && (
+                                            <Button
+                                                size="sm"
+                                                variant="primary"
+                                                href={`/products/capture?product=${product.id}`}
+                                            >
+                                                Continuar
                                             </Button>
                                         )}
-                                        <Form
-                                            action={`/products/${product.id}`}
-                                            method="delete"
-                                            onBefore={confirmDestroy}
+                                        <Button
+                                            size="sm"
+                                            href={`/products/${product.id}/edit`}
+                                            className={product.status === 'draft' ? 'ml-2' : ''}
                                         >
-                                            {({ processing }) => (
-                                                <Button
-                                                    size="sm"
-                                                    variant="danger"
-                                                    type="submit"
-                                                    disabled={processing}
-                                                    className="ml-2"
-                                                >
-                                                    Eliminar
-                                                </Button>
-                                            )}
-                                        </Form>
+                                            Editar
+                                        </Button>
+                                        <span className="inline-block align-middle">
+                                            <Form
+                                                action={`/products/${product.id}`}
+                                                method="delete"
+                                                onBefore={confirmDestroy}
+                                            >
+                                                {({ processing }) => (
+                                                    <Button
+                                                        size="sm"
+                                                        variant="danger"
+                                                        type="submit"
+                                                        disabled={processing}
+                                                        className="ml-2"
+                                                    >
+                                                        Eliminar
+                                                    </Button>
+                                                )}
+                                            </Form>
+                                        </span>
                                     </Cell>
                                 </Row>
                             );

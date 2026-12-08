@@ -4,6 +4,10 @@ Una tienda de prueba construida para conocer **Laravel Go** (beta, `go.laravel.c
 
 - **Backoffice** (Inertia + React + Tailwind): productos con fotos y tallas, categorías, pedidos y la **verificación de pagos**.
 - **Carga desde el celular**: una pantalla pensada para el pulgar que abre la cámara, sube cada foto mientras escribes y publica el producto de una vez (`/products/capture`).
+  - Abre la cámara **dentro de la app**, con una guía para encuadrar y disparo seguido (requiere **HTTPS**); si el navegador no la permite, usa la cámara del teléfono o la galería.
+  - La **primera foto** se sube en segundo plano y, con `AI_KEY` configurado, el asistente lee la foto y llena nombre, descripción y categoría; luego puedes agregar más fotos.
+  - Las fichas del nombre **aprenden**: cada grupo tiene un «+» para agregar una palabra, que queda guardada para los próximos productos.
+  - Un producto dejado a medias queda como **borrador** y se ofrece para continuarlo; también se puede terminar desde el formulario de escritorio.
 - **API JSON** para la vitrina: catálogo, pedidos y pagos.
 - **Vitrina pública** (Astro 7, `vitrina/`): catálogo, carrito, checkout y la pantalla de pago por **QR**.
 - **Pago por QR**: un adquirente *sandbox* hace de banco. El pago se confirma solo con la respuesta del banco; si el cliente envía su comprobante, un administrador lo verifica a mano.

@@ -1,8 +1,22 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Head, Link, router } from '@inertiajs/react';
-import { Camera, Check, Copy, Loader, Mic, RotateCcw, Sparkles, Star, Trash2, X } from 'lucide-react';
-import { Button, Field, Input, Select, Textarea } from '@/components/ui';
+import {
+    Camera as CameraIcon,
+    Check,
+    Copy,
+    ImagePlus,
+    Loader,
+    RotateCcw,
+    Sparkles,
+    Star,
+    Trash2,
+    X,
+} from 'lucide-react';
+import { Button, Field, Input, Select, Textarea, Thumb } from '@/components/ui';
+import Camera from '@/components/capture/Camera';
+import Chips from '@/components/capture/Chips';
 import { destroy, patchJSON, postJSON, upload } from '@/lib/http';
+import { asset, dateTime } from '@/lib/format';
 import { shrink } from '@/lib/image';
 import type { Category, Product, ProductPhoto, ProductPreset, ProductSuggestion } from '@/types';
 
@@ -11,6 +25,10 @@ type Props = {
     presets: ProductPreset[];
     last: Product | null;
     assistant: boolean;
+    /** Products left halfway through, offered to be continued instead of started over. */
+    drafts?: Product[];
+    /** The draft this screen was reopened on. */
+    draft?: Product;
 };
 
 type Shot = {
@@ -18,12 +36,15 @@ type Shot = {
     preview: string;
     photo?: ProductPhoto;
     failed?: boolean;
-    file: File;
+    file?: File;
 };
 
 type Size = { size: string; stock: string };
 
 const commonSizes = ['S', 'M', 'L', 'XL', 'XXL', 'Única'];
+
+/** What each photo is in the product, in the order they are usually taken. */
+const profiles = ['Portada', 'Espalda', 'Detalle', 'Etiqueta', 'Foto 5', 'Foto 6'];
 
 /** What the last product this phone loaded used, so the next one starts filled in. */
 const defaults = {
@@ -39,126 +60,149 @@ function savedSizes(): Size[] {
     }
 }
 
-export default function Capture({ categories, presets, last, assistant }: Props) {
-    const [draft, setDraft] = useState<number | null>(null);
-    const [shots, setShots] = useState<Shot[]>([]);
-    const [name, setName] = useState('');
-    const [description, setDescription] = useState('');
-    const [categoryId, setCategoryId] = useState(
-        () => defaults.read('category') ?? String(last?.category_id ?? categories[0]?.id ?? ''),
+export default function Capture({ categories, presets, last, assistant, drafts, draft }: Props) {
+    const [id, setId] = useState<number | null>(draft?.id ?? null);
+    const [known, setKnown] = useState(presets);
+    const [shots, setShots] = useState<Shot[]>(() =>
+        (draft?.images ?? []).map((image) => ({
+            key: `saved-${image.id}`,
+            preview: asset(image.path),
+            photo: { id: image.id, path: image.path, position: image.position, url: asset(image.path) },
+        })),
     );
-    const [price, setPrice] = useState(() => defaults.read('price') ?? '');
-    const [sizes, setSizes] = useState<Size[]>(savedSizes);
+    const [name, setName] = useState(draft === undefined || draft.name === 'Borrador' ? '' : draft.name);
+    const [description, setDescription] = useState(draft?.description ?? '');
+    const [categoryId, setCategoryId] = useState(() =>
+        String(draft?.category_id ?? defaults.read('category') ?? last?.category_id ?? categories[0]?.id ?? ''),
+    );
+    const [price, setPrice] = useState(() =>
+        draft && Number(draft.price) > 0 ? String(Number(draft.price)) : (defaults.read('price') ?? ''),
+    );
+    const [sizes, setSizes] = useState<Size[]>(() =>
+        draft && draft.variants.length > 0
+            ? draft.variants.map((variant) => ({ size: variant.size, stock: String(variant.stock) }))
+            : savedSizes(),
+    );
     const [errors, setErrors] = useState<Record<string, string>>({});
     const [notice, setNotice] = useState('');
     const [suggesting, setSuggesting] = useState(false);
     const [publishing, setPublishing] = useState(false);
-    const camera = useRef<HTMLInputElement>(null);
+    const [camera, setCamera] = useState(false);
+    const gallery = useRef<HTMLInputElement>(null);
 
-    const chips = useMemo(() => {
-        const byKind = new Map<string, ProductPreset[]>();
-        for (const preset of presets) {
-            if (preset.category_id !== null && String(preset.category_id) !== String(categoryId)) {
-                continue;
-            }
-            byKind.set(preset.kind, [...(byKind.get(preset.kind) ?? []), preset]);
-        }
+    // The first photo is read by the assistant, which fills in what it recognizes.
+    const askAssistant = useRef(assistant && shots.length === 0);
 
-        return [...byKind.entries()];
-    }, [presets, categoryId]);
-
+    // A long list would push the camera button off the first screen.
+    const waiting = (drafts ?? []).slice(0, 3);
+    const waitingElsewhere = (drafts?.length ?? 0) - waiting.length;
+    const categorySlug = categories.find((category) => String(category.id) === categoryId)?.slug ?? '';
     const uploading = shots.some((shot) => !shot.photo && !shot.failed);
     const ready = shots.filter((shot) => shot.photo);
+    const sizeErrors = Object.entries(errors).filter(([key]) => key.startsWith('sizes'));
 
     const previews = useRef<string[]>([]);
     useEffect(() => () => previews.current.forEach((url) => URL.revokeObjectURL(url)), []);
 
-    // Keeps what the administrator typed, so a lost signal or a closed tab doesn't take it...
+    // Keeps what the administrator typed, so a lost signal or a closed tab doesn't take it.
     useEffect(() => {
-        if (draft === null) {
+        if (id === null) {
             return;
         }
 
-        const saving = window.setTimeout(() => {
-            const typed: Record<string, unknown> = {
-                description: description === '' ? null : description,
-                category_id: Number(categoryId),
-                price: price === '' ? '0' : price,
-            };
-            if (name !== '') {
-                typed.name = name;
-            }
+        const typed: Record<string, unknown> = {
+            description: description === '' ? null : description,
+            category_id: Number(categoryId),
+        };
+        if (name !== '') {
+            typed.name = name;
+        }
+        if (price !== '') {
+            typed.price = price;
+        }
 
-            void patchJSON(`/products/drafts/${draft}`, typed).catch(() => undefined);
+        const saving = window.setTimeout(() => {
+            void patchJSON(`/products/drafts/${id}`, typed).catch(() => undefined);
         }, 1200);
 
         return () => window.clearTimeout(saving);
-    }, [draft, name, description, categoryId, price]);
+    }, [id, name, description, categoryId, price]);
 
-    async function draftID(): Promise<number> {
-        if (draft !== null) {
-            return draft;
+    async function ensureDraft(): Promise<number> {
+        if (id !== null) {
+            return id;
         }
 
         const created = await postJSON<Product>('/products/drafts');
-        setDraft(created.id);
+        setId(created.id);
 
         return created.id;
     }
 
-    async function take(files: FileList | null) {
-        if (!files || files.length === 0) {
+    /** Stores new photos and adds them to the product, one request per photo. */
+    async function take(files: File[]): Promise<void> {
+        if (files.length === 0) {
             return;
         }
+
         setNotice('');
 
-        let id: number;
+        let draftID: number;
         try {
-            id = await draftID();
+            draftID = await ensureDraft();
         } catch (failure) {
-            setNotice(failure instanceof Error ? failure.message : 'No se pudo empezar el producto.');
-
-            return;
+            throw new Error(failure instanceof Error ? failure.message : 'No se pudo empezar el producto.');
         }
 
-        for (const file of Array.from(files)) {
+        const added = files.map((file) => {
             const preview = URL.createObjectURL(file);
             previews.current.push(preview);
 
-            const shot: Shot = { key: `${file.name}-${Date.now()}-${Math.random()}`, preview, file };
-            setShots((current) => [...current, shot]);
-            void sendShot(id, shot);
+            return { key: `${file.name}-${Date.now()}-${Math.random()}`, preview, file };
+        });
+        setShots((current) => [...current, ...added]);
+
+        const stored = await Promise.all(added.map((shot) => sendShot(draftID, shot)));
+        if (!stored.some(Boolean)) {
+            throw new Error('Ninguna foto se pudo subir. Revisa tu señal y vuelve a intentar.');
         }
     }
 
-    async function sendShot(id: number, shot: Shot) {
+    async function sendShot(draftID: number, shot: Shot): Promise<boolean> {
         const form = new FormData();
-        form.append('photo', await shrink(shot.file));
+        form.append('photo', await shrink(shot.file ?? new File([], 'foto')));
 
         try {
-            const photo = await upload<ProductPhoto>(`/products/${id}/images`, form);
-            setShots((current) =>
-                current.map((one) => (one.key === shot.key ? { ...one, photo, failed: false } : one)),
-            );
+            const photo = await upload<ProductPhoto>(`/products/${draftID}/images`, form);
+            setShots((current) => current.map((one) => (one.key === shot.key ? { ...one, photo } : one)));
+
+            if (askAssistant.current) {
+                askAssistant.current = false;
+                void suggest(draftID);
+            }
+
+            return true;
         } catch (failure) {
             setShots((current) => current.map((one) => (one.key === shot.key ? { ...one, failed: true } : one)));
             setNotice(failure instanceof Error ? failure.message : 'Una foto no se pudo subir.');
+
+            return false;
         }
     }
 
     function retry(shot: Shot) {
-        if (draft === null) {
+        if (id === null || !shot.file) {
             return;
         }
 
         setShots((current) => current.map((one) => (one.key === shot.key ? { ...one, failed: false } : one)));
-        void sendShot(draft, shot);
+        void sendShot(id, shot);
     }
 
     async function discard(shot: Shot) {
-        if (shot.photo && draft !== null) {
+        if (shot.photo && id !== null) {
             try {
-                await destroy(`/products/${draft}/images/${shot.photo.id}`);
+                await destroy(`/products/${id}/images/${shot.photo.id}`);
             } catch {
                 setNotice('No se pudo quitar la foto. Intenta de nuevo.');
 
@@ -170,14 +214,12 @@ export default function Capture({ categories, presets, last, assistant }: Props)
     }
 
     async function makeCover(shot: Shot) {
-        if (!shot.photo || draft === null) {
+        if (!shot.photo || id === null) {
             return;
         }
 
         try {
-            const photos = await patchJSON<ProductPhoto[]>(`/products/${draft}/images/${shot.photo.id}`, {
-                position: 0,
-            });
+            const photos = await patchJSON<ProductPhoto[]>(`/products/${id}/images/${shot.photo.id}`, { position: 0 });
             setShots((current) => {
                 const byID = new Map(photos.map((photo) => [photo.id, photo]));
 
@@ -192,15 +234,11 @@ export default function Capture({ categories, presets, last, assistant }: Props)
         }
     }
 
-    async function suggest() {
-        if (draft === null || ready.length === 0) {
-            return;
-        }
-
+    async function suggest(draftID: number) {
         setSuggesting(true);
-        setNotice('');
+
         try {
-            const read = await postJSON<ProductSuggestion>(`/products/${draft}/suggestion`);
+            const read = await postJSON<ProductSuggestion>(`/products/${draftID}/suggestion`);
             if (read.name) {
                 setName(read.name);
             }
@@ -210,6 +248,9 @@ export default function Capture({ categories, presets, last, assistant }: Props)
             if (read.category_id !== null) {
                 setCategoryId(String(read.category_id));
             }
+            setNotice(
+                'A partir de la foto llenamos el nombre, la descripción y la categoría. Revísalos antes de publicar.',
+            );
         } catch (failure) {
             setNotice(failure instanceof Error ? failure.message : 'El asistente no pudo leer la foto.');
         } finally {
@@ -246,8 +287,8 @@ export default function Capture({ categories, presets, last, assistant }: Props)
     }
 
     function publish() {
-        if (draft === null) {
-            setNotice('Saca una foto del producto para empezar.');
+        if (id === null) {
+            setNotice('Sacar una foto es el primer paso: abre la cámara para empezar.');
 
             return;
         }
@@ -259,7 +300,7 @@ export default function Capture({ categories, presets, last, assistant }: Props)
         setPublishing(true);
         setErrors({});
         router.post(
-            `/products/${draft}/publication`,
+            `/products/${id}/publication`,
             {
                 name,
                 category_id: Number(categoryId),
@@ -274,8 +315,6 @@ export default function Capture({ categories, presets, last, assistant }: Props)
             },
         );
     }
-
-    const sizeErrors = Object.entries(errors).filter(([key]) => key.startsWith('sizes'));
 
     return (
         <div className="grain flex min-h-screen flex-col bg-linen">
@@ -310,6 +349,60 @@ export default function Capture({ categories, presets, last, assistant }: Props)
                         {notice}
                     </p>
                 )}
+
+                {draft && (
+                    <p className="border border-ochre/40 bg-ochre/10 px-3 py-2 text-sm text-ink">
+                        Sigues con un producto que dejaste a medias.{' '}
+                        <Link
+                            href="/products/capture"
+                            className="font-semibold text-thread-dark underline underline-offset-4"
+                        >
+                            Empezar otro
+                        </Link>
+                    </p>
+                )}
+
+                {waiting.length > 0 && (
+                    <section className="border border-ink/15 bg-paper p-4">
+                        <h2 className="font-display text-base font-semibold">Sin terminar</h2>
+                        <ul className="mt-3 space-y-2">
+                            {waiting.map((open) => (
+                                <li key={open.id} className="flex items-center gap-3">
+                                    <Thumb
+                                        src={open.images[0] && asset(open.images[0].path)}
+                                        alt={open.name}
+                                        className="size-12 shrink-0"
+                                    />
+                                    <div className="min-w-0 flex-1">
+                                        <p className="truncate font-semibold">
+                                            {open.name === 'Borrador' ? 'Sin nombre' : open.name}
+                                        </p>
+                                        <p className="text-xs text-ink-soft">
+                                            {open.images.length} {open.images.length === 1 ? 'foto' : 'fotos'} ·{' '}
+                                            {dateTime(open.updated_at)}
+                                        </p>
+                                    </div>
+                                    <Button size="sm" href={`/products/capture?product=${open.id}`}>
+                                        Continuar
+                                    </Button>
+                                </li>
+                            ))}
+                        </ul>
+                        {waitingElsewhere > 0 && (
+                            <p className="mt-2 text-xs text-ink-soft">
+                                Y {waitingElsewhere} más sin terminar, en{' '}
+                                <Link
+                                    href="/products"
+                                    className="font-semibold text-thread-dark underline underline-offset-4"
+                                >
+                                    Productos
+                                </Link>
+                                .
+                            </p>
+                        )}
+                    </section>
+                )}
+
                 {categories.length === 0 && (
                     <p className="border border-ochre/40 bg-ochre/10 px-3 py-2 text-sm font-semibold text-ochre">
                         Primero crea una categoría en el panel.
@@ -319,78 +412,103 @@ export default function Capture({ categories, presets, last, assistant }: Props)
                 <section className="border border-ink/15 bg-paper p-4">
                     <h2 className="mb-3 font-display text-base font-semibold">1. Fotos</h2>
 
-                    <button
-                        type="button"
-                        onClick={() => camera.current?.click()}
-                        disabled={shots.length >= 6}
-                        className="flex w-full flex-col items-center justify-center gap-2 border-2 border-dashed border-thread/50 bg-thread/5 px-4 py-8 font-semibold text-thread-dark active:bg-thread/15 disabled:opacity-50"
-                    >
-                        <Camera className="size-8" aria-hidden />
-                        {shots.length === 0 ? 'Sacar la foto principal' : 'Agregar otra toma'}
-                        <span className="text-xs font-normal text-ink-soft">
-                            {shots.length === 0 ? 'Se abre la cámara del celular' : `${ready.length} de 6 listas`}
-                        </span>
-                    </button>
+                    {shots.length === 0 ? (
+                        <>
+                            <button
+                                type="button"
+                                onClick={() => setCamera(true)}
+                                className="flex w-full flex-col items-center justify-center gap-2 border-2 border-dashed border-thread/50 bg-thread/5 px-4 py-10 font-semibold text-thread-dark active:bg-thread/15"
+                            >
+                                <CameraIcon className="size-9" aria-hidden />
+                                Sacar la foto principal
+                                <span className="text-xs font-normal text-ink-soft">
+                                    {assistant
+                                        ? 'Con esa foto llenamos el nombre y la descripción'
+                                        : 'Se abre la cámara. Después podrás agregar más'}
+                                </span>
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => gallery.current?.click()}
+                                className="mx-auto mt-3 flex items-center gap-1.5 text-sm font-semibold text-ink-soft"
+                            >
+                                <ImagePlus className="size-4" aria-hidden />
+                                O elegir fotos de la galería
+                            </button>
+                        </>
+                    ) : (
+                        <>
+                            <ul className="grid grid-cols-3 gap-2">
+                                {shots.map((shot, index) => (
+                                    <li key={shot.key} className="relative aspect-[3/4] overflow-hidden bg-linen">
+                                        <img src={shot.preview} alt="" className="size-full object-cover" />
+                                        <span className="absolute top-0 left-0 bg-ink/70 px-1.5 py-0.5 text-[10px] font-semibold text-paper uppercase">
+                                            {profiles[index] ?? `Foto ${index + 1}`}
+                                        </span>
+                                        {!shot.photo && !shot.failed && (
+                                            <span className="absolute inset-0 flex items-center justify-center bg-ink/40 text-paper">
+                                                <Loader className="size-5 animate-spin" aria-label="Subiendo" />
+                                            </span>
+                                        )}
+                                        {shot.failed && (
+                                            <button
+                                                type="button"
+                                                onClick={() => retry(shot)}
+                                                className="absolute inset-0 flex flex-col items-center justify-center gap-1 bg-thread/70 text-xs font-semibold text-paper"
+                                            >
+                                                <RotateCcw className="size-5" aria-hidden />
+                                                Reintentar
+                                            </button>
+                                        )}
+                                        {shot.photo && index > 0 && (
+                                            <button
+                                                type="button"
+                                                onClick={() => void makeCover(shot)}
+                                                aria-label={`Hacer de ${profiles[index] ?? 'esta foto'} la portada`}
+                                                className="absolute bottom-1 left-1 flex size-7 items-center justify-center bg-paper/90 text-ink"
+                                            >
+                                                <Star className="size-3.5" aria-hidden />
+                                            </button>
+                                        )}
+                                        <button
+                                            type="button"
+                                            onClick={() => void discard(shot)}
+                                            aria-label="Quitar foto"
+                                            className="absolute top-1 right-1 flex size-7 items-center justify-center bg-paper/90 text-thread-dark"
+                                        >
+                                            <Trash2 className="size-3.5" aria-hidden />
+                                        </button>
+                                    </li>
+                                ))}
+                            </ul>
+                            {shots.length < profiles.length && (
+                                <div className="mt-3 flex gap-2">
+                                    <Button variant="primary" onClick={() => setCamera(true)} className="flex-1">
+                                        <CameraIcon className="size-4" aria-hidden />
+                                        Otra foto
+                                    </Button>
+                                    <Button onClick={() => gallery.current?.click()} className="flex-1">
+                                        <ImagePlus className="size-4" aria-hidden />
+                                        Galería
+                                    </Button>
+                                </div>
+                            )}
+                            <p className="mt-2 text-xs text-ink-soft">
+                                {ready.length} de {profiles.length} listas. Toca la estrella para cambiar la portada.
+                            </p>
+                        </>
+                    )}
                     <input
-                        ref={camera}
+                        ref={gallery}
                         type="file"
                         accept="image/*"
-                        capture="environment"
                         multiple
                         className="sr-only"
                         onChange={(event) => {
-                            void take(event.target.files);
+                            void take(Array.from(event.target.files ?? [])).catch(() => undefined);
                             event.target.value = '';
                         }}
                     />
-
-                    {shots.length > 0 && (
-                        <ul className="mt-3 grid grid-cols-3 gap-2">
-                            {shots.map((shot, index) => (
-                                <li key={shot.key} className="relative aspect-[3/4] overflow-hidden bg-linen">
-                                    <img src={shot.preview} alt="" className="size-full object-cover" />
-                                    {!shot.photo && !shot.failed && (
-                                        <span className="absolute inset-0 flex items-center justify-center bg-ink/40 text-paper">
-                                            <Loader className="size-5 animate-spin" aria-label="Subiendo" />
-                                        </span>
-                                    )}
-                                    {shot.failed && (
-                                        <button
-                                            type="button"
-                                            onClick={() => retry(shot)}
-                                            className="absolute inset-0 flex flex-col items-center justify-center gap-1 bg-thread/70 text-xs font-semibold text-paper"
-                                        >
-                                            <RotateCcw className="size-5" aria-hidden />
-                                            Reintentar
-                                        </button>
-                                    )}
-                                    {shot.photo && index === 0 && (
-                                        <span className="absolute bottom-0 left-0 bg-ink/70 px-1.5 py-0.5 text-[10px] font-semibold text-paper uppercase">
-                                            Portada
-                                        </span>
-                                    )}
-                                    {shot.photo && index > 0 && (
-                                        <button
-                                            type="button"
-                                            onClick={() => void makeCover(shot)}
-                                            aria-label="Hacer portada"
-                                            className="absolute bottom-1 left-1 flex size-7 items-center justify-center bg-paper/90 text-ink"
-                                        >
-                                            <Star className="size-3.5" aria-hidden />
-                                        </button>
-                                    )}
-                                    <button
-                                        type="button"
-                                        onClick={() => void discard(shot)}
-                                        aria-label="Quitar foto"
-                                        className="absolute top-1 right-1 flex size-7 items-center justify-center bg-paper/90 text-thread-dark"
-                                    >
-                                        <Trash2 className="size-3.5" aria-hidden />
-                                    </button>
-                                </li>
-                            ))}
-                        </ul>
-                    )}
                     {errors.photos && <p className="mt-2 text-xs font-semibold text-thread-dark">{errors.photos}</p>}
                 </section>
 
@@ -400,7 +518,7 @@ export default function Capture({ categories, presets, last, assistant }: Props)
                         {assistant && (
                             <Button
                                 size="sm"
-                                onClick={() => void suggest()}
+                                onClick={() => id !== null && void suggest(id)}
                                 disabled={suggesting || ready.length === 0}
                             >
                                 <Sparkles className="size-4" aria-hidden />
@@ -419,26 +537,22 @@ export default function Capture({ categories, presets, last, assistant }: Props)
                         />
                     </Field>
 
-                    <div className="mt-3 space-y-2">
-                        {chips.map(([kind, words]) => (
-                            <div key={kind} className="flex flex-wrap gap-1.5">
-                                {words.map((word) => (
-                                    <button
-                                        key={word.id}
-                                        type="button"
-                                        onClick={() => addWord(word.value)}
-                                        className="border border-ink/20 px-2.5 py-1 text-sm font-semibold text-ink active:bg-thread active:text-paper"
-                                    >
-                                        {word.value}
-                                    </button>
-                                ))}
-                            </div>
-                        ))}
+                    <div className="mt-3">
+                        <Chips
+                            presets={known}
+                            categoryId={categoryId}
+                            onPick={addWord}
+                            onLearned={(learned) =>
+                                setKnown((current) =>
+                                    current.some((known) => known.id === learned.id) ? current : [...current, learned],
+                                )
+                            }
+                        />
                         {name !== '' && (
                             <button
                                 type="button"
                                 onClick={() => setName('')}
-                                className="text-xs font-semibold text-ink-soft underline"
+                                className="mt-2 text-xs font-semibold text-ink-soft underline"
                             >
                                 Borrar el nombre
                             </button>
@@ -459,10 +573,6 @@ export default function Capture({ categories, presets, last, assistant }: Props)
                             autoCapitalize="sentences"
                         />
                     </Field>
-                    <p className="mt-1 flex items-center gap-1.5 text-xs text-ink-soft">
-                        <Mic className="size-3.5" aria-hidden />
-                        El dictado del teclado escribe por ti.
-                    </p>
                 </section>
 
                 <section className="border border-ink/15 bg-paper p-4">
@@ -548,7 +658,7 @@ export default function Capture({ categories, presets, last, assistant }: Props)
                 </section>
             </main>
 
-            <div className="fixed inset-x-0 bottom-0 z-20 border-t border-ink/15 bg-paper px-4 py-3">
+            <div className="fixed inset-x-0 bottom-0 z-20 border-t border-ink/15 bg-paper px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
                 <div className="mx-auto flex max-w-xl items-center gap-3">
                     <Button
                         variant="primary"
@@ -560,6 +670,15 @@ export default function Capture({ categories, presets, last, assistant }: Props)
                     </Button>
                 </div>
             </div>
+
+            {camera && (
+                <Camera
+                    hint={profiles[shots.length] ?? `Foto ${shots.length + 1}`}
+                    kind={categorySlug}
+                    onAccept={(file) => take([file])}
+                    onClose={() => setCamera(false)}
+                />
+            )}
         </div>
     );
 }

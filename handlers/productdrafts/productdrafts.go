@@ -5,6 +5,7 @@ package productdrafts
 import (
 	"context"
 	"net/http"
+	"strconv"
 
 	"go.laravel.com/db"
 	"go.laravel.com/inertia"
@@ -41,28 +42,101 @@ func (f *DraftForm) Rules() validation.Rules {
 	)
 }
 
+// ResumeQuery names a draft left halfway through, so the capture screen reopens
+// it instead of starting another product.
+type ResumeQuery struct {
+	Product string `json:"product"`
+}
+
+func (f *ResumeQuery) Rules() validation.Rules {
+	return validation.For(f, rule.Field(&f.Product, rule.DigitsBetween(1, 18)))
+}
+
 func Create(r *web.Request) *web.Response {
-	categories, err := model.Query[models.Category]().OrderBy("name").Get(r)
+	// The query parser drops a value it cannot read; here that means "no such draft".
+	asked := r.URL.Query().Get("product")
+	query := ResumeQuery{}
+	if err := r.QueryInto(&query); err != nil {
+		return web.Fail(err)
+	}
+	if asked != "" && query.Product == "" {
+		return web.Abort(http.StatusNotFound)
+	}
+
+	props, err := captureProps(r)
 	if err != nil {
 		return web.Fail(err)
+	}
+
+	if query.Product != "" {
+		draft, err := openDraft(r, query.Product)
+		if err != nil {
+			return web.Fail(err)
+		}
+		props["draft"] = draft
+
+		return inertia.Render("Products/Capture", props)
+	}
+
+	// The products left halfway through wait here, so an interrupted capture is
+	// continued instead of started over.
+	drafts, err := model.Query[models.Product]().
+		WhereEq("status", models.ProductDraft).
+		WithQuery("images", models.ImagesInOrder).
+		Latest("updated_at").
+		Limit(10).
+		Get(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+	props["drafts"] = drafts
+
+	return inertia.Render("Products/Capture", props)
+}
+
+// openDraft finds the draft a capture screen was reopened on, with everything
+// saved so far: its photos and the fields the screen autosaves.
+func openDraft(r *web.Request, id string) (models.Product, error) {
+	key, err := strconv.ParseInt(id, 10, 64)
+	if err != nil {
+		return models.Product{}, web.Errorf(http.StatusNotFound, "Ese producto no existe.")
+	}
+
+	draft, err := model.Query[models.Product]().Scope(models.WithGallery).Find(r, key)
+	if err != nil {
+		return draft, err
+	}
+	if !draft.IsDraft() {
+		return draft, web.Errorf(http.StatusNotFound, "Ese producto ya está publicado.")
+	}
+
+	return draft, nil
+}
+
+// captureProps is what the capture screen always needs, whether it starts a
+// product or reopens one.
+func captureProps(r *web.Request) (inertia.Props, error) {
+	categories, err := model.Query[models.Category]().OrderBy("name").Get(r)
+	if err != nil {
+		return nil, err
 	}
 
 	presets, err := model.Query[models.ProductPreset]().Scope(models.PresetsInOrder).Get(r)
 	if err != nil {
-		return web.Fail(err)
+		return nil, err
 	}
 
 	last, err := lastPublished(r)
 	if err != nil {
-		return web.Fail(err)
+		return nil, err
 	}
 
-	return inertia.Render("Products/Capture", inertia.Props{
+	return inertia.Props{
 		"categories": categories,
 		"presets":    presets,
 		"last":       last,
 		"assistant":  services.From(r).Vision != nil,
-	})
+	}, nil
 }
 
 func Store(r *web.Request) *web.Response {

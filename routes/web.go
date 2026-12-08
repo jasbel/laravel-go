@@ -18,6 +18,7 @@ import (
 	"app/handlers/paymentverifications"
 	"app/handlers/productdrafts"
 	"app/handlers/productimages"
+	"app/handlers/productpresets"
 	"app/handlers/productpublications"
 	"app/handlers/products"
 	"app/handlers/productsuggestions"
@@ -49,6 +50,7 @@ func Web(route *routing.Router, cfg *config.Config) {
 	// photo, and every step after that saves on its own.
 	staff.Get("/products/capture", productdrafts.Create).Name("productdrafts.create")
 	staff.Post("/products/drafts", productdrafts.Store).Name("productdrafts.store")
+	staff.Post("/products/presets", productpresets.Store).Name("productpresets.store")
 	staff.Patch("/products/drafts/{product}", productdrafts.Update).Name("productdrafts.update")
 	staff.Delete("/products/drafts/{product}", productdrafts.Destroy).Name("productdrafts.destroy")
 

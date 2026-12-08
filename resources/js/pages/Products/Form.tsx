@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Form } from '@inertiajs/react';
+import { Form, Link } from '@inertiajs/react';
 import { Camera, Plus, Trash2 } from 'lucide-react';
 import AppLayout from '@/layouts/AppLayout';
 import { Button, Card, Field, Input, PageHeader, Select, Textarea, Thumb } from '@/components/ui';
@@ -48,6 +48,20 @@ export default function ProductForm({ product, categories }: Props) {
                 }
                 actions={<Button href="/products">Volver a productos</Button>}
             />
+
+            {product?.status === 'draft' && (
+                <p className="seam mb-6 bg-linen px-4 py-3 text-sm text-ink">
+                    Este producto aún es un borrador: no se ve en la vitrina. Se publica al guardar con «Visible en la
+                    vitrina» activado, o puedes{' '}
+                    <Link
+                        href={`/products/capture?product=${product.id}`}
+                        className="font-semibold text-thread-dark underline underline-offset-4"
+                    >
+                        terminarlo desde la captura
+                    </Link>
+                    .
+                </p>
+            )}
 
             <Form action={editing ? `/products/${product.id}` : '/products'} method={editing ? 'put' : 'post'}>
                 {({ errors, processing }) => (
