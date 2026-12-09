@@ -1,7 +1,7 @@
 import { Link } from '@inertiajs/react';
 import AppLayout from '@/layouts/AppLayout';
 import { Badge, Cell, EmptyState, PageHeader, Row, Table, Thumb } from '@/components/ui';
-import { asset, dateTime, money, orderCode, paymentStatus } from '@/lib/format';
+import { useAsset, dateTime, money, orderCode, paymentStatus } from '@/lib/format';
 import type { Payment, PaymentStatus } from '@/types';
 
 const tabs: PaymentStatus[] = ['review', 'pending', 'paid', 'rejected', 'expired'];
@@ -15,6 +15,8 @@ export default function Index({
     status: PaymentStatus;
     sandbox: boolean;
 }) {
+    const asset = useAsset();
+
     return (
         <AppLayout title="Verificaciones">
             <PageHeader
@@ -67,7 +69,7 @@ export default function Index({
                                     <Cell>
                                         <div className="flex items-center gap-3">
                                             <Thumb
-                                                src={item?.product?.images?.[0] && asset(item.product.images[0].path)}
+                                                src={asset(item?.product?.images?.[0]?.path)}
                                                 alt={item?.product_name ?? 'Pedido'}
                                                 className="size-11 shrink-0"
                                             />

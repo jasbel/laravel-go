@@ -2,25 +2,71 @@ package models
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"go.laravel.com/auth"
+	"go.laravel.com/mail"
 )
 
 type User struct {
 	ID              int64      `json:"id"`
 	Name            string     `json:"name"`
+	LastName        *string    `json:"last_name"`
 	Email           string     `json:"email"`
 	EmailVerifiedAt *time.Time `json:"email_verified_at"`
 	Password        string     `json:"-"`
 	RememberToken   *string    `json:"-"`
 	IsAdmin         bool       `json:"is_admin" db:"is_admin"`
+	Phone           *string    `json:"phone"`
+	City            *string    `json:"city"`
+	CI              *string    `json:"ci" db:"ci"`
 	CreatedAt       time.Time  `json:"created_at"`
 	UpdatedAt       time.Time  `json:"updated_at"`
 }
 
+// Cities are the places the store delivers to, which a customer picks from when
+// they register.
+var Cities = []string{
+	"La Paz",
+	"El Alto",
+	"Santa Cruz de la Sierra",
+	"Cochabamba",
+	"Sucre",
+	"Oruro",
+	"Potosí",
+	"Tarija",
+	"Trinidad",
+	"Cobija",
+	"Otra",
+}
+
 func CurrentUser(ctx context.Context) *User {
 	return auth.User[User](ctx)
+}
+
+// FullName joins the given names with the family names, which only customers have.
+func (u User) FullName() string {
+	if u.LastName == nil || *u.LastName == "" {
+		return u.Name
+	}
+
+	return strings.TrimSpace(u.Name + " " + *u.LastName)
+}
+
+// MailAddress is where the password resets and the verification links go.
+func (u User) MailAddress() mail.Address {
+	return mail.Address{Name: u.FullName(), Email: u.Email}
+}
+
+func (u *User) IsVerified() bool {
+	return u.EmailVerifiedAt != nil
+}
+
+// VerificationHash travels in the verification link, so a link sent to an old
+// address stops working once the customer changes their email.
+func (u User) VerificationHash() string {
+	return HashToken(u.Email)[:32]
 }
 
 // ManageStore allows the actions of the backoffice, which only administrators use.

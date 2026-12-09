@@ -1,0 +1,15 @@
+{{template "mail::layout" .}}
+
+{{define "content"}}
+<h1>Un pago espera tu decisión</h1>
+<p>
+    El pedido <strong>{{.Order.Code}}</strong> de {{.Order.CustomerName}} quedó
+    en revisión y hasta que alguien lo resuelva no se entrega ni se devuelve stock.
+</p>
+
+{{template "mail::panel" (render "why" .)}}
+{{end}}
+
+{{define "why"}}
+<strong>Motivo</strong>: {{.Reason}}
+{{end}}

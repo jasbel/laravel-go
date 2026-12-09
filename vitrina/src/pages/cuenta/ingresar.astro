@@ -1,0 +1,10 @@
+---
+import Base from '../../layouts/Base.astro';
+import SignIn from '../../components/react/SignIn';
+
+const next = Astro.url.searchParams.get('seguir') ?? '/cuenta';
+---
+
+<Base title="Ingresar">
+    <SignIn next={next} client:load />
+</Base>

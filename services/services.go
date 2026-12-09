@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	laravel "go.laravel.com"
@@ -13,19 +14,29 @@ import (
 )
 
 type Services struct {
-	// QR is the acquirer that collects QR payments, or nil when none is configured.
+	// QR es el adquirente que cobra por QR, o nil cuando no hay ninguno configurado.
 	QR acquirer.Provider
-	// Sandbox lets the backoffice simulate the bank, when the QR acquirer is the sandbox.
+	// Sandbox deja que el backoffice simule al banco, cuando el adquirente QR es el sandbox.
 	Sandbox *acquirer.Sandbox
-	// QRExpiresIn is how long a QR stays payable.
+	// QRExpiresIn es cuánto tiempo un QR sigue siendo pagable.
 	QRExpiresIn time.Duration
-	// AbandonAfter is how long an unpaid order keeps its stock reserved, in minutes.
+	// AbandonAfter es cuánto tiempo un pedido sin pagar mantiene reservado su stock.
 	AbandonAfter time.Duration
-	// WebhookSecret, when set, must arrive in X-QR-Webhook-Secret for the acquirer's callbacks.
+	// WebhookSecret, cuando está puesto, debe llegar en los avisos del adquirente, en la
+	// cabecera X-QR-Webhook-Secret o en la URL misma.
 	WebhookSecret string
-	// Vision suggests a product's name and description from its photo, or is nil
-	// when no model is configured.
+	// Vision sugiere el nombre y la descripción de un producto a partir de su foto,
+	// o es nil cuando no hay ningún modelo configurado.
 	Vision vision.Provider
+	// AdminEmail es donde la tienda lee sus avisos sobre pagos que esperan revisión;
+	// vacío significa que no se le escribe a nadie.
+	AdminEmail string
+	// StorefrontURL es el origen público de la vitrina, para los enlaces de los
+	// correos de los clientes.
+	StorefrontURL string
+	// AssetBase es el origen de las fotos del catálogo: /storage mientras el disco
+	// público es una carpeta del servidor, o el dominio de R2 en producción.
+	AssetBase string
 }
 
 func New(env *config.Env, app *laravel.App) Services {
@@ -33,12 +44,29 @@ func New(env *config.Env, app *laravel.App) Services {
 		QRExpiresIn:   time.Duration(env.Int("QR_EXPIRES_MINUTES", 15)) * time.Minute,
 		AbandonAfter:  time.Duration(env.Int("ORDER_ABANDON_MINUTES", 1440)) * time.Minute,
 		WebhookSecret: env.String("QR_WEBHOOK_SECRET", ""),
+		AdminEmail:    env.String("ADMIN_EMAIL", ""),
+		StorefrontURL: env.String("STOREFRONT_URL", env.String("APP_URL", "http://localhost:8000")),
+		AssetBase:     strings.TrimSuffix(env.String("R2_PUBLIC_URL", "/storage"), "/"),
 	}
 
-	if env.String("QR_PROVIDER", "sandbox") == "sandbox" {
+	switch env.String("QR_PROVIDER", "sandbox") {
+	case "sandbox":
 		sandbox := acquirer.NewSandbox()
 		services.QR = sandbox
 		services.Sandbox = sandbox
+	case "baneco":
+		services.QR = &acquirer.Baneco{
+			Client: httpclient.BaseURL(env.String("QR_BANECO_BASE_URL", "")).
+				AcceptJSON().
+				Timeout(30 * time.Second).
+				EnsureSuccessful(),
+			Username:      env.String("QR_BANECO_USERNAME", ""),
+			Password:      env.String("QR_BANECO_PASSWORD", ""),
+			Account:       env.String("QR_BANECO_ACCOUNT", ""),
+			AESKey:        env.String("QR_BANECO_AES_KEY", ""),
+			Branch:        env.String("QR_BANECO_BRANCH", ""),
+			TokenLifetime: time.Duration(env.Int("QR_BANECO_TOKEN_MINUTES", 30)) * time.Minute,
+		}
 	}
 
 	if key := env.String("AI_KEY", ""); key != "" {
@@ -58,4 +86,10 @@ func New(env *config.Env, app *laravel.App) Services {
 
 func From(ctx context.Context) *Services {
 	return laravel.ServicesOf[*Services](ctx)
+}
+
+// Asset es la dirección por la que se descarga un archivo del disco público,
+// como la foto de un producto.
+func Asset(ctx context.Context, path string) string {
+	return From(ctx).AssetBase + "/" + path
 }

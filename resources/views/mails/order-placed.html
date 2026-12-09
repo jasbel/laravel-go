@@ -1,0 +1,26 @@
+{{template "mail::layout" .}}
+
+{{define "content"}}
+<h1>¡Gracias, {{.Order.CustomerName}}!</h1>
+<p>
+    Guardamos tu pedido <strong>{{.Order.Code}}</strong>. Reservamos el stock y te esperamos
+    con el pago: escanea el QR desde la app de tu banco y confirmamos tu pago con el banco
+    antes de preparar tu pedido.
+</p>
+
+{{template "mail::panel" (render "summary" .)}}
+
+{{template "mail::button" (dict
+    "Label" "Pagar mi pedido"
+    "URL" (printf "%s/pago/%d?token=%s" .StoreURL .Order.ID .Token)
+)}}
+{{end}}
+
+{{define "summary"}}
+<strong>Total</strong>: Bs {{.Order.Total}} · Válido por 24 horas{{if .Order.CustomerPhone}} · Escribiremos al {{.Order.CustomerPhone}}{{end}}
+{{end}}
+
+{{define "subcopy"}}
+Guarda este correo: el enlace es la única llave de tu pedido.
+Si lo pierdes, escríbenos con el código {{.Order.Code}}.
+{{end}}

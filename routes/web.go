@@ -10,7 +10,9 @@ import (
 
 	"app/backoffice"
 	"app/handlers/categories"
+	"app/handlers/customerpasswords"
 	"app/handlers/dashboard"
+	"app/handlers/emailverifications"
 	"app/handlers/ordercancellations"
 	"app/handlers/orders"
 	"app/handlers/paymentrejections"
@@ -31,6 +33,13 @@ func Web(route *routing.Router, cfg *config.Config) {
 		route.Get("/login", sessions.Create).Name("login")
 		route.Post("/login", sessions.Store)
 	})
+
+	// Two bridges for the links the store emails its customers: the pages that
+	// act on them live in the storefront, which is another origin. The reset
+	// route must be named password.reset with a {token}, because that is the
+	// name auth.SendResetLinkWith builds its link from.
+	route.Get("/recuperar/{token}", customerpasswords.Show).Name("password.reset")
+	route.Get("/cuenta/verificar/{user}/{hash}", emailverifications.Show).Name("verification.customer")
 
 	staff := route.Middleware(auth.Authenticate{}, backoffice.Admin{}).Limits(web.Limits{Uploads: 25 << 20})
 

@@ -3,12 +3,14 @@
 package storefront
 
 import (
+	"context"
 	"strconv"
 	"time"
 
 	"go.laravel.com/numeric"
 
 	"app/models"
+	"app/services"
 )
 
 type Category struct {
@@ -53,13 +55,13 @@ type Product struct {
 	Variants    []Variant `json:"variants"`
 }
 
-func NewProductCard(product models.Product) ProductCard {
+func NewProductCard(ctx context.Context, product models.Product) ProductCard {
 	card := ProductCard{
 		ID:      product.ID,
 		Slug:    product.Slug,
 		Name:    product.Name,
 		Price:   money(product.Price),
-		Image:   imageURL(product.Cover()),
+		Image:   imageURL(ctx, product.Cover()),
 		InStock: product.Stock() > 0,
 		Sizes:   product.Sizes(),
 	}
@@ -70,15 +72,15 @@ func NewProductCard(product models.Product) ProductCard {
 	return card
 }
 
-func NewProduct(product models.Product) Product {
+func NewProduct(ctx context.Context, product models.Product) Product {
 	page := Product{
-		ProductCard: NewProductCard(product),
+		ProductCard: NewProductCard(ctx, product),
 		Description: product.Description,
 		Images:      []Image{},
 		Variants:    []Variant{},
 	}
 	for _, image := range product.Images {
-		page.Images = append(page.Images, Image{ID: image.ID, URL: image.URL()})
+		page.Images = append(page.Images, Image{ID: image.ID, URL: services.Asset(ctx, image.Path)})
 	}
 	for _, variant := range product.Variants {
 		page.Variants = append(page.Variants, Variant{ID: variant.ID, Size: variant.Size, Stock: variant.Stock})
@@ -126,10 +128,11 @@ type Order struct {
 	Payment          *Payment           `json:"payment"`
 	CanRequestQR     bool               `json:"can_request_qr"`
 	CanUploadVoucher bool               `json:"can_upload_voucher"`
+	PlacedAt         time.Time          `json:"placed_at"`
 }
 
 // NewOrder needs the order with its items (and their products) and its payments loaded.
-func NewOrder(order models.Order) Order {
+func NewOrder(ctx context.Context, order models.Order) Order {
 	page := Order{
 		ID:       order.ID,
 		Code:     order.Code(),
@@ -138,13 +141,14 @@ func NewOrder(order models.Order) Order {
 		Currency: order.Currency,
 		Customer: Customer{Name: order.CustomerName, Email: order.CustomerEmail},
 		Items:    []Item{},
+		PlacedAt: order.CreatedAt,
 	}
 
 	for _, item := range order.Items {
 		var image *string
 		kind := ""
 		if item.Product != nil {
-			image = imageURL(item.Product.Cover())
+			image = imageURL(ctx, item.Product.Cover())
 			if item.Product.Category != nil {
 				kind = item.Product.Category.Slug
 			}
@@ -160,25 +164,12 @@ func NewOrder(order models.Order) Order {
 		})
 	}
 
-	var open, latest *models.Payment
-	for i := range order.Payments {
-		payment := &order.Payments[i]
-		if payment.IsOpen() {
-			open = payment
-		}
-		if latest == nil || payment.ID > latest.ID {
-			latest = payment
-		}
-	}
-
-	if open != nil {
-		view := NewPayment(*open)
-		page.Payment = &view
-	} else if latest != nil {
-		view := NewPayment(*latest)
+	if payment := latestPayment(order); payment != nil {
+		view := NewPayment(*payment)
 		page.Payment = &view
 	}
 
+	open := order.OpenPayment()
 	waitingForCustomer := open == nil || open.Status == models.PaymentPending
 	page.CanRequestQR = order.IsPending() && waitingForCustomer
 	page.CanUploadVoucher = order.IsPending() && waitingForCustomer
@@ -209,11 +200,11 @@ func money(amount numeric.Decimal) numeric.Decimal {
 	return models.Bolivianos(amount)
 }
 
-func imageURL(image *models.ProductImage) *string {
+func imageURL(ctx context.Context, image *models.ProductImage) *string {
 	if image == nil {
 		return nil
 	}
-	url := image.URL()
+	url := services.Asset(ctx, image.Path)
 
 	return &url
 }

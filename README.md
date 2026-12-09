@@ -10,7 +10,7 @@ Una tienda de prueba construida para conocer **Laravel Go** (beta, `go.laravel.c
   - Un producto dejado a medias queda como **borrador** y se ofrece para continuarlo; también se puede terminar desde el formulario de escritorio.
 - **API JSON** para la vitrina: catálogo, pedidos y pagos.
 - **Vitrina pública** (Astro 7, `vitrina/`): catálogo, carrito, checkout y la pantalla de pago por **QR**.
-- **Pago por QR**: un adquirente *sandbox* hace de banco. El pago se confirma solo con la respuesta del banco; si el cliente envía su comprobante, un administrador lo verifica a mano.
+- **Pago por QR**: en producción cobra el **Banco Económico** («QR Simple», interbancario: el cliente paga desde la app del banco que tenga); en desarrollo un adquirente *sandbox* hace de banco. El pago se confirma solo con la respuesta del banco; si el cliente envía su comprobante, un administrador lo verifica a mano.
 
 ## Cómo se organiza
 
@@ -25,7 +25,7 @@ Inertia + React                        Astro (SSR) + islas React
                         ▼
               Laravel Go  (raíz de este repo)
               routes/ → handlers/ → actions/ → models/
-              acquirer/ (banco QR: Provider + Sandbox)
+              acquirer/ (banco QR: Provider + Baneco + Sandbox)
 ```
 
 | Carpeta | Qué contiene |
@@ -34,7 +34,7 @@ Inertia + React                        Astro (SSR) + islas React
 | `handlers/` | Un paquete por recurso; los handlers solo leen la petición, llaman a una acción y responden. |
 | `actions/` | Las operaciones del negocio: reservar stock, crear el QR, conciliar el pago, adjuntar comprobante, verificar, rechazar y el barrido programado. |
 | `models/` | Modelos con sus relaciones y la política `ManageStore`. |
-| `acquirer/` | La interfaz `Provider` que ofrece un banco o agregador QR, y `Sandbox`, su implementación de prueba. |
+| `acquirer/` | La interfaz `Provider` que ofrece un banco o agregador QR, `Baneco` (el Banco Económico) y `Sandbox`, su implementación de prueba. |
 | `vision/` | La interfaz `Provider` del modelo que lee las fotos, y `ZAI`, que habla con la API de Z.ai. |
 | `storefront/` | Las formas JSON que la vitrina consume. |
 | `backoffice/`, `orderaccess/`, `rules/` | Middleware de administradores, middleware del token secreto de un pedido y reglas de validación en español. |
@@ -91,7 +91,24 @@ Las rutas del banco sandbox existen fuera de producción (`APP_ENV`).
 3. **Respaldo manual.** El cliente puede subir su comprobante; un administrador lo marca como verificado o lo rechaza con un motivo que el cliente verá.
 4. **Nada queda colgado.** El scheduler vuelve a preguntar al banco por los cobros sin resolver (por si el cliente pagó y cerró la página), vence los QR y cancela pedidos abandonados devolviendo el stock.
 
-Para conectar un banco real (BNB, Libélula, PagosNet…) implementa `acquirer.Provider` en un paquete nuevo y asígnalo en `services.New` con `QR_PROVIDER`.
+### Conectar el Banco Económico
+
+Pon `QR_PROVIDER=baneco` y las variables `QR_BANECO_*` que el banco entrega al
+habilitar su API de Cobros QR Simple: la URL del gateway, el usuario y la
+contraseña de la API, la cuenta en bolivianos que recibe el dinero, y la llave
+AES de 32 caracteres con la que viajan cifradas la contraseña y la cuenta.
+
+Registra también la URL del aviso de pago con el banco, con el secreto dentro:
+`https://tu-dominio/webhooks/qr/<QR_WEBHOOK_SECRET>`. El banco no manda
+cabeceras nuestras, así que el secreto en la URL es lo que lo identifica.
+
+> El usuario de la API **se bloquea** tras unos pocos intentos de login
+> fallidos: nunca arranques la app apuntando al banco con credenciales de
+> relleno.
+
+Para otro banco o agregador, implementa `acquirer.Provider` (`Create` y
+`Status`) en `acquirer/` y agrégalo al `switch` de `QR_PROVIDER` en
+`services.New`.
 
 ## API de la vitrina
 
@@ -103,7 +120,7 @@ Para conectar un banco real (BNB, Libélula, PagosNet…) implementa `acquirer.P
 | `GET /api/orders/{id}` | Estado del pedido y de su pago (cabecera `X-Order-Token` o `?token=`). |
 | `POST /api/orders/{id}/qr` | Genera (o devuelve) el QR del pedido. |
 | `POST /api/orders/{id}/voucher` | Sube el comprobante del cliente. |
-| `POST /webhooks/qr` | Aviso del banco; opcionalmente protegido con `QR_WEBHOOK_SECRET`. |
+| `POST /webhooks/qr` · `POST /webhooks/qr/{secret}` | Aviso del banco; protegido con `QR_WEBHOOK_SECRET`, en la cabecera `X-QR-Webhook-Secret` o en la URL. |
 
 Los importes viajan como texto con dos decimales (`"149.00"`).
 
@@ -112,15 +129,20 @@ Los importes viajan como texto con dos decimales (`"149.00"`).
 | Variable | Por defecto | Para qué |
 | --- | --- | --- |
 | `DATABASE_URL` | `sqlite:storage/database.sqlite` | La base. |
-| `QR_PROVIDER` | `sandbox` | El adquirente QR. |
+| `QR_PROVIDER` | `sandbox` | El adquirente QR: `sandbox` o `baneco`. |
 | `QR_EXPIRES_MINUTES` | `15` | Vigencia de cada QR. |
-| `QR_WEBHOOK_SECRET` | vacío | Si se define, el banco debe enviarlo en `X-QR-Webhook-Secret`. |
+| `QR_WEBHOOK_SECRET` | vacío | Si se define, el banco debe enviarlo en `X-QR-Webhook-Secret` o como último segmento de la URL del aviso. En producción es obligatorio. |
+| `QR_BANECO_BASE_URL`, `QR_BANECO_USERNAME`, `QR_BANECO_PASSWORD`, `QR_BANECO_ACCOUNT`, `QR_BANECO_AES_KEY`, `QR_BANECO_BRANCH`, `QR_BANECO_TOKEN_MINUTES` | vacío / `30` | Credenciales del Banco Económico, cuando `QR_PROVIDER=baneco`. |
 | `ORDER_ABANDON_MINUTES` | `1440` | Cuánto espera un pedido sin pago antes de cancelarse. |
 | `SESSION_LIFETIME` | `7200` | Minutos de inactividad antes de cerrar sesión: 5 días, renovados en cada visita. |
 | `AI_KEY` | vacío | Clave del modelo de visión. Sin ella, la pantalla de carga no ofrece sugerencias. |
 | `AI_BASE_URL` | `https://api.z.ai/api/paas/v4` | API compatible con OpenAI del modelo. |
 | `AI_MODEL` | `glm-5.4` | El modelo con visión que lee las fotos. |
 | `AI_REASONING_EFFORT` | `low` | Cuánto razona el modelo: `low`, `high` o `max`. GLM siempre razona, y `low` no gasta tokens en ello. |
+| `R2_ENDPOINT`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | vacío | Cuenta de Cloudflare R2, donde viven los archivos en producción. Sin `R2_ENDPOINT` todo se queda en `storage/app`. |
+| `R2_PUBLIC_BUCKET`, `R2_PUBLIC_URL` | vacío | El bucket de las fotos del catálogo y el dominio que las sirve, que además es la base de sus URLs. |
+| `R2_PRIVATE_BUCKET` | vacío | El bucket de los comprobantes de pago; nadie lo lee de fuera. |
+| `R2_BACKUPS_BUCKET` | vacío | El bucket donde `db:backup` deja las copias de la base. |
 | `API_BASE_URL` (en `vitrina/`) | `http://127.0.0.1:8000` | A dónde llama la vitrina desde el servidor. |
 | `PUBLIC_API_BASE_URL` (en `vitrina/`) | vacío | A dónde llama el navegador; vacío significa el mismo origen. |
 
@@ -132,6 +154,8 @@ npm --prefix vitrina run build && node vitrina/dist/server/entry.mjs
 ```
 
 La vitrina (puerto 4321 por defecto) y la API (8000) comparten dominio con un reverse proxy que envíe `/api/*` y `/storage/*` a la API y el resto a la vitrina. Programa además `./app schedule:run` cada minuto: expira los QR, vuelve a preguntar al banco por los cobros sin resolver y cancela los pedidos abandonados.
+
+La base es un archivo, así que el servidor necesita **disco persistente** y una **sola instancia**: `DATABASE_URL=sqlite:/var/lib/hilo/database.sqlite` sobre un volumen, no un disco que se estrene en cada despliegue. Los archivos sí van a **Cloudflare R2** (tres buckets: fotos, comprobantes y respaldos), que no cobra egreso y sobrevive a los despliegues; `db:backup` corre a las 02:00 y deja las copias fuera del servidor, que es el único respaldo que sirve cuando el disco es el que falla.
 
 ## Pruebas y calidad
 

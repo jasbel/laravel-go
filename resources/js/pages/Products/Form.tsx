@@ -3,7 +3,7 @@ import { Form, Link } from '@inertiajs/react';
 import { Camera, Plus, Trash2 } from 'lucide-react';
 import AppLayout from '@/layouts/AppLayout';
 import { Button, Card, Field, Input, PageHeader, Select, Textarea, Thumb } from '@/components/ui';
-import { asset } from '@/lib/format';
+import { useAsset } from '@/lib/format';
 import type { Category, Product } from '@/types';
 
 type Props = { product?: Product; categories: Category[] };
@@ -13,6 +13,7 @@ type SizeRow = { id: number; size: string; stock: string };
 const emptyRow = (): SizeRow => ({ id: 0, size: '', stock: '' });
 
 export default function ProductForm({ product, categories }: Props) {
+    const asset = useAsset();
     const editing = product !== undefined;
     const [rows, setRows] = useState<SizeRow[]>(
         () =>

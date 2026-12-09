@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowRight, BadgeCheck, Clock3, FileText, LoaderCircle, QrCode, ShieldCheck, XCircle } from 'lucide-react';
 import QRCode from 'qrcode';
-import { orderStatus, requestQr, uploadVoucher } from '../../lib/client';
+import { orderStatus, requestQr, session, uploadVoucher } from '../../lib/client';
 import { ApiError } from '../../lib/errors';
 import { asset, money } from '../../lib/format';
 import Thumbnail from './Thumbnail';
@@ -9,9 +9,18 @@ import type { Order } from '../../lib/types';
 
 const BLANK = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
 
+type Props = {
+    id: number;
+    /** The order as the server rendered it, which only a link with a token has. */
+    order?: Order;
+    /** The order's secret token. Without it, the customer's account is what opens the order. */
+    token?: string;
+};
+
 /** The page a customer keeps open while paying: the QR, the wait, and the receipt. */
-export default function Payment({ order: initial, token }: { order: Order; token: string }) {
-    const [order, setOrder] = useState(initial);
+export default function Payment({ id, order: initial, token = '' }: Props) {
+    const [order, setOrder] = useState<Order | null>(initial ?? null);
+    const [lost, setLost] = useState(false);
     const [clock, setClock] = useState<number | null>(null);
     const [qr, setQr] = useState(BLANK);
     const [busy, setBusy] = useState<'qr' | 'voucher' | null>(null);
@@ -19,21 +28,28 @@ export default function Payment({ order: initial, token }: { order: Order; token
     const [showVoucher, setShowVoucher] = useState(false);
     const voucherForm = useRef<HTMLFormElement>(null);
 
-    const payment = order.payment;
-    const waiting = order.status === 'pending' && payment?.status === 'pending';
+    const payment = order?.payment;
+    const waiting = order?.status === 'pending' && payment?.status === 'pending';
     const payload = waiting ? (payment?.qr_payload ?? null) : null;
 
     const refresh = useCallback(async () => {
         try {
-            setOrder(await orderStatus(initial.id, token));
-        } catch {
-            // The bank or the store may be busy; the next check tries again.
+            setOrder(await orderStatus(id, token));
+        } catch (error) {
+            // Opened from «Mis pedidos», the account is what grants the order, so
+            // a refusal means this order belongs to someone else. While polling an
+            // order already on screen, it only means the store is busy.
+            setLost((already) => already || (error instanceof ApiError && error.status === 403));
         }
-    }, [initial.id, token]);
+    }, [id, token]);
 
-    // While the order waits for the bank, this page asks about it every few seconds.
+    // While the order waits for the bank, this page asks about it every few
+    // seconds. The effect watches a boolean, not the order, so each answer
+    // doesn't restart the clock.
+    const settled = order !== null && order.status !== 'pending';
+
     useEffect(() => {
-        if (order.status !== 'pending') {
+        if (settled || lost) {
             return;
         }
 
@@ -41,7 +57,7 @@ export default function Payment({ order: initial, token }: { order: Order; token
         const timer = window.setInterval(() => void refresh(), 3000);
 
         return () => window.clearInterval(timer);
-    }, [order.status, refresh]);
+    }, [settled, lost, refresh]);
 
     useEffect(() => {
         if (!waiting) {
@@ -57,6 +73,14 @@ export default function Payment({ order: initial, token }: { order: Order; token
     useEffect(() => {
         if (!payload) {
             setQr(BLANK);
+
+            return;
+        }
+
+        // Red Enlace renders the QR itself and sends the PNG as a data URI;
+        // the sandbox sends the text the page has to draw.
+        if (payload.startsWith('data:image/')) {
+            setQr(payload);
 
             return;
         }
@@ -81,7 +105,8 @@ export default function Payment({ order: initial, token }: { order: Order; token
         setProblem('');
 
         try {
-            setOrder({ ...order, payment: await requestQr(order.id, token) });
+            const asked = await requestQr(id, token);
+            setOrder((current) => (current ? { ...current, payment: asked } : current));
         } catch (error) {
             setProblem(error instanceof ApiError ? error.message : 'No pudimos generar el QR.');
         }
@@ -94,13 +119,32 @@ export default function Payment({ order: initial, token }: { order: Order; token
         setProblem('');
 
         try {
-            setOrder({ ...order, payment: await uploadVoucher(order.id, token, new FormData(voucherForm.current ?? undefined)) });
+            const sent = await uploadVoucher(id, token, new FormData(voucherForm.current ?? undefined));
+            setOrder((current) => (current ? { ...current, payment: sent } : current));
             setShowVoucher(false);
         } catch (error) {
             setProblem(error instanceof ApiError ? error.message : 'No pudimos recibir tu comprobante.');
         }
 
         setBusy(null);
+    }
+
+    if (lost) {
+        return (
+            <div className="mx-auto max-w-xl px-6 py-24 text-center">
+                <h1 className="font-display text-4xl font-extrabold tracking-tight">No encontramos este pedido</h1>
+                <p className="mt-3 text-ink-soft">
+                    {session() ? 'Este pedido no está en tu cuenta.' : 'Ingresa a tu cuenta, o abre el enlace que te enviamos por correo.'}
+                </p>
+                <a href={session() ? '/pedidos' : '/cuenta/ingresar'} className="btn btn-primary mt-8">
+                    {session() ? 'Ver mis pedidos' : 'Ingresar'}
+                </a>
+            </div>
+        );
+    }
+
+    if (!order) {
+        return <p className="px-6 py-24 text-center text-ink-soft">Abriendo tu pedido…</p>;
     }
 
     const expires = payment?.expires_at ? Date.parse(payment.expires_at) : 0;
@@ -154,6 +198,21 @@ export default function Payment({ order: initial, token }: { order: Order; token
                     </div>
                 )}
 
+                {order.status === 'paid' && !session() && (
+                    <div className="seam mt-6 bg-denim/8 px-5 py-4">
+                        <h3 className="font-display text-lg font-bold">Guarda este pedido en una cuenta</h3>
+                        <p className="mt-1 text-sm text-ink-soft">
+                            Así lo vuelves a ver desde cualquier teléfono, sin depender del enlace de tu correo.
+                        </p>
+                        <a
+                            href={`/cuenta/registro?correo=${encodeURIComponent(order.customer.email)}`}
+                            className="mt-2 inline-block text-sm font-semibold underline underline-offset-4 hover:text-thread-dark"
+                        >
+                            Crear mi cuenta
+                        </a>
+                    </div>
+                )}
+
                 {order.status === 'cancelled' && (
                     <div className="border border-ink/20 bg-linen p-10 text-center">
                         <XCircle className="mx-auto size-12 text-ink-soft" aria-hidden />
@@ -171,7 +230,9 @@ export default function Payment({ order: initial, token }: { order: Order; token
                         <p className="mt-2 text-ink-soft">
                             {payment.review_reason} Lo revisamos a mano y esta página se actualiza sola cuando lo resolvamos.
                         </p>
-                        {payment.voucher_url && (
+                        {/* The image is fetched by the browser itself, which can only
+                            prove the order with the token in the URL. */}
+                        {payment.voucher_url && token !== '' && (
                             <img
                                 src={`${asset(payment.voucher_url)}?token=${encodeURIComponent(token)}`}
                                 alt="El comprobante que enviaste"

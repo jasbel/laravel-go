@@ -1,27 +1,76 @@
 import { useEffect, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
-import { knownOrders, orderStatus, type SavedOrder } from '../../lib/client';
+import { knownOrders, myOrders, orderStatus, session } from '../../lib/client';
 import { money, paymentLabels } from '../../lib/format';
-import type { Order } from '../../lib/types';
+import type { OrderCard, PaymentStatus } from '../../lib/types';
 
-type Entry = { saved: SavedOrder; order?: Order };
+type Entry = {
+    id: number;
+    code: string;
+    paid: boolean;
+    total: string;
+    payment: PaymentStatus | null;
+    placedAt: number;
+    /** The secret link of an order this browser placed without an account. */
+    token?: string;
+    /** An order whose state could not be read, which is all that can be said about it. */
+    unknown?: boolean;
+};
 
-/** The orders this browser placed, through the secret link each one was given. */
+function entryOf(card: OrderCard): Entry {
+    return {
+        id: card.id,
+        code: card.code,
+        paid: card.status === 'paid',
+        total: card.total,
+        payment: card.payment?.status ?? null,
+        placedAt: Date.parse(card.placed_at),
+    };
+}
+
+/** The orders of the customer's account, and those this browser placed on its own. */
+async function history(): Promise<Entry[]> {
+    const entries = session() ? (await myOrders()).orders.map(entryOf) : [];
+    const mine = new Set(entries.map((entry) => entry.id));
+
+    const guests = await Promise.all(
+        knownOrders()
+            .filter((saved) => !mine.has(saved.id))
+            .map(async (saved): Promise<Entry> => {
+                try {
+                    const order = await orderStatus(saved.id, saved.token);
+
+                    return { ...entryOf({ ...order, units: 0 }), token: saved.token };
+                } catch {
+                    return { id: saved.id, code: saved.code, paid: false, total: '0', payment: null, placedAt: saved.at, token: saved.token, unknown: true };
+                }
+            }),
+    );
+
+    return [...entries, ...guests].sort((a, b) => b.placedAt - a.placedAt);
+}
+
+function label(entry: Entry): string {
+    if (entry.unknown) {
+        return 'No pudimos consultar este pedido';
+    }
+
+    return paymentLabels[entry.payment ?? 'pending'];
+}
+
+function link(entry: Entry): string {
+    return entry.token ? `/pago/${entry.id}?token=${encodeURIComponent(entry.token)}` : `/pago/${entry.id}`;
+}
+
 export default function OrderHistory() {
     const [entries, setEntries] = useState<Entry[] | null>(null);
 
     useEffect(() => {
         let wanted = true;
 
-        Promise.all(
-            knownOrders().map(async (saved) => {
-                try {
-                    return { saved, order: await orderStatus(saved.id, saved.token) };
-                } catch {
-                    return { saved };
-                }
-            }),
-        ).then((found) => wanted && setEntries(found));
+        history()
+            .then((found) => wanted && setEntries(found))
+            .catch(() => wanted && setEntries([]));
 
         return () => {
             wanted = false;
@@ -36,7 +85,11 @@ export default function OrderHistory() {
         return (
             <div className="mx-auto max-w-xl px-6 py-24 text-center">
                 <h1 className="font-display text-4xl font-extrabold tracking-tight">Aún no tienes pedidos aquí</h1>
-                <p className="mt-3 text-ink-soft">Cuando compres, tu pedido aparece en este navegador.</p>
+                <p className="mt-3 text-ink-soft">
+                    {session()
+                        ? 'Cuando compres, tu pedido aparece en tu cuenta.'
+                        : 'Cuando compres, tu pedido aparece en este navegador. Con una cuenta lo verías desde cualquier teléfono.'}
+                </p>
                 <a href="/productos" className="btn btn-primary mt-8">
                     Ver la tienda
                 </a>
@@ -47,18 +100,27 @@ export default function OrderHistory() {
     return (
         <div className="mx-auto max-w-3xl px-6 py-12">
             <h1 className="font-display text-4xl font-extrabold tracking-tight">Mis pedidos</h1>
+            {!session() && (
+                <p className="mt-3 text-sm text-ink-soft">
+                    Estos son los pedidos de este navegador.{' '}
+                    <a href="/cuenta/registro" className="font-semibold underline underline-offset-4 hover:text-thread-dark">
+                        Crea una cuenta
+                    </a>{' '}
+                    para verlos desde cualquier teléfono.
+                </p>
+            )}
             <ul className="mt-6 divide-y divide-ink/15 border-y border-ink/15">
-                {entries.map(({ saved, order }) => (
-                    <li key={saved.id} className="flex flex-wrap items-center gap-4 py-4">
+                {entries.map((entry) => (
+                    <li key={entry.id} className="flex flex-wrap items-center gap-4 py-4">
                         <div className="min-w-0 flex-1">
-                            <p className="font-display text-lg font-semibold">{saved.code}</p>
+                            <p className="font-display text-lg font-semibold">{entry.code}</p>
                             <p className="text-sm text-ink-soft">
-                                {order ? paymentLabels[order.payment?.status ?? 'pending'] : 'No pudimos consultar este pedido'}
-                                {order?.status === 'paid' && ` · ${money(order.total)}`}
+                                {label(entry)}
+                                {entry.paid && ` · ${money(entry.total)}`}
                             </p>
                         </div>
-                        <a href={`/pago/${saved.id}?token=${encodeURIComponent(saved.token)}`} className="btn btn-secondary px-4 py-2">
-                            {order?.status === 'paid' ? 'Ver pedido' : 'Pagar o ver estado'}
+                        <a href={link(entry)} className="btn btn-secondary px-4 py-2">
+                            {entry.paid ? 'Ver pedido' : 'Pagar o ver estado'}
                             <ArrowRight className="size-4" aria-hidden />
                         </a>
                     </li>

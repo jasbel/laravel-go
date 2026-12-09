@@ -63,15 +63,85 @@ type placedOrder struct {
 
 // placeOrder goes through the checkout as a customer does.
 func placeOrder(client *laraveltest.Client, lines ...actions.Line) placedOrder {
+	return placeOrderFor(client, "Ana@Example.com", lines...)
+}
+
+// placeOrderFor buys under one address, which is what links a guest order to an
+// account once that address is verified.
+func placeOrderFor(client *laraveltest.Client, email string, lines ...actions.Line) placedOrder {
 	items := make([]map[string]any, len(lines))
 	for i, line := range lines {
 		items[i] = map[string]any{"variant_id": line.VariantID, "quantity": line.Quantity}
 	}
 
 	return client.PostJSON("/api/orders", map[string]any{
-		"customer": map[string]any{"name": "Ana Pérez", "email": "Ana@Example.com"},
+		"customer": map[string]any{"name": "Ana Pérez", "email": email},
 		"items":    items,
 	}).AssertCreated().JSON[placedOrder]()
+}
+
+// shirt is a product with five units of one size, for the tests that only need
+// something to buy.
+func shirt(client *laraveltest.Client) models.ProductVariant {
+	category := client.Create(factories.Category)
+	_, variants := product(client, category, "100.00", 5, "M")
+
+	return variants[0]
+}
+
+type accountView struct {
+	Name     string  `json:"name"`
+	LastName *string `json:"last_name"`
+	Email    string  `json:"email"`
+	Verified bool    `json:"verified"`
+	Phone    *string `json:"phone"`
+	City     *string `json:"city"`
+	CI       *string `json:"ci"`
+}
+
+type sessionView struct {
+	Account accountView `json:"account"`
+	Token   string      `json:"token"`
+}
+
+// registration is what the storefront's form sends, with whatever the caller changes.
+func registration(email string, change ...func(map[string]any)) map[string]any {
+	form := map[string]any{
+		"name":                  "Ana",
+		"last_name":             "Pérez",
+		"email":                 email,
+		"phone":                 "70712345",
+		"city":                  models.Cities[0],
+		"ci":                    "7654321",
+		"password":              "contraseña-larga",
+		"password_confirmation": "contraseña-larga",
+	}
+	for _, apply := range change {
+		apply(form)
+	}
+
+	return form
+}
+
+// register opens an account through the API, as the storefront does.
+func register(client *laraveltest.Client, email string) sessionView {
+	return client.PostJSON("/api/account", registration(email)).AssertCreated().JSON[sessionView]()
+}
+
+// asAccount sends the next requests as the browser that holds this session.
+func asAccount(client *laraveltest.Client, session sessionView) *laraveltest.Client {
+	return client.WithHeader("Authorization", "Bearer "+session.Token)
+}
+
+func storedUser(t *testing.T, client *laraveltest.Client, email string) models.User {
+	t.Helper()
+
+	user, err := model.Query[models.User]().WhereEq("email", email).First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return user
 }
 
 type paymentView struct {

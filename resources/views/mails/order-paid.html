@@ -1,0 +1,18 @@
+{{template "mail::layout" .}}
+
+{{define "content"}}
+<h1>Tu pago llegó</h1>
+<p>
+    Confirmamos con el banco el pago del pedido <strong>{{.Order.Code}}</strong>
+    por <strong>Bs {{.Order.Total}}</strong>. Ya estamos preparando tu pedido.
+</p>
+
+{{template "mail::button" (dict
+    "Label" "Ver mis pedidos"
+    "URL" (printf "%s/pedidos" .StoreURL)
+)}}
+{{end}}
+
+{{define "subcopy"}}
+El enlace de tu pedido llegó en el correo de confirmación; guárdalos juntos.
+{{end}}

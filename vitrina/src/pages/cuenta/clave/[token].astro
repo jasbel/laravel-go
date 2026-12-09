@@ -1,0 +1,17 @@
+---
+import Base from '../../../layouts/Base.astro';
+import Password from '../../../components/react/Password';
+
+// The store's own /recuperar/{token} route sends the customer here with the
+// token of their email, because the form itself lives in the storefront.
+const token = Astro.params.token ?? '';
+const email = Astro.url.searchParams.get('email') ?? '';
+
+if (token === '') {
+    return Astro.redirect('/cuenta/clave');
+}
+---
+
+<Base title="Elegir una contraseña">
+    <Password token={token} email={email} client:load />
+</Base>

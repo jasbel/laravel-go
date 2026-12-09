@@ -16,7 +16,7 @@ import { Button, Field, Input, Select, Textarea, Thumb } from '@/components/ui';
 import Camera from '@/components/capture/Camera';
 import Chips from '@/components/capture/Chips';
 import { destroy, patchJSON, postJSON, upload } from '@/lib/http';
-import { asset, dateTime } from '@/lib/format';
+import { useAsset, dateTime } from '@/lib/format';
 import { shrink } from '@/lib/image';
 import type { Category, Product, ProductPhoto, ProductPreset, ProductSuggestion } from '@/types';
 
@@ -61,6 +61,7 @@ function savedSizes(): Size[] {
 }
 
 export default function Capture({ categories, presets, last, assistant, drafts, draft }: Props) {
+    const asset = useAsset();
     const [id, setId] = useState<number | null>(draft?.id ?? null);
     const [known, setKnown] = useState(presets);
     const [shots, setShots] = useState<Shot[]>(() =>
@@ -369,7 +370,7 @@ export default function Capture({ categories, presets, last, assistant, drafts, 
                             {waiting.map((open) => (
                                 <li key={open.id} className="flex items-center gap-3">
                                     <Thumb
-                                        src={open.images[0] && asset(open.images[0].path)}
+                                        src={asset(open.images[0]?.path)}
                                         alt={open.name}
                                         className="size-12 shrink-0"
                                     />

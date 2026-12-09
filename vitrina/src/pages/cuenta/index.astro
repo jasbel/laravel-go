@@ -1,0 +1,12 @@
+---
+import Base from '../../layouts/Base.astro';
+import Account from '../../components/react/Account';
+
+// The page is drawn in the browser: the session lives in its storage, so the
+// server has no way to know whose account this is.
+const verified = Astro.url.searchParams.get('verificado') === '1';
+---
+
+<Base title="Mi cuenta">
+    <Account verified={verified} client:load />
+</Base>

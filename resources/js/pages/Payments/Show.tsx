@@ -2,7 +2,7 @@ import { Form, Link } from '@inertiajs/react';
 import { Banknote, Check, ShieldCheck, X } from 'lucide-react';
 import AppLayout from '@/layouts/AppLayout';
 import { Badge, Button, Card, Cell, Field, PageHeader, Row, Table, Textarea, Thumb, useConfirm } from '@/components/ui';
-import { asset, dateTime, money, orderCode, orderStatus, paymentStatus } from '@/lib/format';
+import { useAsset, dateTime, money, orderCode, orderStatus, paymentStatus } from '@/lib/format';
 import type { Payment } from '@/types';
 
 const simulations = [
@@ -20,6 +20,7 @@ export default function Show({
     sandbox: boolean;
     hasVoucher: boolean;
 }) {
+    const asset = useAsset();
     const order = payment.order;
     const confirmVerify = useConfirm('¿Confirmar que el dinero llegó? El pedido pasará a pagado.');
     const confirmReject = useConfirm('¿Rechazar el pago? El cliente podrá intentar de nuevo.');
@@ -60,7 +61,7 @@ export default function Show({
                             <Row key={line.id}>
                                 <Cell className="w-14">
                                     <Thumb
-                                        src={line.product?.images?.[0] && asset(line.product.images[0].path)}
+                                        src={asset(line.product?.images?.[0]?.path)}
                                         alt={line.product_name}
                                         className="size-12"
                                     />

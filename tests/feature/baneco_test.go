@@ -1,0 +1,335 @@
+package feature_test
+
+import (
+	"crypto/aes"
+	"crypto/cipher"
+	"encoding/base64"
+	"strings"
+	"testing"
+
+	"go.laravel.com/httpclienttest"
+	"go.laravel.com/laraveltest"
+	"go.laravel.com/numeric"
+	"go.laravel.com/webtest"
+
+	"app/models"
+	"app/tests"
+)
+
+// Las credenciales del banco falseado. La llave AES mide 32 caracteres, como
+// la que entrega el Banco Económico.
+const (
+	banecoKey      = "01234567890123456789012345678901"
+	banecoUser     = "tienda-hilo"
+	banecoPassword = "secreto-del-banco"
+	banecoAccount  = "4041234567"
+	banecoSecret   = "secreto-del-aviso"
+	banecoQRID     = "QR-0000001"
+	banecoImage    = "iVBORw0KGgoAAAANSUhEUg=="
+)
+
+// fakeBaneco es el banco falseado: concede el token, genera siempre el mismo
+// QR, e informa el estado que la prueba le ponga.
+type fakeBaneco struct {
+	*httpclienttest.Fake
+	code      int
+	collected string
+}
+
+func (b *fakeBaneco) collects(amount string) {
+	b.code = 1
+	b.collected = amount
+}
+
+// collectsNothing es el QR que el banco marca como cobrado sin ningún pago detrás.
+func (b *fakeBaneco) collectsNothing() {
+	b.code = 1
+	b.collected = ""
+}
+
+func (b *fakeBaneco) annuls() {
+	b.code = 9
+	b.collected = ""
+}
+
+func (b *fakeBaneco) reported() map[string]any {
+	reported := map[string]any{"statusQrCode": b.code}
+	if b.collected != "" {
+		reported["payment"] = []map[string]any{{
+			"amount":      b.collected,
+			"currency":    "BOB",
+			"paymentDate": "2026-12-10",
+			"paymentTime": "10:30:00",
+		}}
+	}
+
+	return reported
+}
+
+// banecoStore arranca la tienda con el Banco Económico como adquirente y el
+// banco falseado, así que ninguna prueba toca la red.
+func banecoStore(t *testing.T) (*laraveltest.Client, *fakeBaneco) {
+	t.Helper()
+
+	client := tests.New(t, laraveltest.Env(map[string]string{
+		"QR_PROVIDER":        "baneco",
+		"QR_BANECO_BASE_URL": "https://gateway.baneco.test",
+		"QR_BANECO_USERNAME": banecoUser,
+		"QR_BANECO_PASSWORD": banecoPassword,
+		"QR_BANECO_ACCOUNT":  banecoAccount,
+		"QR_BANECO_AES_KEY":  banecoKey,
+		"QR_BANECO_BRANCH":   "001",
+		"QR_WEBHOOK_SECRET":  banecoSecret,
+	}))
+
+	bank := &fakeBaneco{}
+	bank.Fake = httpclienttest.New(client).
+		Respond("gateway.baneco.test/api/authentication/authenticate", httpclienttest.JSON(map[string]any{
+			"token": "token-del-banco",
+		})).
+		Respond("gateway.baneco.test/api/qrsimple/generateQR", httpclienttest.JSON(map[string]any{
+			"qrId":    banecoQRID,
+			"qrImage": banecoImage,
+		})).
+		Respond("gateway.baneco.test/api/qrsimple/v2/statusQR/*", httpclienttest.AnswerFunc(
+			func(*httpclienttest.Request) httpclienttest.Answer {
+				return httpclienttest.JSON(bank.reported())
+			},
+		)).
+		PreventStrayRequests()
+
+	return client, bank
+}
+
+type banecoGenerated struct {
+	TransactionID string          `json:"transactionId"`
+	AccountCredit string          `json:"accountCredit"`
+	Currency      string          `json:"currency"`
+	Amount        numeric.Decimal `json:"amount"`
+	Description   string          `json:"description"`
+	DueDate       string          `json:"dueDate"`
+	SingleUse     bool            `json:"singleUse"`
+	ModifyAmount  bool            `json:"modifyAmount"`
+	BranchCode    string          `json:"branchCode"`
+}
+
+// askedFor devuelve la llamada que el banco recibió en esa ruta.
+func askedFor(t *testing.T, bank *fakeBaneco, path string) *httpclienttest.Request {
+	t.Helper()
+
+	for _, sent := range bank.Sent() {
+		if strings.Contains(sent.URL, path) {
+			return sent
+		}
+	}
+	t.Fatalf("el banco nunca recibió una llamada a %s", path)
+
+	return nil
+}
+
+// decrypted deshace el AES-256-CBC con el que viajan los campos sensibles,
+// para comprobar que el banco recibe lo que la tienda configuró.
+func decrypted(t *testing.T, value string) string {
+	t.Helper()
+
+	raw, err := base64.StdEncoding.DecodeString(value)
+	if err != nil {
+		t.Fatalf("el campo cifrado no es base64: %v", err)
+	}
+	if len(raw) <= aes.BlockSize || len(raw)%aes.BlockSize != 0 {
+		t.Fatalf("el campo cifrado mide %d bytes", len(raw))
+	}
+
+	block, err := aes.NewCipher([]byte(banecoKey))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	plain := make([]byte, len(raw)-aes.BlockSize)
+	cipher.NewCBCDecrypter(block, raw[:aes.BlockSize]).CryptBlocks(plain, raw[aes.BlockSize:])
+
+	padding := int(plain[len(plain)-1])
+	if padding <= 0 || padding > aes.BlockSize || padding > len(plain) {
+		t.Fatalf("el relleno PKCS#7 dice %d bytes de %d", padding, len(plain))
+	}
+
+	return string(plain[:len(plain)-padding])
+}
+
+// notify avisa del cobro como lo hace el banco: nombra el QR y lleva el
+// secreto en la URL, porque no manda ninguna cabecera nuestra.
+func notify(client *laraveltest.Client, path string) *webtest.Response {
+	return client.PostJSON(path, map[string]any{"qrId": banecoQRID})
+}
+
+func TestBanecoGeneratesTheQRTheCustomerScans(t *testing.T) {
+	client, bank := banecoStore(t)
+	order := orderedShirt(t, client)
+
+	qr := requestQR(client, order)
+
+	if qr.QRPayload == nil || *qr.QRPayload != "data:image/png;base64,"+banecoImage {
+		t.Errorf("el cliente recibió el QR %v", qr.QRPayload)
+	}
+	if reference := latestPayment(t, client, order.Order.ID).QRReference; reference == nil || *reference != banecoQRID {
+		t.Errorf("el pago guardó la referencia %v, se esperaba %s", reference, banecoQRID)
+	}
+
+	sent := askedFor(t, bank, "/api/qrsimple/generateQR")
+	if !sent.HasHeader("Authorization", "Bearer token-del-banco") {
+		t.Error("la generación del QR no llevó el token del banco")
+	}
+
+	generated, err := sent.JSON[banecoGenerated]()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code := storedOrder(t, client, order.Order.ID).Code(); generated.TransactionID != code {
+		t.Errorf("el banco recibió la transacción %q, se esperaba %q", generated.TransactionID, code)
+	}
+	if !generated.Amount.Equal(numeric.MustParse("200.00")) || generated.Currency != "BOB" {
+		t.Errorf("el banco recibió %s %s", generated.Amount, generated.Currency)
+	}
+	if !generated.SingleUse || generated.ModifyAmount {
+		t.Errorf("un cobro de un pedido es de un solo uso y de monto fijo: %+v", generated)
+	}
+	if generated.DueDate != client.Now().Format("2006-01-02") || generated.BranchCode != "001" {
+		t.Errorf("el banco recibió el vencimiento %q y la sucursal %q", generated.DueDate, generated.BranchCode)
+	}
+}
+
+func TestBanecoEncryptsTheCredentialsItSends(t *testing.T) {
+	client, bank := banecoStore(t)
+	order := orderedShirt(t, client)
+
+	requestQR(client, order)
+
+	login := askedFor(t, bank, "/api/authentication/authenticate").Data()
+	if login["userName"] != banecoUser {
+		t.Errorf("el banco recibió el usuario %v", login["userName"])
+	}
+	password, _ := login["password"].(string)
+	if password == banecoPassword {
+		t.Fatal("la contraseña viajó en claro")
+	}
+	if got := decrypted(t, password); got != banecoPassword {
+		t.Errorf("la contraseña cifrada descifra a %q", got)
+	}
+
+	generated, err := askedFor(t, bank, "/api/qrsimple/generateQR").JSON[banecoGenerated]()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if generated.AccountCredit == banecoAccount {
+		t.Fatal("la cuenta de la tienda viajó en claro")
+	}
+	if got := decrypted(t, generated.AccountCredit); got != banecoAccount {
+		t.Errorf("la cuenta cifrada descifra a %q", got)
+	}
+}
+
+// El token se guarda en caché, así que un segundo cobro no vuelve a iniciar
+// sesión: el banco bloquea al usuario de la API si se abusa de su login.
+func TestBanecoReusesItsToken(t *testing.T) {
+	client, bank := banecoStore(t)
+	first := orderedShirt(t, client)
+	second := orderedShirt(t, client)
+
+	requestQR(client, first)
+	requestQR(client, second)
+
+	logins := 0
+	for _, sent := range bank.Sent() {
+		if strings.Contains(sent.URL, "/api/authentication/authenticate") {
+			logins++
+		}
+	}
+	if logins != 1 {
+		t.Errorf("la tienda inició sesión %d veces, se esperaba 1", logins)
+	}
+}
+
+func TestBanecoCompletesTheOrderOnceTheBankReportsThePayment(t *testing.T) {
+	client, bank := banecoStore(t)
+	order := orderedShirt(t, client)
+	requestQR(client, order)
+
+	notify(client, "/webhooks/qr/"+banecoSecret).AssertOK().AssertJSONPath("status", "pending")
+	if view := viewOrder(client, order); view.Status != "pending" {
+		t.Fatalf("un aviso sin dinero detrás dejó el pedido %s", view.Status)
+	}
+
+	bank.collects("200.00")
+	notify(client, "/webhooks/qr/"+banecoSecret).AssertOK().AssertJSONPath("status", "paid")
+
+	if stored := storedOrder(t, client, order.Order.ID); stored.Status != models.OrderPaid || stored.PaidAt == nil {
+		t.Errorf("el pedido quedó %s", stored.Status)
+	}
+	if view := viewOrder(client, order); view.CanRequestQR || view.CanUploadVoucher {
+		t.Error("un pedido pagado sigue pidiendo un pago")
+	}
+}
+
+func TestBanecoSendsAShortPaymentToAReview(t *testing.T) {
+	client, bank := banecoStore(t)
+	order := orderedShirt(t, client)
+	requestQR(client, order)
+
+	bank.collects("150.00")
+	notify(client, "/webhooks/qr/"+banecoSecret).AssertOK().AssertJSONPath("status", "review")
+
+	view := viewOrder(client, order)
+	if view.Status != "pending" || view.Payment == nil || view.Payment.Status != "review" {
+		t.Fatalf("página del pedido inesperada %+v", view)
+	}
+	if reason := text(view.Payment.ReviewReason); !strings.Contains(reason, "150.00") || !strings.Contains(reason, "200.00") {
+		t.Errorf("el motivo de la revisión %q no nombra ninguno de los dos montos", reason)
+	}
+}
+
+// Un QR que el banco marca cobrado sin decir cuánto cobró no completa el
+// pedido por su cuenta: lo resuelve una persona.
+func TestBanecoPaidQRWithoutAPaymentWaitsForAPerson(t *testing.T) {
+	client, bank := banecoStore(t)
+	order := orderedShirt(t, client)
+	requestQR(client, order)
+
+	bank.collectsNothing()
+	notify(client, "/webhooks/qr/"+banecoSecret).AssertOK().AssertJSONPath("status", "review")
+
+	if stored := storedOrder(t, client, order.Order.ID); stored.Status != models.OrderPending {
+		t.Errorf("el pedido quedó %s sin que nadie revisara el cobro", stored.Status)
+	}
+}
+
+func TestBanecoAnnulledQRLetsTheCustomerTryAgain(t *testing.T) {
+	client, bank := banecoStore(t)
+	order := orderedShirt(t, client)
+	qr := requestQR(client, order)
+
+	bank.annuls()
+	notify(client, "/webhooks/qr/"+banecoSecret).AssertOK().AssertJSONPath("status", "rejected")
+
+	view := viewOrder(client, order)
+	if view.Status != "pending" || view.Payment == nil || view.Payment.Status != "rejected" || !view.CanRequestQR {
+		t.Fatalf("página del pedido inesperada %+v", view)
+	}
+	if reason := text(view.Payment.RejectionReason); reason == "" {
+		t.Error("el cliente no lee ningún motivo del rechazo")
+	}
+	if again := requestQR(client, order); again.ID == qr.ID {
+		t.Error("el cliente recibió de vuelta el QR anulado")
+	}
+}
+
+func TestBanecoWebhookNeedsTheSecret(t *testing.T) {
+	client, _ := banecoStore(t)
+	order := orderedShirt(t, client)
+	requestQR(client, order)
+
+	notify(client, "/webhooks/qr").AssertForbidden()
+	notify(client, "/webhooks/qr/otro-secreto").AssertForbidden()
+	notify(client, "/webhooks/qr/"+banecoSecret).AssertOK()
+	client.WithHeader("X-QR-Webhook-Secret", banecoSecret).
+		PostJSON("/webhooks/qr", map[string]any{"qrId": banecoQRID}).AssertOK()
+}

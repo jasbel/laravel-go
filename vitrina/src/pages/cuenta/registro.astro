@@ -1,0 +1,12 @@
+---
+import Base from '../../layouts/Base.astro';
+import Register from '../../components/react/Register';
+
+// A customer who just paid without an account arrives with their email already
+// filled in, from the payment page's invitation.
+const email = Astro.url.searchParams.get('correo') ?? '';
+---
+
+<Base title="Crear mi cuenta">
+    <Register email={email} client:load />
+</Base>

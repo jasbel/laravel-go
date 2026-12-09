@@ -29,6 +29,8 @@ export type Catalog = {
     category: Category | null;
     query: string;
     products: ProductCard[];
+    /** Where this page of the catalog stands, so more pages can be offered. */
+    page: { current: number; last: number; total: number };
 };
 
 export type OrderStatus = 'pending' | 'paid' | 'cancelled';
@@ -67,6 +69,7 @@ export type Order = {
     payment: Payment | null;
     can_request_qr: boolean;
     can_upload_voucher: boolean;
+    placed_at: string;
 };
 
 export type PlacedOrder = { order: Order; token: string };
@@ -74,4 +77,49 @@ export type PlacedOrder = { order: Order; token: string };
 export type CheckoutInput = {
     customer: { name: string; email: string; phone?: string };
     items: { variant_id: number; quantity: number }[];
+};
+
+export type Account = {
+    name: string;
+    last_name: string | null;
+    email: string;
+    /** Whether the customer confirmed their address, which is what lets the account claim guest orders. */
+    verified: boolean;
+    phone: string | null;
+    city: string | null;
+    ci: string | null;
+};
+
+/** What a browser keeps after it registers or signs in. */
+export type Session = { account: Account; token: string };
+
+/** An order as «Mis pedidos» lists it, without the products of its own page. */
+export type OrderCard = {
+    id: number;
+    code: string;
+    status: OrderStatus;
+    total: string;
+    currency: string;
+    units: number;
+    payment: Payment | null;
+    placed_at: string;
+};
+
+export type RegisterInput = {
+    name: string;
+    last_name: string;
+    email: string;
+    phone: string;
+    city: string;
+    ci: string | null;
+    password: string;
+    password_confirmation: string;
+};
+
+export type ProfileInput = {
+    name: string;
+    last_name: string;
+    phone: string;
+    city: string;
+    ci: string | null;
 };

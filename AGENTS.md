@@ -12,7 +12,7 @@ This is a full-stack Laravel for Go application with an Inertia + React + TypeSc
 - `actions/` — The store's operations (placing orders, QR payments and their verification), called from handlers, the scheduler and tests.
 - `acquirer/` — The QR acquirer: the `Provider` interface a bank or aggregator implements, and the in-memory `Sandbox`.
 - `storefront/` — The JSON shapes the public store (the Astro app in `vitrina/`) reads. Not a Go package for pages.
-- `backoffice/`, `orderaccess/`, `rules/` — The admins-only middleware, the middleware that checks an order's secret token, and validation rules with Spanish messages.
+- `backoffice/`, `orderaccess/`, `customerauth/`, `rules/` — The admins-only middleware, the middleware that checks an order's secret token, the bearer-token guard of the storefront's customers, and validation rules with Spanish messages.
 - `vitrina/` — The public storefront, an Astro app with its own `package.json`; it only talks to the API.
 - `commands/` — Console commands and scheduled tasks.
 - `jobs/` — Queued jobs.

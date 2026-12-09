@@ -109,14 +109,18 @@ export type Payment = {
 export type Order = {
     id: number;
     status: OrderStatus;
+    user_id: number | null;
     customer_name: string;
     customer_email: string;
     customer_phone: string | null;
+    customer_ci: string | null;
+    customer_city: string | null;
     total: string;
     currency: string;
     paid_at: string | null;
     cancelled_at: string | null;
     created_at: string;
+    user?: User;
     items?: OrderItem[];
     payments?: Payment[];
 };

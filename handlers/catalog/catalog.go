@@ -27,6 +27,15 @@ type index struct {
 	Category   *storefront.Category     `json:"category"`
 	Query      string                   `json:"query"`
 	Products   []storefront.ProductCard `json:"products"`
+	Page       pageMeta                 `json:"page"`
+}
+
+// pageMeta tells the vitrina where it stands, so it can offer the surrounding
+// pages without our URLs leaking into its own.
+type pageMeta struct {
+	Current int `json:"current"`
+	Last    int `json:"last"`
+	Total   int `json:"total"`
 }
 
 func Index(r *web.Request) *web.Response {
@@ -60,7 +69,7 @@ func Index(r *web.Request) *web.Response {
 		products = products.WhereLike("name", "%"+filters.Query+"%", false)
 	}
 
-	found, err := products.Latest("created_at").Get(r)
+	found, err := products.Latest("created_at").Paginate(r, r.Page(12))
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -69,12 +78,17 @@ func Index(r *web.Request) *web.Response {
 		Categories: []storefront.Category{},
 		Products:   []storefront.ProductCard{},
 		Query:      filters.Query,
+		Page: pageMeta{
+			Current: found.CurrentPage(),
+			Last:    found.LastPage(),
+			Total:   found.Total(),
+		},
 	}
 	for _, item := range categories {
 		page.Categories = append(page.Categories, storefront.NewCategory(item))
 	}
-	for _, product := range found {
-		page.Products = append(page.Products, storefront.NewProductCard(product))
+	for _, product := range found.Items() {
+		page.Products = append(page.Products, storefront.NewProductCard(r, product))
 	}
 	if category != nil {
 		view := storefront.NewCategory(*category)
@@ -93,5 +107,5 @@ func Show(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	return web.JSON(storefront.NewProduct(product))
+	return web.JSON(storefront.NewProduct(r, product))
 }

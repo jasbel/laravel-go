@@ -1,4 +1,4 @@
-// Package acquirer talks to the bank or aggregator that collects QR payments.
+// El paquete acquirer habla con el banco o el agregador que cobra por QR.
 package acquirer
 
 import (
@@ -12,8 +12,8 @@ import (
 	"go.laravel.com/numeric"
 )
 
-// ErrNotFound means the acquirer has no charge with that reference.
-var ErrNotFound = errors.New("acquirer: charge not found")
+// ErrNotFound significa que el adquirente no tiene ningún cobro con esa referencia.
+var ErrNotFound = errors.New("acquirer: no se encontró el cobro")
 
 type State string
 
@@ -23,11 +23,11 @@ const (
 	Rejected State = "rejected"
 )
 
-// Charge is a QR the customer can scan to pay an order.
+// Charge es un QR que el cliente puede escanear para pagar un pedido.
 type Charge struct {
-	// Reference is the acquirer's id for the charge, used to ask about it later.
+	// Reference es el id del cobro en el adquirente, con el que se le pregunta después.
 	Reference string
-	// Payload is the text to encode in the QR image.
+	// Payload es el texto a codificar en la imagen del QR.
 	Payload   string
 	Amount    numeric.Decimal
 	Currency  string
@@ -41,14 +41,14 @@ type ChargeStatus struct {
 	Reason     string
 }
 
-// Provider is what every acquirer (a bank or an aggregator) offers the store.
+// Provider es lo que todo adquirente (un banco o un agregador) le ofrece a la tienda.
 type Provider interface {
 	Create(ctx context.Context, charge Charge) (Charge, error)
 	Status(ctx context.Context, reference string) (ChargeStatus, error)
 }
 
-// Sandbox is an acquirer that lives in memory, for development and tests.
-// Its charges are lost when the application restarts.
+// Sandbox es un adquirente que vive en memoria, para desarrollo y pruebas.
+// Sus cobros se pierden cuando la aplicación se reinicia.
 type Sandbox struct {
 	mu      sync.Mutex
 	charges map[string]*sandboxCharge
@@ -87,12 +87,12 @@ func (s *Sandbox) Status(_ context.Context, reference string) (ChargeStatus, err
 	return found.status, nil
 }
 
-// Pay simulates the customer scanning the QR and transferring the amount from their bank app.
+// Pay simula al cliente escaneando el QR y transfiriendo el monto desde la app de su banco.
 func (s *Sandbox) Pay(reference string, amount numeric.Decimal) error {
 	return s.update(reference, ChargeStatus{State: Paid, AmountPaid: amount})
 }
 
-// Reject simulates the bank declining the charge.
+// Reject simula al banco rechazando el cobro.
 func (s *Sandbox) Reject(reference, reason string) error {
 	return s.update(reference, ChargeStatus{State: Rejected, Reason: reason})
 }
@@ -106,7 +106,7 @@ func (s *Sandbox) update(reference string, status ChargeStatus) error {
 		return ErrNotFound
 	}
 	if found.status.State != Pending {
-		return fmt.Errorf("acquirer: sandbox charge %s is already %s", reference, found.status.State)
+		return fmt.Errorf("acquirer: el cobro %s del sandbox ya está %s", reference, found.status.State)
 	}
 
 	found.status = status

@@ -1,0 +1,77 @@
+package actions
+
+import (
+	"context"
+	"log/slog"
+
+	"go.laravel.com/mail"
+	"go.laravel.com/model"
+
+	"app/mails"
+	"app/models"
+	"app/services"
+)
+
+// The email of each step of an order's life. A mail provider's hiccup must
+// never fail the order or the payment it announces, so every failure is logged
+// and the business flow carries on.
+
+func notifyOrderPlaced(ctx context.Context, order *models.Order, token string) {
+	if err := mail.Queue(ctx, mails.OrderPlaced{
+		Order:    *order,
+		Token:    token,
+		StoreURL: services.From(ctx).StorefrontURL,
+	}); err != nil {
+		slog.ErrorContext(ctx, "The order confirmation could not be queued.", "order_id", order.ID, "error", err)
+	}
+}
+
+func notifyOrderPaid(ctx context.Context, order *models.Order) {
+	if err := mail.Queue(ctx, mails.OrderPaid{Order: *order, StoreURL: services.From(ctx).StorefrontURL}); err != nil {
+		slog.ErrorContext(ctx, "The payment confirmation could not be queued.", "order_id", order.ID, "error", err)
+	}
+}
+
+func notifyPaymentReview(ctx context.Context, payment *models.Payment, reason string) {
+	admin := services.From(ctx).AdminEmail
+	if admin == "" {
+		return
+	}
+
+	order, err := model.Find[models.Order](ctx, payment.OrderID)
+	if err != nil {
+		slog.ErrorContext(ctx, "The review warning could not read its order.", "payment_id", payment.ID, "error", err)
+		return
+	}
+
+	if err := mail.Queue(ctx, mails.PaymentNeedsReview{Order: order, Reason: reason, AdminEmail: admin}); err != nil {
+		slog.ErrorContext(ctx, "The review warning could not be queued.", "payment_id", payment.ID, "error", err)
+	}
+}
+
+// SendVerification mails the customer the link that confirms their address. A
+// customer who never receives it can still buy, and ask for another link from
+// their account, so a mail failure never fails the registration.
+func SendVerification(ctx context.Context, user *models.User) {
+	link, err := VerificationLink(ctx, user)
+	if err != nil {
+		slog.ErrorContext(ctx, "The verification link could not be built.", "user_id", user.ID, "error", err)
+		return
+	}
+
+	if err := mail.Queue(ctx, mails.VerifyEmail{User: *user, Link: link}); err != nil {
+		slog.ErrorContext(ctx, "The verification email could not be queued.", "user_id", user.ID, "error", err)
+	}
+}
+
+func notifyPaymentRejected(ctx context.Context, payment *models.Payment, reason string) {
+	order, err := model.Find[models.Order](ctx, payment.OrderID)
+	if err != nil {
+		slog.ErrorContext(ctx, "The rejection email could not read its order.", "payment_id", payment.ID, "error", err)
+		return
+	}
+
+	if err := mail.Queue(ctx, mails.PaymentRejected{Order: order, Reason: reason, StoreURL: services.From(ctx).StorefrontURL}); err != nil {
+		slog.ErrorContext(ctx, "The rejection email could not be queued.", "payment_id", payment.ID, "error", err)
+	}
+}

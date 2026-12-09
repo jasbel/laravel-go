@@ -1,0 +1,19 @@
+{{template "mail::layout" .}}
+
+{{define "content"}}
+<h1>¡Tu cuenta ya está lista, {{.User.Name}}!</h1>
+<p>
+    Falta un paso. Confirma tu correo y podrás ver todos tus pedidos
+    desde cualquier dispositivo, incluso los que hiciste antes de registrarte.
+</p>
+
+{{template "mail::button" (dict
+    "Label" "Confirmar mi correo"
+    "URL" .Link
+)}}
+{{end}}
+
+{{define "subcopy"}}
+El enlace funciona por 48 horas. Si vence, pide uno nuevo desde tu cuenta.
+Si no creaste esta cuenta, ignora este correo.
+{{end}}

@@ -1,10 +1,11 @@
 import { Form, Link } from '@inertiajs/react';
 import AppLayout from '@/layouts/AppLayout';
 import { Badge, Button, Card, Cell, PageHeader, Row, Table, Thumb, useConfirm } from '@/components/ui';
-import { asset, dateTime, money, orderCode, orderStatus, paymentStatus } from '@/lib/format';
+import { useAsset, dateTime, money, orderCode, orderStatus, paymentStatus } from '@/lib/format';
 import type { Order } from '@/types';
 
 export default function Show({ order }: { order: Order }) {
+    const asset = useAsset();
     const confirmCancel = useConfirm(
         '¿Cancelar el pedido? El stock vuelve a estar disponible y el cliente ya no podrá pagarlo.',
     );
@@ -52,7 +53,7 @@ export default function Show({ order }: { order: Order }) {
                             <Row key={item.id}>
                                 <Cell className="w-14">
                                     <Thumb
-                                        src={item.product?.images?.[0] && asset(item.product.images[0].path)}
+                                        src={asset(item.product?.images?.[0]?.path)}
                                         alt={item.product_name}
                                         className="size-12"
                                     />
@@ -87,6 +88,22 @@ export default function Show({ order }: { order: Order }) {
                                     <dd className="font-semibold">{order.customer_phone}</dd>
                                 </div>
                             )}
+                            {order.customer_ci && (
+                                <div className="flex justify-between gap-4">
+                                    <dt className="text-ink-soft">CI</dt>
+                                    <dd className="font-semibold">{order.customer_ci}</dd>
+                                </div>
+                            )}
+                            {order.customer_city && (
+                                <div className="flex justify-between gap-4">
+                                    <dt className="text-ink-soft">Ciudad</dt>
+                                    <dd className="font-semibold">{order.customer_city}</dd>
+                                </div>
+                            )}
+                            <div className="flex justify-between gap-4">
+                                <dt className="text-ink-soft">Cuenta</dt>
+                                <dd className="font-semibold">{order.user_id ? 'Con cuenta' : 'Sin cuenta'}</dd>
+                            </div>
                         </dl>
                     </Card>
 

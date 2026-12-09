@@ -1,0 +1,262 @@
+package acquirer
+
+import (
+	"bytes"
+	"context"
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/rand"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"sync"
+	"time"
+
+	"go.laravel.com/date"
+	"go.laravel.com/httpclient"
+	"go.laravel.com/numeric"
+)
+
+// Baneco cobra por QR con la API «QR Simple» del Banco Económico. El QR que
+// entrega es el interbancario, así que el cliente lo paga desde la app del
+// banco que ya tenga.
+//
+// Cada llamada lleva un token que el endpoint de autenticación concede por
+// media hora. El token queda en caché y se renueva un minuto antes de vencer,
+// así que el proveedor se puede compartir entre goroutines.
+//
+// El banco entrega la llave AES con la que viajan cifradas las credenciales, y
+// bloquea al usuario de la API tras unos pocos intentos fallidos: nunca
+// apuntar esto al banco con una contraseña de relleno...
+type Baneco struct {
+	// Client habla con el gateway que el banco dio a la tienda.
+	Client *httpclient.Client
+	// Username y Password son del usuario de la API que creó el banco.
+	Username string
+	Password string
+	// Account es la cuenta en bolivianos de la tienda que recibe el dinero, la
+	// que el banco llama accountCredit.
+	Account string
+	// AESKey es la llave de 32 caracteres del banco, que cifra Password y Account.
+	AESKey string
+	// Branch es la sucursal de la tienda en el banco (branchCode), si tiene una.
+	Branch string
+	// TokenLifetime es lo que dura un token, porque el banco no lo dice en su respuesta.
+	TokenLifetime time.Duration
+
+	mu      sync.Mutex
+	token   string
+	expires time.Time
+}
+
+// El banco informa un QR como pendiente, cobrado o anulado.
+const (
+	banecoPending  = 0
+	banecoPaid     = 1
+	banecoAnnulled = 9
+)
+
+type banecoToken struct {
+	Token   string `json:"token"`
+	Message string `json:"message"`
+}
+
+type banecoQR struct {
+	QRID    string `json:"qrId"`
+	QRImage string `json:"qrImage"`
+	Message string `json:"message"`
+}
+
+type banecoStatus struct {
+	Status   int            `json:"statusQrCode"`
+	Payments []banecoPaidQR `json:"payment"`
+	Message  string         `json:"message"`
+}
+
+type banecoPaidQR struct {
+	Amount   numeric.Decimal `json:"amount"`
+	Currency string          `json:"currency"`
+	Date     string          `json:"paymentDate"`
+	Time     string          `json:"paymentTime"`
+}
+
+// Create le pide al banco un QR que el cliente pueda escanear. La referencia
+// que devuelve es el qrId del banco, que es el que espera Status, y el payload
+// es la imagen misma del QR: un PNG en base64 envuelto como data URI para que
+// la página de pago lo muestre directamente.
+//
+// El banco recibe una fecha de vencimiento, no un instante, así que mantiene
+// el QR pagable hasta el final del día diga lo que diga el cobro. El plazo que
+// ve el cliente es el de la tienda, y Reconcile acredita un pago tardío igual...
+func (b *Baneco) Create(ctx context.Context, charge Charge) (Charge, error) {
+	if err := b.configured(); err != nil {
+		return Charge{}, err
+	}
+
+	token, err := b.accessToken(ctx)
+	if err != nil {
+		return Charge{}, err
+	}
+
+	account, err := b.encrypt(b.Account)
+	if err != nil {
+		return Charge{}, err
+	}
+
+	generated, err := b.Client.
+		Token(token).
+		JSON(map[string]any{
+			"transactionId": charge.Order,
+			"accountCredit": account,
+			"currency":      charge.Currency,
+			"amount":        json.Number(charge.Amount.Round(2).String()),
+			"description":   fmt.Sprintf("Pedido %s", charge.Order),
+			"dueDate":       charge.ExpiresAt.Format(time.DateOnly),
+			"singleUse":     true,
+			"modifyAmount":  false,
+			"branchCode":    b.Branch,
+		}).
+		PostJSON[banecoQR](ctx, "/api/qrsimple/generateQR")
+	if err != nil {
+		return Charge{}, fmt.Errorf("baneco: generando el QR del pedido %s: %w", charge.Order, err)
+	}
+	if generated.QRID == "" || generated.QRImage == "" {
+		return Charge{}, fmt.Errorf("baneco: generando el QR del pedido %s: %s", charge.Order, said(generated.Message))
+	}
+
+	charge.Reference = generated.QRID
+	charge.Payload = "data:image/png;base64," + generated.QRImage
+
+	return charge, nil
+}
+
+// Status le pregunta al banco por un cobro. Un QR anulado rechaza el cobro,
+// para que el cliente pida uno nuevo en vez de esperar a un QR muerto.
+func (b *Baneco) Status(ctx context.Context, reference string) (ChargeStatus, error) {
+	if err := b.configured(); err != nil {
+		return ChargeStatus{}, err
+	}
+
+	token, err := b.accessToken(ctx)
+	if err != nil {
+		return ChargeStatus{}, err
+	}
+
+	asked, err := b.Client.
+		Token(token).
+		URLParameters("qr", reference).
+		GetJSON[banecoStatus](ctx, "/api/qrsimple/v2/statusQR/{qr}")
+	if err != nil {
+		if failed, ok := errors.AsType[*httpclient.StatusError](err); ok && failed.Response.Status == http.StatusNotFound {
+			return ChargeStatus{}, ErrNotFound
+		}
+
+		return ChargeStatus{}, fmt.Errorf("baneco: preguntando por el cobro %s: %w", reference, err)
+	}
+
+	switch asked.Status {
+	case banecoPaid:
+		return ChargeStatus{State: Paid, AmountPaid: asked.collected()}, nil
+	case banecoAnnulled:
+		return ChargeStatus{State: Rejected, Reason: asked.Message}, nil
+	default:
+		return ChargeStatus{State: Pending}, nil
+	}
+}
+
+// collected suma lo que el banco dice haber recibido. Un QR cobrado sin ningún
+// pago detrás acredita cero, lo que manda el pago a una persona en vez de
+// completar un pedido que la tienda nunca cobró...
+func (s banecoStatus) collected() numeric.Decimal {
+	var total numeric.Decimal
+	for _, payment := range s.Payments {
+		total = total.Add(payment.Amount)
+	}
+
+	return total.Round(2)
+}
+
+func (b *Baneco) configured() error {
+	switch {
+	case b.Username == "":
+		return errors.New("baneco: falta QR_BANECO_USERNAME")
+	case b.Password == "":
+		return errors.New("baneco: falta QR_BANECO_PASSWORD")
+	case b.Account == "":
+		return errors.New("baneco: falta QR_BANECO_ACCOUNT")
+	case len(b.AESKey) != 32:
+		return errors.New("baneco: QR_BANECO_AES_KEY debe ser la llave de 32 caracteres del banco")
+	}
+
+	return nil
+}
+
+// accessToken devuelve el token en caché, y lo renueva cuando está por vencer.
+func (b *Baneco) accessToken(ctx context.Context) (string, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+
+	if b.token != "" && date.Now(ctx).Before(b.expires.Add(-time.Minute)) {
+		return b.token, nil
+	}
+
+	password, err := b.encrypt(b.Password)
+	if err != nil {
+		return "", err
+	}
+
+	granted, err := b.Client.
+		JSON(map[string]string{"userName": b.Username, "password": password}).
+		PostJSON[banecoToken](ctx, "/api/authentication/authenticate")
+	if err != nil {
+		return "", fmt.Errorf("baneco: pidiendo un token al banco: %w", err)
+	}
+	if granted.Token == "" {
+		return "", fmt.Errorf("baneco: el banco no concedió ningún token: %s", said(granted.Message))
+	}
+
+	b.token = granted.Token
+	b.expires = date.Now(ctx).Add(b.lifetime())
+
+	return b.token, nil
+}
+
+func (b *Baneco) lifetime() time.Duration {
+	if b.TokenLifetime <= 0 {
+		return 30 * time.Minute
+	}
+
+	return b.TokenLifetime
+}
+
+// encrypt es el AES-256-CBC que el banco pide en los campos que recibe: un
+// vector de inicialización aleatorio de 16 bytes, relleno PKCS#7, y el vector
+// delante del texto cifrado, todo en base64.
+func (b *Baneco) encrypt(value string) (string, error) {
+	block, err := aes.NewCipher([]byte(b.AESKey))
+	if err != nil {
+		return "", fmt.Errorf("baneco: QR_BANECO_AES_KEY no sirve como llave: %w", err)
+	}
+
+	padding := aes.BlockSize - len(value)%aes.BlockSize
+	padded := append([]byte(value), bytes.Repeat([]byte{byte(padding)}, padding)...)
+
+	encrypted := make([]byte, aes.BlockSize+len(padded))
+	iv := encrypted[:aes.BlockSize]
+	if _, err := rand.Read(iv); err != nil {
+		return "", err
+	}
+	cipher.NewCBCEncrypter(block, iv).CryptBlocks(encrypted[aes.BlockSize:], padded)
+
+	return base64.StdEncoding.EncodeToString(encrypted), nil
+}
+
+func said(message string) string {
+	if message == "" {
+		return "el banco no dijo por qué"
+	}
+
+	return message
+}

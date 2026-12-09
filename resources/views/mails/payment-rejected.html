@@ -1,0 +1,24 @@
+{{template "mail::layout" .}}
+
+{{define "content"}}
+<h1>No pudimos confirmar tu pago</h1>
+<p>
+    El pago del pedido <strong>{{.Order.Code}}</strong> fue rechazado:
+</p>
+
+{{template "mail::panel" (render "why" .)}}
+
+<p>
+    Tu pedido sigue reservado por un tiempo. Abre tu pedido y pide otro QR, o
+    escríbenos con el código {{.Order.Code}} si ya pagaste por otra vía.
+</p>
+
+{{template "mail::button" (dict
+    "Label" "Ver mis pedidos"
+    "URL" (printf "%s/pedidos" .StoreURL)
+)}}
+{{end}}
+
+{{define "why"}}
+{{.Reason}}
+{{end}}

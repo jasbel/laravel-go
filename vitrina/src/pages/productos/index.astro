@@ -7,6 +7,7 @@ import type { Catalog } from '../../lib/types';
 
 const category = Astro.url.searchParams.get('categoria') ?? '';
 const query = Astro.url.searchParams.get('q') ?? '';
+const page = Number.parseInt(Astro.url.searchParams.get('page') ?? '1', 10);
 const params = new URLSearchParams();
 
 if (category) {
@@ -14,6 +15,9 @@ if (category) {
 }
 if (query) {
     params.set('q', query);
+}
+if (Number.isInteger(page) && page > 1) {
+    params.set('page', String(page));
 }
 
 let catalog: Catalog;
@@ -27,6 +31,14 @@ try {
 }
 
 const title = catalog.category?.name ?? (query ? `Resultados para «${query}»` : 'Todos los productos');
+
+/** A link to another page of this same listing, keeping the filters. */
+const pageHref = (target: number) => {
+    const link = new URLSearchParams(params);
+    link.set('page', String(target));
+
+    return `/productos?${link}`;
+};
 ---
 
 <Base title={title} categories={catalog.categories}>
@@ -60,13 +72,38 @@ const title = catalog.category?.name ?? (query ? `Resultados para «${query}»` 
             ) : (
                 <>
                     <p class="mt-8 text-sm text-ink-soft">
-                        {catalog.products.length} producto{catalog.products.length === 1 ? '' : 's'}
+                        {catalog.page.total} producto{catalog.page.total === 1 ? '' : 's'}
                     </p>
                     <div class="mt-4 grid gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                         {catalog.products.map((product, index) => (
                             <ProductCard product={product} index={Math.min(index, 8)} />
                         ))}
                     </div>
+                    {
+                        catalog.page.last > 1 && (
+                            <nav class="mt-12 flex items-center justify-center gap-2" aria-label="Páginas">
+                                {catalog.page.current > 1 && (
+                                    <a href={pageHref(catalog.page.current - 1)} class="btn btn-secondary px-4 py-1.5 text-sm">
+                                        Anterior
+                                    </a>
+                                )}
+                                {Array.from({ length: catalog.page.last }, (_, index) => index + 1).map((number) => (
+                                    <a
+                                        href={pageHref(number)}
+                                        aria-current={number === catalog.page.current ? 'page' : undefined}
+                                        class:list={['btn px-4 py-1.5 text-sm', number === catalog.page.current ? 'btn-denim' : 'btn-secondary']}
+                                    >
+                                        {number}
+                                    </a>
+                                ))}
+                                {catalog.page.current < catalog.page.last && (
+                                    <a href={pageHref(catalog.page.current + 1)} class="btn btn-secondary px-4 py-1.5 text-sm">
+                                        Siguiente
+                                    </a>
+                                )}
+                            </nav>
+                        )
+                    }
                 </>
             )
         }

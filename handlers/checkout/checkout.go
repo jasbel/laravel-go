@@ -9,6 +9,7 @@ import (
 	"go.laravel.com/web"
 
 	"app/actions"
+	"app/customerauth"
 	"app/models"
 	"app/rules"
 	"app/storefront"
@@ -61,11 +62,29 @@ func Store(r *web.Request) *web.Response {
 		lines[i] = actions.Line{VariantID: item.VariantID, Quantity: item.Quantity}
 	}
 
-	order, token, err := actions.PlaceOrder(r, actions.Customer{
+	customer := actions.Customer{
 		Name:  form.Customer.Name,
 		Email: form.Customer.Email,
 		Phone: form.Customer.Phone,
-	}, lines)
+	}
+
+	// An account is optional: a visitor still buys with the form alone. When the
+	// browser carries one, the order is the account's, and the carnet and the
+	// city travel with it for the invoice the store will issue later.
+	buyer, err := customerauth.User(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+	if buyer != nil {
+		customer.UserID = &buyer.ID
+		customer.CI = buyer.CI
+		customer.City = buyer.City
+		if customer.Phone == nil {
+			customer.Phone = buyer.Phone
+		}
+	}
+
+	order, token, err := actions.PlaceOrder(r, customer, lines)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -74,7 +93,7 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	return web.Created(map[string]any{"order": storefront.NewOrder(order), "token": token})
+	return web.Created(map[string]any{"order": storefront.NewOrder(r, order), "token": token})
 }
 
 // Show answers the payment page's polling with the order's current state, after
@@ -92,7 +111,7 @@ func Show(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	return web.JSON(storefront.NewOrder(order))
+	return web.JSON(storefront.NewOrder(r, order))
 }
 
 // loadOrder reads everything the payment page shows about an order.

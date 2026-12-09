@@ -170,6 +170,7 @@ func AttachVoucher(ctx context.Context, order *models.Order, voucher *web.Upload
 
 			return models.Payment{}, err
 		}
+		notifyPaymentReview(ctx, &payment, reason)
 
 		return payment, nil
 	}
@@ -183,6 +184,7 @@ func AttachVoucher(ctx context.Context, order *models.Order, voucher *web.Upload
 
 		return models.Payment{}, err
 	}
+	notifyPaymentReview(ctx, open, reason)
 
 	return *open, nil
 }
@@ -315,8 +317,14 @@ func markPaid(ctx context.Context, payment *models.Payment, reviewer *models.Use
 
 		order.Status = models.OrderPaid
 		order.PaidAt = &now
+		if err := model.Save(ctx, &order); err != nil {
+			return err
+		}
 
-		return model.Save(ctx, &order)
+		// Queued inside the transaction, so a rollback discards the email.
+		notifyOrderPaid(ctx, &order)
+
+		return nil
 	})
 }
 
@@ -330,14 +338,26 @@ func decline(ctx context.Context, payment *models.Payment, reviewer *models.User
 	payment.RejectionReason = &reason
 	recordReview(payment, reviewer, &now)
 
-	return model.Save(ctx, payment)
+	if err := model.Save(ctx, payment); err != nil {
+		return err
+	}
+
+	notifyPaymentRejected(ctx, payment, reason)
+
+	return nil
 }
 
 func sendToReview(ctx context.Context, payment *models.Payment, reason string) error {
 	payment.Status = models.PaymentReview
 	payment.ReviewReason = &reason
 
-	return model.Save(ctx, payment)
+	if err := model.Save(ctx, payment); err != nil {
+		return err
+	}
+
+	notifyPaymentReview(ctx, payment, reason)
+
+	return nil
 }
 
 func recordReview(payment *models.Payment, reviewer *models.User, at *time.Time) {

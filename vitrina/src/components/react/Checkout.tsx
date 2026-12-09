@@ -1,24 +1,26 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, LoaderCircle } from 'lucide-react';
 import { cart, total, useCart } from '../../lib/cart';
-import { placeOrder, rememberOrder } from '../../lib/client';
-import { ApiError } from '../../lib/errors';
+import { placeOrder, rememberOrder, session } from '../../lib/client';
+import { noProblem, problemOf, text, type Problem } from '../../lib/form';
 import { asset, money } from '../../lib/format';
+import type { Account } from '../../lib/types';
+import Field from './Field';
 import Thumbnail from './Thumbnail';
-
-type Problem = { message: string; fields: Record<string, string> };
-
-const noProblem: Problem = { message: '', fields: {} };
 
 /** Takes who is buying and registers the order; the payment comes on the next page. */
 export default function Checkout() {
     const lines = useCart();
     const [mounted, setMounted] = useState(false);
+    const [customer, setCustomer] = useState<Account | null>(null);
     const [sending, setSending] = useState(false);
     const [problem, setProblem] = useState<Problem>(noProblem);
     const form = useRef<HTMLFormElement>(null);
 
-    useEffect(() => setMounted(true), []);
+    useEffect(() => {
+        setCustomer(session()?.account ?? null);
+        setMounted(true);
+    }, []);
 
     if (!mounted) {
         return <p className="px-6 py-24 text-center text-ink-soft">Preparando tu pedido…</p>;
@@ -43,11 +45,13 @@ export default function Checkout() {
         setProblem(noProblem);
 
         try {
+            // The order joins the account on its own: the session travels with
+            // every call, and the API reads the buyer from it.
             const placed = await placeOrder({
                 customer: {
-                    name: String(data.get('name') ?? '').trim(),
-                    email: String(data.get('email') ?? '').trim(),
-                    phone: String(data.get('phone') ?? '').trim() || undefined,
+                    name: text(data, 'name'),
+                    email: text(data, 'email'),
+                    phone: text(data, 'phone') || undefined,
                 },
                 items: lines.map((line) => ({ variant_id: line.variantId, quantity: line.quantity })),
             });
@@ -56,32 +60,32 @@ export default function Checkout() {
             cart.clear();
             window.location.assign(`/pago/${placed.order.id}?token=${encodeURIComponent(placed.token)}`);
         } catch (error) {
-            if (error instanceof ApiError) {
-                const fields: Record<string, string> = {};
-                const stock: string[] = [];
-
-                for (const [key, messages] of Object.entries(error.errors)) {
-                    if (key.startsWith('customer.')) {
-                        fields[key.slice('customer.'.length)] = messages[0];
-                    } else {
-                        stock.push(messages[0]);
-                    }
-                }
-
-                setProblem({ message: stock.length > 0 ? stock.join(' ') : error.message, fields });
-            } else {
-                setProblem({ ...noProblem, message: 'No pudimos registrar tu pedido. Vuelve a intentar.' });
-            }
+            setProblem(problemOf(error, 'No pudimos registrar tu pedido. Vuelve a intentar.', 'customer.'));
+            setSending(false);
         }
-
-        setSending(false);
     }
 
     return (
         <div className="mx-auto grid max-w-6xl gap-10 px-6 py-12 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
             <section>
                 <h1 className="font-display text-4xl font-extrabold tracking-tight">¿Para quién es?</h1>
-                <p className="mt-2 text-ink-soft">No necesitas cuenta. Te llegará el estado del pago a tu correo.</p>
+                {customer ? (
+                    <p className="mt-2 text-ink-soft">
+                        Compras con tu cuenta, así que este pedido queda guardado en{' '}
+                        <a href="/pedidos" className="font-semibold underline underline-offset-4 hover:text-thread-dark">
+                            Mis pedidos
+                        </a>
+                        .
+                    </p>
+                ) : (
+                    <p className="mt-2 text-ink-soft">
+                        No necesitas cuenta: te llegará el estado del pago a tu correo. Si ya tienes una,{' '}
+                        <a href="/cuenta/ingresar?seguir=/checkout" className="font-semibold underline underline-offset-4 hover:text-thread-dark">
+                            ingresa
+                        </a>{' '}
+                        y guardamos el pedido ahí.
+                    </p>
+                )}
 
                 {problem.message && (
                     <p role="alert" className="seam mt-6 bg-thread/8 px-4 py-3 text-sm font-semibold text-thread-dark">
@@ -90,23 +94,35 @@ export default function Checkout() {
                 )}
 
                 <form ref={form} onSubmit={(event) => void (event.preventDefault(), submit())} noValidate className="mt-6 space-y-5">
-                    <label className="block">
-                        <span className="mb-1.5 block text-sm font-semibold">Nombre y apellido</span>
-                        <input className="input" name="name" required autoComplete="name" placeholder="Ana Pérez" />
-                        {problem.fields.name && <span className="mt-1 block text-xs font-semibold text-thread-dark">{problem.fields.name}</span>}
-                    </label>
-                    <label className="block">
-                        <span className="mb-1.5 block text-sm font-semibold">Correo</span>
-                        <input className="input" name="email" type="email" required autoComplete="email" placeholder="ana@ejemplo.com" />
-                        {problem.fields.email && <span className="mt-1 block text-xs font-semibold text-thread-dark">{problem.fields.email}</span>}
-                    </label>
-                    <label className="block">
-                        <span className="mb-1.5 block text-sm font-semibold">
-                            Teléfono <span className="font-normal text-ink-soft">(opcional)</span>
-                        </span>
-                        <input className="input" name="phone" type="tel" autoComplete="tel" placeholder="70712345" />
-                        {problem.fields.phone && <span className="mt-1 block text-xs font-semibold text-thread-dark">{problem.fields.phone}</span>}
-                    </label>
+                    <Field
+                        label="Nombre y apellido"
+                        name="name"
+                        defaultValue={customer ? [customer.name, customer.last_name].filter(Boolean).join(' ') : ''}
+                        error={problem.fields.name}
+                        required
+                        autoComplete="name"
+                        placeholder="Ana Pérez"
+                    />
+                    <Field
+                        label="Correo"
+                        name="email"
+                        type="email"
+                        defaultValue={customer?.email ?? ''}
+                        error={problem.fields.email}
+                        required
+                        autoComplete="email"
+                        placeholder="ana@ejemplo.com"
+                    />
+                    <Field
+                        label="Teléfono"
+                        name="phone"
+                        type="tel"
+                        optional
+                        defaultValue={customer?.phone ?? ''}
+                        error={problem.fields.phone}
+                        autoComplete="tel"
+                        placeholder="70712345"
+                    />
 
                     <button type="submit" disabled={sending} className="btn btn-primary w-full sm:w-auto">
                         {sending ? (

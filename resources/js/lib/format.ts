@@ -1,3 +1,5 @@
+import { usePage } from '@inertiajs/react';
+
 import type { OrderStatus, PaymentStatus } from '@/types';
 
 const cents = new Intl.NumberFormat('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -19,9 +21,20 @@ export function orderCode(id: number): string {
     return `PED-${String(id).padStart(6, '0')}`;
 }
 
-/** Images live on the public disk, which the application serves from /storage. */
-export function asset(path: string): string {
-    return `/storage/${path}`;
+/** Builds the address of a file on the public disk, missing when there is no file. */
+type Asset = {
+    (path: string): string;
+    (path: string | null | undefined): string | undefined;
+};
+
+/**
+ * The public disk is a directory the application serves from /storage until R2
+ * holds it, and then the shared `assets` prop points at the bucket's domain.
+ */
+export function useAsset(): Asset {
+    const { assets } = usePage().props;
+
+    return ((path: string | null | undefined) => (path ? `${assets}/${path}` : undefined)) as Asset;
 }
 
 export type Tone = 'thread' | 'moss' | 'ochre' | 'ink' | 'denim';

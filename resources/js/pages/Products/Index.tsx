@@ -3,10 +3,11 @@ import { Form, Link } from '@inertiajs/react';
 import { Camera, Plus } from 'lucide-react';
 import AppLayout from '@/layouts/AppLayout';
 import { Badge, Button, Cell, EmptyState, Input, PageHeader, Row, Table, Thumb, useConfirm } from '@/components/ui';
-import { asset, money } from '@/lib/format';
+import { useAsset, money } from '@/lib/format';
 import type { Product } from '@/types';
 
 export default function Index({ products }: { products: Product[] }) {
+    const asset = useAsset();
     const [query, setQuery] = useState('');
     const confirmDestroy = useConfirm('¿Eliminar este producto? Los pedidos ya hechos conservan su información.');
     const search = query.trim().toLowerCase();
@@ -77,7 +78,7 @@ export default function Index({ products }: { products: Product[] }) {
                                     <Cell>
                                         <div className="flex items-center gap-3">
                                             <Thumb
-                                                src={product.images[0] && asset(product.images[0].path)}
+                                                src={asset(product.images[0]?.path)}
                                                 alt={product.name}
                                                 className="size-12 shrink-0"
                                             />

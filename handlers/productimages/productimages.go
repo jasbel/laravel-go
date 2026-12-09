@@ -16,6 +16,7 @@ import (
 
 	"app/models"
 	"app/rules"
+	"app/services"
 )
 
 const maxPhotos = 6
@@ -74,7 +75,7 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	return web.Created(view(image))
+	return web.Created(view(r, image))
 }
 
 // Update moves a photo to another position, which is how the capture screen
@@ -103,7 +104,7 @@ func Update(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	return web.JSON(views(moved))
+	return web.JSON(views(r, moved))
 }
 
 func Destroy(r *web.Request) *web.Response {
@@ -165,14 +166,14 @@ func reorder(ctx context.Context, images []models.ProductImage) error {
 	return nil
 }
 
-func view(image models.ProductImage) photo {
-	return photo{ID: image.ID, Path: image.Path, Position: image.Position, URL: image.URL()}
+func view(ctx context.Context, image models.ProductImage) photo {
+	return photo{ID: image.ID, Path: image.Path, Position: image.Position, URL: services.Asset(ctx, image.Path)}
 }
 
-func views(images []models.ProductImage) []photo {
+func views(ctx context.Context, images []models.ProductImage) []photo {
 	all := make([]photo, len(images))
 	for i, image := range images {
-		all[i] = view(image)
+		all[i] = view(ctx, image)
 	}
 
 	return all

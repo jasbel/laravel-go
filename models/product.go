@@ -126,10 +126,6 @@ type ProductImage struct {
 	Position  int64  `json:"position"`
 }
 
-func (i ProductImage) URL() string {
-	return "/storage/" + i.Path
-}
-
 // The words the capture screen offers as chips, in the order it shows them: a
 // noun to start the name with, then the details that follow it.
 var PresetKinds = []string{"base", "tela", "manga", "corte", "color"}

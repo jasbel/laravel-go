@@ -2,7 +2,7 @@ import { Link } from '@inertiajs/react';
 import { Camera, ChevronRight } from 'lucide-react';
 import AppLayout from '@/layouts/AppLayout';
 import { Badge, Card, EmptyState, PageHeader, Stat, Table, Row, Cell, Thumb } from '@/components/ui';
-import { asset, dateTime, money, orderCode, orderStatus, paymentStatus } from '@/lib/format';
+import { useAsset, dateTime, money, orderCode, orderStatus, paymentStatus } from '@/lib/format';
 import type { Order, Payment } from '@/types';
 
 type Props = {
@@ -111,12 +111,13 @@ export default function Dashboard({
 }
 
 function Review({ payment }: { payment: Payment }) {
+    const asset = useAsset();
     const item = payment.order?.items?.[0];
     const cover = item?.product?.images?.[0];
 
     return (
         <li className="flex items-center gap-4 py-3 first:pt-0 last:pb-0">
-            <Thumb src={cover && asset(cover.path)} alt={item?.product_name ?? 'Pedido'} className="size-12 shrink-0" />
+            <Thumb src={asset(cover?.path)} alt={item?.product_name ?? 'Pedido'} className="size-12 shrink-0" />
             <div className="min-w-0 flex-1">
                 <Link
                     href={`/payments/${payment.id}`}

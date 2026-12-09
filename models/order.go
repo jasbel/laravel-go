@@ -22,9 +22,12 @@ const (
 type Order struct {
 	ID            int64           `json:"id"`
 	Status        OrderStatus     `json:"status"`
+	UserID        *int64          `json:"user_id"`
 	CustomerName  string          `json:"customer_name"`
 	CustomerEmail string          `json:"customer_email"`
 	CustomerPhone *string         `json:"customer_phone"`
+	CustomerCI    *string         `json:"customer_ci" db:"customer_ci"`
+	CustomerCity  *string         `json:"customer_city"`
 	Total         numeric.Decimal `json:"total"`
 	Currency      string          `json:"currency"`
 	TokenHash     string          `json:"-"`
@@ -33,8 +36,14 @@ type Order struct {
 	CreatedAt     time.Time       `json:"created_at"`
 	UpdatedAt     time.Time       `json:"updated_at"`
 
+	User     *User       `json:"user,omitzero" model:"belongs_to"`
 	Items    []OrderItem `json:"items,omitzero" model:"has_many"`
 	Payments []Payment   `json:"payments,omitzero" model:"has_many"`
+}
+
+// BelongsTo reports whether the order was placed by the account of user.
+func (o *Order) BelongsTo(user *User) bool {
+	return user != nil && o.UserID != nil && *o.UserID == user.ID
 }
 
 func (o Order) Code() string {

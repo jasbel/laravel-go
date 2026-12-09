@@ -65,19 +65,20 @@ Paquetes de soporte: `storefront/` (formas JSON de la API pública), `services/`
 
 | Paquete | Responsabilidad |
 | --- | --- |
-| `bootstrap/app.go` | Ensamblaje: rutas, middleware, `sqlite.Driver`, migraciones, seeders, comandos, schedule, listeners, jobs y `services.New`. Laravel solo ejecuta lo que aquí se registra. `share` comparte `name`, `status` y `auth.user` con toda página Inertia. |
+| `bootstrap/app.go` | Ensamblaje: rutas, middleware, `sqlite.Driver`, migraciones, seeders, comandos, schedule, listeners, jobs y `services.New`. Laravel solo ejecuta lo que aquí se registra. `share` comparte `name`, `status`, `auth.user` y `assets` (la base de las URLs de las fotos) con toda página Inertia. `r2` reemplaza los discos `public`, `local` y `backups` por buckets de R2 cuando hay `R2_ENDPOINT`. |
 | `routes/` | Definición de rutas por grupo; sin lógica. |
 | `handlers/<recurso>/` | Una función por acción (`Index`, `Store`…). Validan con `r.Validate`, cargan el modelo de la ruta con `model.FromRoute`, delegan a `actions` y responden (`inertia.Render` para el panel, `web.JSON` para la API). Los verbos que no son CRUD van en sub-recursos (`ordercancellations`, `paymentverifications`, `paymentrejections`, `sandboxpayments`, `productdrafts`, `productimages`, `productsuggestions`, `productpublications`). |
 | `actions/` | Lógica de dominio reutilizable, en funciones: `PlaceOrder`, `CancelOrder` (pedidos); `CreateQR`, `Sync`, `Reconcile`, `AttachVoucher`, `VerifyPayment`, `RejectPayment`, `OpenPayment`, `Sweep` (pagos); `PublishProduct`, `PruneDrafts` (inventario). Transacciones con `db.Transaction`. |
 | `models/` | Structs mapeados a tablas (`model:"has_many"`, `belongs_to`, `count`) + reglas de dominio: estados, token secreto del pedido, slugs auto-generados, `ManageStore()` (habilidad de administrador). |
 | `storefront/` | Formas JSON de la API pública (`ProductCard`, `Product`, `Order`, `Payment`…). Oculta lo interno (p. ej. el hash del token) y decide qué ve la vitrina. |
-| `acquirer/` | Abstracción del proveedor de cobros QR: interfaz `Provider{Create, Status}`, error `ErrNotFound`, e implementación `Sandbox` en memoria. Un adquirente real se agrega implementando la interfaz. |
+| `acquirer/` | Abstracción del proveedor de cobros QR: interfaz `Provider{Create, Status}`, error `ErrNotFound`, `Baneco` (API «QR Simple» del Banco Económico) y `Sandbox` en memoria. Otro adquirente se agrega implementando la interfaz. |
 | `vision/` | Abstracción del modelo que lee las fotos: interfaz `Provider{Describe}` e implementación `ZAI` (API de chat compatible con OpenAI). Sin `AI_KEY` no se construye y la pantalla de carga oculta el botón de sugerencia. |
-| `orderaccess/` | Middleware `Token`: para operar sobre un pedido hay que traer su token secreto (`X-Order-Token` o `?token=`), comparado en tiempo constante contra el hash guardado. |
+| `orderaccess/` | Middleware `Token`: para operar sobre un pedido hay que traer su token secreto (`X-Order-Token` o `?token=`), comparado en tiempo constante contra el hash guardado, o ser el cliente cuya cuenta lo hizo. |
+| `customerauth/` | `Token(r)` y `User(r)`: resuelven el bearer de `access_tokens` (hash SHA-256). `User` sirve de guard para `auth.Via` y de consulta directa donde la cuenta es opcional; refresca `last_used_at` como mucho una vez por hora. |
 | `backoffice/` | Middleware `Admin`: `auth.Authorize(r, models.ManageStore())`; solo administradores. |
-| `services/` | Cableado: `QR acquirer.Provider`, `Sandbox`, `QRExpiresIn`, `AbandonAfter`, `WebhookSecret`, `Vision`, construidos desde `.env` en `New` (una vez, compartidos por toda la app → deben ser goroutine-safe). |
+| `services/` | Cableado: `QR acquirer.Provider`, `Sandbox`, `QRExpiresIn`, `AbandonAfter`, `WebhookSecret`, `Vision`, `AssetBase` (con el ayudante `services.Asset`), construidos desde `.env` en `New` (una vez, compartidos por toda la app → deben ser goroutine-safe). |
 | `rules/` | Reglas de validación con mensajes en español (`Required`, `Email`, `Image`, `Slug`…). |
-| `commands/` | `products:prune-drafts` (borra borradores abandonados) y el schedule: `payments-sweep` cada minuto con `WithoutOverlappingFor(5 * time.Minute)` y `products:prune-drafts` a diario. |
+| `commands/` | `products:prune-drafts` (borra borradores abandonados), `db:backup` (copia la base al disco `backups` con `VACUUM INTO` sobre una conexión propia, porque SQLite no vacía dentro de una transacción, y conserva los `--keep` más nuevos) y el schedule: `payments-sweep` cada minuto con `WithoutOverlappingFor(5 * time.Minute)`, `products:prune-drafts` a diario y `db:backup` a las 02:00. |
 | `database/` | Migraciones forward-only, seeders (`admin`, `catalog` y `presets`), factories para tests. |
 | `jobs/`, `listeners/`, `events/` | Vacíos: no hay colas, eventos ni listeners; la verificación es síncrona y el barrido la cubre. |
 
@@ -85,14 +86,15 @@ Paquetes de soporte: `storefront/` (formas JSON de la API pública), `services/`
 
 | Tabla | Columnas clave |
 | --- | --- |
-| `users` | la del scaffold + `is_admin` |
+| `users` | la del scaffold + `is_admin` + los datos del cliente: `last_name`, `phone`, `city`, `ci` (único, nullable) — nullables porque el staff no los tiene |
+| `access_tokens` | `user_id` (cascade), `name` (el navegador), `token_hash` (único), `last_used_at`, `expires_at` — la sesión de un navegador en la vitrina, 90 días |
 | `categories` | `name`, `slug` (único) |
 | `products` | `category_id` (FK, restrict), `name`, `slug` (único), `description`, `price` `decimal(10,2)`, `is_active`, `status` `draft/published` (por defecto `published`) |
 | `product_variants` | `product_id` (FK, cascade), `size`, `stock` (único `product_id`+`size`) |
 | `product_images` | `product_id` (FK, cascade), `path`, `position` |
 | `product_presets` | `category_id` (FK nullable, cascade), `kind` (`base/tela/manga/corte/color`), `value`, `position` — las palabras que la pantalla de carga ofrece como chips |
 | `product_suggestions` | `product_id` (cascade), `image_path`, `name`, `description`, `color`, `category_id` (nullable), `created_at` — lo que el modelo de visión leyó en la portada; evita pagar dos veces por la misma foto |
-| `orders` | `status` enum `pending/paid/cancelled`, `customer_name/email/phone`, `total` `decimal(10,2)`, `currency` (3), `token_hash`, `paid_at`, `cancelled_at` |
+| `orders` | `status` enum `pending/paid/cancelled`, `user_id` (FK nullable, null on delete: el pedido de invitado no tiene cuenta), `customer_name/email/phone`, `customer_ci`, `customer_city`, `total` `decimal(10,2)`, `currency` (3), `token_hash`, `paid_at`, `cancelled_at` — los datos del comprador son una fotografía del momento de comprar |
 | `order_items` | `order_id` (cascade), `product_id`/`variant_id` (nullable, null on delete: el ítem sobrevive al producto), `product_name`, `size`, `unit_price`, `quantity`, `subtotal` — **precios congelados al comprar** |
 | `payments` | `order_id` (cascade), `amount`, `status` enum `pending/review/paid/rejected/expired`, `qr_reference`, `qr_payload`, `expires_at`, `voucher_path`, `voucher_note`, `review_reason`, `rejection_reason`, `reviewed_by_id` (FK users), `reviewed_at`, `paid_at` |
 
@@ -115,11 +117,34 @@ Dos mecanismos independientes:
    el «refresh» que necesitan los celulares que cargan inventario; **no** se usa la
    cookie «remember me» (dura 400 días). Todo el panel exige `auth.Authenticate` +
    `backoffice.Admin` (`users.is_admin`).
-2. **Cliente de la tienda** — **sin cuentas**. Al hacer checkout el pedido recibe un
-   token secreto aleatorio (`models.NewToken()`); se guarda solo su hash SHA-256 y el
-   token se devuelve **una única vez** en la respuesta. Quien tiene el token ve y paga
-   el pedido (`orderaccess.Token`). Los carritos viven en el cliente: no hay carrito
-   en el servidor.
+2. **Cliente de la tienda** — **la cuenta es opcional**. Al hacer checkout el pedido
+   recibe un token secreto aleatorio (`models.NewToken()`); se guarda solo su hash
+   SHA-256 y el token se devuelve **una única vez** en la respuesta. Quien tiene el
+   token ve y paga el pedido (`orderaccess.Token`). Los carritos viven en el cliente:
+   no hay carrito en el servidor.
+3. **Cuenta del cliente** — filas de `users` con `is_admin` en falso, con los datos
+   que la tienda necesita del comprador (apellidos, teléfono, ciudad y CI). La vitrina
+   es otro origen y el grupo `api` no tiene sesión, así que cada navegador autentica
+   con un **bearer token** de `access_tokens` (de nuevo, solo el hash SHA-256), que
+   `customerauth.User` resuelve. Ese guard protege `/api/account*` vía `auth.Via`, y
+   los handlers donde la cuenta es opcional (el checkout) lo llaman directamente y
+   aceptan `nil`. Un cliente autenticado abre su propio pedido sin arrastrar el token
+   secreto, porque `orderaccess.Token` también acepta al dueño.
+
+   - `auth.Attempt`/`Login` exigen sesión, así que el ingreso usa `auth.Validate` y
+     emite un token en vez de abrir una sesión.
+   - La **verificación del correo** está escrita a mano con `urls.TemporarySignedRoute`
+     + `urls.Verify` (`auth.VerifyEmail` exige un usuario ya autenticado, y un clic
+     desde el correo no lleva el bearer). Solo al verificarse, la cuenta **reclama**
+     los pedidos de invitado hechos con esa dirección: si no, cualquiera se quedaría
+     con los pedidos de otro registrándose con su correo.
+   - El **reseteo de contraseña** sí usa el framework (`auth.SendResetLinkWith` y
+     `auth.ResetPassword`), y después `actions.EndSessions` borra los `access_tokens`
+     del cliente, porque `auth.ResetPassword` no los conoce.
+   - Los enlaces de ambos correos caen en dos rutas web puente que solo redirigen a la
+     vitrina: `password.reset` (`/recuperar/{token}`, el nombre que
+     `SendResetLinkWith` necesita para construir el enlace) y `verification.customer`
+     (`/cuenta/verificar/{user}/{hash}`).
 
 ## Flujos principales
 
@@ -131,8 +156,10 @@ Dos mecanismos independientes:
 - `GET /api/catalog/{product:slug}`: ficha con descripción, imágenes y variantes
   (talla y stock).
 
-Las URLs de imágenes son **relativas** (`/storage/<path>`): la vitrina debe prefijar
-el origen de la API.
+Las URLs de imágenes salen de `services.Asset`, que las arma sobre `AssetBase`:
+`/storage/<path>` mientras el disco público es una carpeta del servidor —y entonces
+la vitrina debe prefijar el origen de la API—, o el dominio de R2 (`R2_PUBLIC_URL`),
+que ya es absoluto.
 
 ### 2. Checkout (sin carrito en servidor)
 
@@ -157,7 +184,7 @@ pendientes con el adquirente, recarga y devuelve el pedido con `can_request_qr` 
 - si hay un pago abierto en revisión → `409`; si hay uno pendiente vigente → lo
   devuelve (`200`); si no, pide el QR al adquirente y crea un `payments` `pending`
   con referencia, *payload* y vencimiento (`QR_EXPIRES_MINUTES`, 15 por defecto) → `201`;
-- sin adquirente configurado (`QR_PROVIDER` ≠ `sandbox` y ninguno real) → `503`.
+- sin adquirente configurado (`QR_PROVIDER` fuera de `sandbox` y `baneco`) → `503`.
 
 ### 5. Verificación automática (la única prueba de pago es el adquirente)
 
@@ -244,8 +271,10 @@ abandono). Ambos finales.
 
 `commands/schedule.go`: `payments-sweep` (`actions.Sweep`) cada minuto, sin
 solaparse hasta 5 minutos. Reconcilia pagos pendientes/vencidos y cancela pedidos
-abandonados. Y `products:prune-drafts` a diario, que borra los borradores que nadie
-terminó (por defecto, sin tocar desde hace 72 h) junto con sus fotos.
+abandonados. Y a diario: `products:prune-drafts`, que borra los borradores que nadie
+terminó (por defecto, sin tocar desde hace 72 h) junto con sus fotos, y
+`accounts:prune-tokens`, que saca de `access_tokens` las sesiones vencidas (que ya no
+autenticaban a nadie) para que la tabla no crezca sin fin.
 
 Operativa: el planificador no corre dentro de `serve`. En producción, una entrada de
 cron ejecuta `./app schedule:run` cada minuto; en desarrollo, `laravel schedule:work`.
@@ -257,11 +286,19 @@ cron ejecuta `./app schedule:run` cada minuto; en desarrollo, `laravel schedule:
 | --- | --- | --- | --- |
 | Imágenes de productos | `public` | `products/` | público, servidas en `/storage/<path>` |
 | Comprobantes | `local` (privado) | `vouchers/` | solo handlers con token del pedido o sesión de admin |
+| Respaldos de la base | `backups` | raíz | nadie de fuera; sin montura HTTP |
 
 Subida en rutas del panel limitada a 25 MB. Imágenes de producto: hasta 6, ≤ 4 MB,
 JPG/PNG/GIF/WebP. Desde el celular cada foto se encoge en el navegador (1600 px,
-WebP q0.8) antes de viajar, así que llegan en cientos de kB. En producción conviene mover los archivos a almacenamiento de
-objetos (S3 compatible o Laravel Cloud) para que sobrevivan a los despliegues.
+WebP q0.8) antes de viajar, así que llegan en cientos de kB; el formulario clásico
+del panel sube el archivo tal como lo eligió el navegador.
+
+En producción los tres discos son buckets de **Cloudflare R2**, porque el servidor
+estrena disco en cada despliegue y un respaldo guardado junto a la base de datos no
+salva de un disco roto. `bootstrap.r2` los reemplaza por nombre cuando hay
+`R2_ENDPOINT`, así que el código de la aplicación no cambia y el desarrollo y las
+pruebas siguen en `storage/app`. R2 no cobra egreso, que es el costo que importa
+cuando la vitrina sirve el catálogo entero en fotos.
 
 ## Configuración (`.env`)
 
@@ -269,9 +306,10 @@ objetos (S3 compatible o Laravel Cloud) para que sobrevivan a los despliegues.
 | --- | --- | --- |
 | `APP_NAME` | nombre de la tienda | `Hilo` |
 | `DATABASE_URL` | `sqlite:storage/database.sqlite` | — |
-| `QR_PROVIDER` | adquirente QR; hoy solo `sandbox` | `sandbox` |
+| `QR_PROVIDER` | adquirente QR: `sandbox` o `baneco` | `sandbox` |
 | `QR_EXPIRES_MINUTES` | vida del QR | `15` |
-| `QR_WEBHOOK_SECRET` | si se define, el webhook exige `X-QR-Webhook-Secret` | vacío |
+| `QR_WEBHOOK_SECRET` | si se define, el webhook lo exige en `X-QR-Webhook-Secret` o en la URL | vacío |
+| `QR_BANECO_*` | credenciales del Banco Económico: `BASE_URL`, `USERNAME`, `PASSWORD`, `ACCOUNT`, `AES_KEY` (32 caracteres), `BRANCH`, `TOKEN_MINUTES` | vacío |
 | `ORDER_ABANDON_HOURS` | horas antes de cancelar un pedido sin pagar | `24` |
 | `SESSION_LIFETIME` | minutos de inactividad antes de cerrar sesión (5 días) | `7200` |
 | `AI_KEY` | clave del modelo de visión; vacío desactiva la sugerencia | vacío |
@@ -279,6 +317,11 @@ objetos (S3 compatible o Laravel Cloud) para que sobrevivan a los despliegues.
 | `AI_MODEL` | modelo con visión | `glm-5.4` |
 | `AI_REASONING_EFFORT` | cuánto razona antes de responder: `low`, `high` o `max` (`low` no gasta tokens de razonamiento) | `low` |
 | `AI_TIMEOUT_SECONDS` | espera máxima por sugerencia | `25` |
+| `R2_ENDPOINT` | endpoint de la cuenta de R2; vacío deja los archivos en `storage/app` | vacío |
+| `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | credenciales de R2 | vacío |
+| `R2_PUBLIC_BUCKET`, `R2_PUBLIC_URL` | bucket de las fotos y el dominio que las sirve, que además es la base de sus URLs | vacío |
+| `R2_PRIVATE_BUCKET` | bucket de los comprobantes | vacío |
+| `R2_BACKUPS_BUCKET` | bucket de los respaldos de `db:backup` | vacío |
 
 Seeders: `admin` crea `admin@hilo.test` (contraseña `password`); `catalog` crea dos
 categorías y seis productos con tallas S–XL; `presets` carga los chips de nombres.
@@ -299,9 +342,29 @@ origen solo bajo `/api`):
 | `POST /api/orders/{order}/voucher` | token | `201` pago en revisión |
 | `GET /api/orders/{order}/voucher` | token | archivo del comprobante |
 
-**Webhook** (Bare, sin prefijo): `POST /webhooks/qr` con `{reference}` (y el secreto
-si está definido) → reconcilia y responde `{status}`. El webhook solo **nombra** el
-cobro; la app pregunta al adquirente antes de cambiar algo.
+Donde dice «token» también entra el cliente cuya cuenta hizo el pedido. `POST
+/api/orders` acepta la compra con o sin cuenta: si la petición trae un bearer, el
+pedido queda a nombre de esa cuenta.
+
+**Cuentas de clientes** (`/api/account`; bearer en `Authorization`):
+
+| Método y ruta | Autenticación | Respuesta |
+| --- | --- | --- |
+| `POST /api/account` | — | `201 {account, token}` (crea la cuenta y manda la verificación) |
+| `POST /api/account/session` | — | `200 {account, token}` |
+| `POST /api/account/password/forgot` | — | `200 {message}`, igual exista o no la cuenta |
+| `POST /api/account/password/reset` | — | `200 {account, token}` (cierra las otras sesiones) |
+| `GET /api/account` | bearer | la cuenta |
+| `PATCH /api/account` | bearer | la cuenta, editada |
+| `DELETE /api/account/session` | bearer | `204` (solo ese navegador) |
+| `GET /api/account/orders` | bearer | `{orders}` — los 50 más nuevos |
+| `POST /api/account/verification` | bearer | `200 {message}` / `204` si ya está verificada |
+
+**Webhook** (Bare, sin prefijo): `POST /webhooks/qr` o `POST /webhooks/qr/{secret}`
+con `{reference}` o `{qrId}` → reconcilia y responde `{status}`. El secreto va en la
+cabecera `X-QR-Webhook-Secret` o en la URL, porque el Banco Económico publica en la
+dirección que la tienda registró y no manda cabeceras nuestras. El webhook solo
+**nombra** el cobro; la app pregunta al adquirente antes de cambiar algo.
 
 **Backoffice** (sesión de administrador):
 
@@ -318,6 +381,10 @@ cobro; la app pregunta al adquirente antes de cambiar algo.
 | `GET /orders` · `GET /orders/{order}` · `POST /orders/{order}/cancel` | `orders`, `ordercancellations` |
 | `GET /payments` · `GET /payments/{payment}` · `GET /payments/{payment}/voucher` · `POST /payments/{payment}/verification` · `POST /payments/{payment}/rejection` | `payments`, `paymentverifications`, `paymentrejections` |
 | `POST /payments/{payment}/sandbox` (solo `local`) | `sandboxpayments` |
+
+**Puentes a la vitrina** (web, sin sesión): `GET /recuperar/{token}` (nombrada
+`password.reset`) y `GET /cuenta/verificar/{user}/{hash}` (`verification.customer`,
+firmada y válida 48 horas) redirigen a `STOREFRONT_URL`.
 
 ## Convenciones a mantener
 
@@ -337,12 +404,16 @@ cobro; la app pregunta al adquirente antes de cambiar algo.
 ## Estado de la implementación
 
 Implementado: backoffice Inertia completo, vitrina Astro en `vitrina/`, pagos QR con
-`acquirer.Sandbox` y carga de inventario desde el celular (etapa 2).
+`acquirer.Sandbox` y `acquirer.Baneco`, carga de inventario desde el celular
+(etapa 2) y cuentas de clientes (registro, ingreso, perfil, verificación del correo,
+recuperación de contraseña y «Mis pedidos» atado a la cuenta).
 
 ⏳ Falta:
 
-- **Adquirente QR real**: solo `acquirer.Sandbox`; con `QR_PROVIDER` distinto de
-  `sandbox` no hay adquirente (503).
+- **Adquirente QR real en vivo**: `acquirer.Baneco` está escrito y probado contra un
+  `httpclienttest` fake, con el contrato reconstruido de fuentes públicas; falta
+  confirmar los nombres y tipos de los campos contra el manual oficial del Banco
+  Económico, y probar en su ambiente de pruebas con credenciales reales.
 - **Modelo de visión real**: el cliente de Z.ai está escrito y probado contra un
   `httpclienttest` fake; falta confirmar el nombre exacto del modelo con visión de la
   suscripción y probar con una foto real.
@@ -357,8 +428,12 @@ Implementado: backoffice Inertia completo, vitrina Astro en `vitrina/`, pagos QR
 **Decidido por el usuario**: diseño híbrido (backoffice Inertia + vitrina aparte);
 SQLite; pago QR en sandbox + respaldo manual con comprobante.
 
-**Decidido en la implementación**: clientes sin cuentas (token secreto por pedido);
-sin carrito en servidor (checkout directo); el adquirente es la única prueba de pago
+**Decidido en la implementación**: la cuenta del cliente es opcional (el pedido
+siempre lleva su token secreto, y la cuenta se suma encima); los clientes viven en
+`users` con `is_admin` en falso, no en una tabla aparte; la vitrina autentica con
+bearer en `localStorage`, no con cookie de sesión; el CI y la ciudad se guardan
+nullables, sin facturación todavía; sin carrito en servidor (checkout directo); el
+adquirente es la única prueba de pago
 (los webhooks solo nombran el cobro); verificación por sondeo + webhook + barrido;
 moneda fija `BOB`.
 
@@ -368,8 +443,8 @@ moneda fija `BOB`.
   real de su webhook: habrá que adaptarlo a `POST /webhooks/qr` con `{reference}`.
 - Ubicación y forma de servir la vitrina Astro (estática con API pública, o SSR) y el
   origen que debe permitirse en CORS (hoy `/api` acepta cualquier origen).
-- El checkout público no tiene límite de frecuencia: cualquiera puede reservar stock
-  hasta que el barrido cancele a las 24 h. Evaluar `rate.Check` como en el login.
+- **Facturación electrónica (SIAT)**: el CI y la ciudad ya viajan con el pedido, pero
+  no hay `invoices` ni integración con Impuestos. Falta decidir si la factura se emite
+  por pedido pagado y con qué datos (NIT y razón social, que hoy no se piden).
 - Catálogo y listas del panel sin paginar (pedidos y pagos limitados a 200).
 - `QR_WEBHOOK_SECRET` vacío por defecto: definirlo antes de exponer el webhook.
-- Archivos en discos locales: mover a objeto al desplegar.

@@ -14,4 +14,7 @@ var All = []db.Migration{
 	{Name: "2026_12_07_010000_add_status_to_products_table", Run: addStatusToProductsTable},
 	{Name: "2026_12_07_010001_create_product_presets_table", Run: createProductPresetsTable},
 	{Name: "2026_12_07_010002_create_product_suggestions_table", Run: createProductSuggestionsTable},
+	{Name: "2026_12_09_000000_add_customer_fields_to_users_table", Run: addCustomerFieldsToUsersTable},
+	{Name: "2026_12_09_000001_create_access_tokens_table", Run: createAccessTokensTable},
+	{Name: "2026_12_09_000002_add_user_to_orders_table", Run: addUserToOrdersTable},
 }

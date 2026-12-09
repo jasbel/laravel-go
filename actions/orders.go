@@ -15,10 +15,15 @@ import (
 	"app/models"
 )
 
+// Customer is who an order is for. UserID, CI and City are empty for the
+// visitors who buy without an account, which the store still allows.
 type Customer struct {
-	Name  string
-	Email string
-	Phone *string
+	Name   string
+	Email  string
+	Phone  *string
+	UserID *int64
+	CI     *string
+	City   *string
 }
 
 // Line is one size of a product and how many the customer wants.
@@ -33,9 +38,12 @@ func PlaceOrder(ctx context.Context, customer Customer, lines []Line) (models.Or
 	token, tokenHash := models.NewToken()
 	order := models.Order{
 		Status:        models.OrderPending,
+		UserID:        customer.UserID,
 		CustomerName:  customer.Name,
 		CustomerEmail: customer.Email,
 		CustomerPhone: customer.Phone,
+		CustomerCI:    customer.CI,
+		CustomerCity:  customer.City,
 		Currency:      "BOB",
 		TokenHash:     tokenHash,
 	}
@@ -59,6 +67,8 @@ func PlaceOrder(ctx context.Context, customer Customer, lines []Line) (models.Or
 	if err != nil {
 		return models.Order{}, "", err
 	}
+
+	notifyOrderPlaced(ctx, &order, token)
 
 	return order, token, nil
 }
