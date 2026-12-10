@@ -16,3 +16,7 @@
 
 .deploy/
 /vitrina/.wrangler
+
+# Claves privadas. La del servidor vive en ~/.ssh, nunca acá.
+*.pem
+aws-ip.md

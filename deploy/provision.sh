@@ -58,10 +58,16 @@ fi
 
 echo "==> Litestream"
 if ! command -v litestream >/dev/null; then
-	version="$(curl -fsSL https://api.github.com/repos/benbjohnson/litestream/releases/latest |
+	tag="$(curl -fsSL https://api.github.com/repos/benbjohnson/litestream/releases/latest |
 		grep -o '"tag_name": *"[^"]*"' | head -1 | cut -d'"' -f4)"
+	# El nombre del archivo no es el del tag: va sin la "v", y llama x86_64 a lo
+	# que dpkg llama amd64. Equivocarse en cualquiera de las dos da un 404.
+	case $arch in
+	amd64) asset_arch=x86_64 ;;
+	*) asset_arch="$arch" ;;
+	esac
 	curl -fsSL -o /tmp/litestream.deb \
-		"https://github.com/benbjohnson/litestream/releases/download/${version}/litestream-${version}-linux-${arch}.deb"
+		"https://github.com/benbjohnson/litestream/releases/download/${tag}/litestream-${tag#v}-linux-${asset_arch}.deb"
 	dpkg -i /tmp/litestream.deb
 	rm -f /tmp/litestream.deb
 fi
@@ -76,6 +82,9 @@ install -d -o root -g root -m 755 /var/log/caddy
 
 echo "==> Configuración"
 install -m 644 "$here/systemd/"*.service /etc/systemd/system/
+install -d -m 755 /etc/systemd/system/litestream.service.d
+install -m 644 "$here/systemd/litestream.service.d/env.conf" \
+	/etc/systemd/system/litestream.service.d/env.conf
 install -m 644 "$here/litestream.yml" /etc/litestream.yml
 if [[ ! -f /etc/caddy/Caddyfile.hilo ]]; then
 	install -m 644 "$here/Caddyfile" /etc/caddy/Caddyfile.hilo

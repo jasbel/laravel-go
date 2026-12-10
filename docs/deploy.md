@@ -1,7 +1,7 @@
 # Despliegue
 
 Hilo se despliega en dos lugares. La aplicación Go —el backoffice y la API—
-corre en una instancia de AWS Lightsail en São Paulo, con Caddy delante para el
+corre en una instancia de AWS Lightsail en Ohio (`us-east-2`), con Caddy delante para el
 TLS y una base SQLite que Litestream replica a Cloudflare R2 de forma continua.
 La vitrina de Astro corre en **Cloudflare Workers** y solo consume la API.
 
@@ -39,12 +39,43 @@ sostenida, el camino es subir de bundle, no apagar procesos.
 
 Al crearla:
 
-1. Región **São Paulo**, imagen **Ubuntu 24.04 LTS**, bundle de **$5** con IPv4.
+1. Región **Ohio** (`us-east-2`), imagen **Ubuntu 24.04 LTS**, bundle de **$5**
+   con IPv4. Ohio está lejos de Bolivia —unos 120–160 ms contra los 40–60 ms de
+   São Paulo— y eso lo paga cada llamada a la API y todo el backoffice; la
+   vitrina no, porque la sirve Cloudflare desde el borde. Se eligió a sabiendas.
 2. Asignarle una **IP estática** (gratis mientras esté adjunta a una instancia
-   encendida).
+   encendida). La IPv4 que trae la instancia al crearse es dinámica: cambia en
+   cada reinicio y se lleva el DNS por delante.
 3. En el cortafuegos de Lightsail dejar abiertos **solo 22, 80 y 443**.
 4. Apuntar `api-tienda.asbel.dev` y `admin-tienda.asbel.dev` a la IP estática.
    `tienda.asbel.dev` no apunta acá: lo sirve Cloudflare.
+
+## Los tres nombres en Cloudflare
+
+La zona `asbel.dev` tiene un comodín `*.asbel.dev` apuntando a Vercel, así que
+cada nombre de la tienda necesita su propio registro: el que existe gana al
+comodín, pero el que falta se va a Vercel y contesta un 404 ajeno.
+
+| Nombre | Registro | Nube | Qué sirve |
+| --- | --- | --- | --- |
+| `api-tienda.asbel.dev` | `A` → `18.191.112.167` | gris primero, naranja después | La API que lee la vitrina |
+| `admin-tienda.asbel.dev` | `A` → la misma IP | gris primero, naranja después | El backoffice (mismo proceso Go) |
+| `tienda.asbel.dev` | lo crea Cloudflare al añadir el dominio al Worker | naranja | La vitrina de Astro |
+
+Los dos nombres del servidor arrancan en **gris (DNS-only)** a propósito: Caddy
+pide el certificado por el desafío HTTP-01, y con el proxy de Cloudflare
+encendido antes de tenerlo el origen todavía no habla TLS y la emisión se muerde
+la cola. Una vez que `https://api-tienda.asbel.dev/up` contesta, se pasan a
+**naranja** y el modo de SSL de la zona a **Full (strict)**.
+
+La zona tiene un `CAA` que solo autoriza a `letsencrypt.org`. Caddy usa Let's
+Encrypt por omisión, pero si alguna vez cae a su emisor de respaldo (ZeroSSL) el
+certificado no se emite: el `CAA` lo rechaza antes. Si eso pasa, es el `CAA` lo
+que hay que mirar, no Caddy.
+
+`tienda.asbel.dev` no se crea a mano. Sale de `npm run deploy` en `vitrina/` y
+del dominio que se le añade al Worker después; un registro escrito antes de que
+el Worker exista deja el nombre resolviendo a nada.
 
 ## Preparar el servidor
 
