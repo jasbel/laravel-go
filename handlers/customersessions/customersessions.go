@@ -66,7 +66,7 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	return web.JSON(storefront.NewSession(*user, token))
+	return customerauth.Keep(web.JSON(storefront.NewAccount(*user)), token)
 }
 
 // Destroy forgets the token of the browser that asks, and leaves the customer's
@@ -82,5 +82,5 @@ func Destroy(r *web.Request) *web.Response {
 		}
 	}
 
-	return web.NoContent()
+	return customerauth.Forget(web.NoContent())
 }

@@ -1,24 +1,46 @@
 import { useEffect, useState } from 'react';
-import { onSession, session } from '../../lib/client';
-import type { Session } from '../../lib/types';
+import { account, forgetAccount, knownAccount, onAccount, rememberAccount } from '../../lib/client';
+import type { Account } from '../../lib/types';
 
 /** The header's link to the account: the customer's name, or an invitation to sign in. */
 export default function AccountBadge() {
-    const [current, setCurrent] = useState<Session | null>(null);
-    const [mounted, setMounted] = useState(false);
+    const [current, setCurrent] = useState<Account | null>(null);
+    const [known, setKnown] = useState(false);
 
     useEffect(() => {
-        const read = () => setCurrent(session());
+        let wanted = true;
 
-        read();
-        setMounted(true);
+        // The name the browser remembers is drawn first, so a signed-in customer
+        // never sees «Ingresar» flash. Then the API settles it: the session is a
+        // cookie this code can't read, so asking is the only way to be sure.
+        setCurrent(knownAccount());
+        setKnown(true);
 
-        return onSession(read);
+        account()
+            .then((found) => {
+                if (wanted) {
+                    setCurrent(found);
+                    rememberAccount(found);
+                }
+            })
+            .catch(() => {
+                if (wanted) {
+                    setCurrent(null);
+                    forgetAccount();
+                }
+            });
+
+        const stop = onAccount(() => wanted && setCurrent(knownAccount()));
+
+        return () => {
+            wanted = false;
+            stop();
+        };
     }, []);
 
-    // Until the browser reads its own storage, nothing is drawn: a flash of
-    // "Ingresar" to a customer who is signed in reads as being signed out.
-    if (!mounted) {
+    // Until the browser has looked, nothing is drawn: the server has no way to
+    // know whose session this is, so it would only ever guess.
+    if (!known) {
         return null;
     }
 
@@ -32,7 +54,7 @@ export default function AccountBadge() {
 
     return (
         <a href="/cuenta" className="text-sm font-semibold underline-offset-4 hover:text-thread-dark hover:underline">
-            {current.account.name}
+            {current.name}
         </a>
     );
 }

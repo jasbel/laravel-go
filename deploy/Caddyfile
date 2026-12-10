@@ -1,0 +1,44 @@
+# Caddy termina TLS delante de la aplicación Go. Pide y renueva los
+# certificados solo, así que no hay nada que recordar cada tres meses.
+#
+# La vitrina no está acá: vive en Cloudflare, y de este servidor solo consume la
+# API. Son dos nombres para el mismo proceso Go, uno público y otro para el
+# inventario, porque el backoffice no tiene por qué contestar en el host que el
+# navegador de un comprador visita.
+#
+# Cambia los dos nombres por los tuyos antes de copiarlo a /etc/caddy/Caddyfile.
+
+# Lo que la vitrina consume: la API que lee el navegador, el aviso del banco, el
+# chequeo de salud, y los dos puentes que enlazan los correos (el reseteo de
+# contraseña y la confirmación del correo), que redirigen a STOREFRONT_URL.
+api-tienda.asbel.dev {
+	encode zstd gzip
+
+	# Las fotos del catálogo salen de R2 por su propio dominio, así que /storage
+	# solo hace falta mientras los discos sean locales.
+	@app path /api/* /webhooks/* /up /storage/* /recuperar/* /cuenta/verificar/*
+
+	# Dos handle en vez de un matcher sobre reverse_proxy: así lo que no es de la
+	# API termina acá y no en el backoffice, que tiene su propio nombre.
+	handle @app {
+		reverse_proxy 127.0.0.1:8000
+	}
+
+	handle {
+		respond 404
+	}
+
+	log {
+		output file /var/log/caddy/api.log
+	}
+}
+
+# El backoffice. Mismo proceso Go, otro nombre.
+admin-tienda.asbel.dev {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:8000
+
+	log {
+		output file /var/log/caddy/admin.log
+	}
+}

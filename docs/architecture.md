@@ -68,26 +68,27 @@ Paquetes de soporte: `storefront/` (formas JSON de la API pública), `services/`
 | `bootstrap/app.go` | Ensamblaje: rutas, middleware, `sqlite.Driver`, migraciones, seeders, comandos, schedule, listeners, jobs y `services.New`. Laravel solo ejecuta lo que aquí se registra. `share` comparte `name`, `status`, `auth.user` y `assets` (la base de las URLs de las fotos) con toda página Inertia. `r2` reemplaza los discos `public`, `local` y `backups` por buckets de R2 cuando hay `R2_ENDPOINT`. |
 | `routes/` | Definición de rutas por grupo; sin lógica. |
 | `handlers/<recurso>/` | Una función por acción (`Index`, `Store`…). Validan con `r.Validate`, cargan el modelo de la ruta con `model.FromRoute`, delegan a `actions` y responden (`inertia.Render` para el panel, `web.JSON` para la API). Los verbos que no son CRUD van en sub-recursos (`ordercancellations`, `paymentverifications`, `paymentrejections`, `sandboxpayments`, `productdrafts`, `productimages`, `productsuggestions`, `productpublications`). |
-| `actions/` | Lógica de dominio reutilizable, en funciones: `PlaceOrder`, `CancelOrder` (pedidos); `CreateQR`, `Sync`, `Reconcile`, `AttachVoucher`, `VerifyPayment`, `RejectPayment`, `OpenPayment`, `Sweep` (pagos); `PublishProduct`, `PruneDrafts` (inventario). Transacciones con `db.Transaction`. |
+| `actions/` | Lógica de dominio reutilizable, en funciones: `PlaceOrder`, `CancelOrder` (pedidos); `CreateQR`, `Sync`, `Reconcile`, `AttachVoucher`, `VerifyPayment`, `RejectPayment`, `OpenPayment`, `Sweep` (pagos); `PublishProduct`, `PruneDrafts` (inventario); `Register`, `StartSession`, `EndSession`, `EndSessions`, `VerifyEmail`, `PruneTokens` (cuentas). Transacciones con `db.Transaction`. |
 | `models/` | Structs mapeados a tablas (`model:"has_many"`, `belongs_to`, `count`) + reglas de dominio: estados, token secreto del pedido, slugs auto-generados, `ManageStore()` (habilidad de administrador). |
 | `storefront/` | Formas JSON de la API pública (`ProductCard`, `Product`, `Order`, `Payment`…). Oculta lo interno (p. ej. el hash del token) y decide qué ve la vitrina. |
 | `acquirer/` | Abstracción del proveedor de cobros QR: interfaz `Provider{Create, Status}`, error `ErrNotFound`, `Baneco` (API «QR Simple» del Banco Económico) y `Sandbox` en memoria. Otro adquirente se agrega implementando la interfaz. |
 | `vision/` | Abstracción del modelo que lee las fotos: interfaz `Provider{Describe}` e implementación `ZAI` (API de chat compatible con OpenAI). Sin `AI_KEY` no se construye y la pantalla de carga oculta el botón de sugerencia. |
 | `orderaccess/` | Middleware `Token`: para operar sobre un pedido hay que traer su token secreto (`X-Order-Token` o `?token=`), comparado en tiempo constante contra el hash guardado, o ser el cliente cuya cuenta lo hizo. |
-| `customerauth/` | `Token(r)` y `User(r)`: resuelven el bearer de `access_tokens` (hash SHA-256). `User` sirve de guard para `auth.Via` y de consulta directa donde la cuenta es opcional; refresca `last_used_at` como mucho una vez por hora. |
+| `customerauth/` | La sesión del cliente en la API: `Keep`/`Forget` ponen y quitan la cookie `HttpOnly`, y `Token(r)`/`User(r)` la resuelven contra `access_tokens` (hash SHA-256). `User` sirve de guard para `auth.Via` y de consulta directa donde la cuenta es opcional; refresca `last_used_at` como mucho una vez por hora. |
 | `backoffice/` | Middleware `Admin`: `auth.Authorize(r, models.ManageStore())`; solo administradores. |
 | `services/` | Cableado: `QR acquirer.Provider`, `Sandbox`, `QRExpiresIn`, `AbandonAfter`, `WebhookSecret`, `Vision`, `AssetBase` (con el ayudante `services.Asset`), construidos desde `.env` en `New` (una vez, compartidos por toda la app → deben ser goroutine-safe). |
-| `rules/` | Reglas de validación con mensajes en español (`Required`, `Email`, `Image`, `Slug`…). |
-| `commands/` | `products:prune-drafts` (borra borradores abandonados), `db:backup` (copia la base al disco `backups` con `VACUUM INTO` sobre una conexión propia, porque SQLite no vacía dentro de una transacción, y conserva los `--keep` más nuevos) y el schedule: `payments-sweep` cada minuto con `WithoutOverlappingFor(5 * time.Minute)`, `products:prune-drafts` a diario y `db:backup` a las 02:00. |
+| `rules/` | Reglas de validación con mensajes en español (`Required`, `Email`, `Image`, `Slug`, `Phone`, `CI`, `Password`, `Confirmed`, `Taken`…). |
+| `commands/` | `products:prune-drafts` (borra borradores abandonados), `db:backup` (copia la base al disco `backups` con `VACUUM INTO` sobre una conexión propia, porque SQLite no vacía dentro de una transacción, y conserva los `--keep` más nuevos) y el schedule: `payments-sweep` cada minuto con `WithoutOverlappingFor(5 * time.Minute)`, `products:prune-drafts` y `accounts:prune-tokens` a diario, y `db:backup` a las 02:00. |
 | `database/` | Migraciones forward-only, seeders (`admin`, `catalog` y `presets`), factories para tests. |
-| `jobs/`, `listeners/`, `events/` | Vacíos: no hay colas, eventos ni listeners; la verificación es síncrona y el barrido la cubre. |
+| `mails/` | Los correos de la tienda: los de un pedido y su pago, y los de la cuenta (`VerifyEmail`, `ResetPassword`). Se encolan con `mail.Queue`, así que **sin el worker no sale ninguno**. |
+| `jobs/`, `listeners/`, `events/` | Vacíos: no hay jobs ni listeners propios; la verificación del pago es síncrona y el barrido la cubre. La cola sí se usa, para los correos. |
 
 ## Datos
 
 | Tabla | Columnas clave |
 | --- | --- |
 | `users` | la del scaffold + `is_admin` + los datos del cliente: `last_name`, `phone`, `city`, `ci` (único, nullable) — nullables porque el staff no los tiene |
-| `access_tokens` | `user_id` (cascade), `name` (el navegador), `token_hash` (único), `last_used_at`, `expires_at` — la sesión de un navegador en la vitrina, 90 días |
+| `access_tokens` | `user_id` (cascade), `name` (el navegador), `token_hash` (único), `last_used_at`, `expires_at` — la sesión de un navegador en la vitrina, 90 días; el token vive en una cookie `HttpOnly` y de él solo se guarda el hash |
 | `categories` | `name`, `slug` (único) |
 | `products` | `category_id` (FK, restrict), `name`, `slug` (único), `description`, `price` `decimal(10,2)`, `is_active`, `status` `draft/published` (por defecto `published`) |
 | `product_variants` | `product_id` (FK, cascade), `size`, `stock` (único `product_id`+`size`) |
@@ -123,14 +124,31 @@ Dos mecanismos independientes:
    token ve y paga el pedido (`orderaccess.Token`). Los carritos viven en el cliente:
    no hay carrito en el servidor.
 3. **Cuenta del cliente** — filas de `users` con `is_admin` en falso, con los datos
-   que la tienda necesita del comprador (apellidos, teléfono, ciudad y CI). La vitrina
-   es otro origen y el grupo `api` no tiene sesión, así que cada navegador autentica
-   con un **bearer token** de `access_tokens` (de nuevo, solo el hash SHA-256), que
-   `customerauth.User` resuelve. Ese guard protege `/api/account*` vía `auth.Via`, y
-   los handlers donde la cuenta es opcional (el checkout) lo llaman directamente y
-   aceptan `nil`. Un cliente autenticado abre su propio pedido sin arrastrar el token
-   secreto, porque `orderaccess.Token` también acepta al dueño.
+   que la tienda necesita del comprador (apellidos, teléfono, ciudad y CI). El grupo
+   `api` no tiene sesión del framework, así que cada navegador lleva un token de
+   `access_tokens` (de nuevo, solo el hash SHA-256) en una **cookie `HttpOnly`**
+   (`customerauth.CookieName`, 90 días, `SameSite=Lax`), que `customerauth.User`
+   resuelve. Ese guard protege `/api/account*` vía `auth.Via`, y los handlers donde
+   la cuenta es opcional (el checkout) lo llaman directamente y aceptan `nil`. Un
+   cliente autenticado abre su propio pedido sin arrastrar el token secreto, porque
+   `orderaccess.Token` también acepta al dueño.
 
+   - La cookie no la escribe ni la lee JavaScript: un XSS en la vitrina no tiene de
+     dónde copiar la sesión. La vitrina solo guarda, en `localStorage`, una copia
+     **sin credencial** de la cuenta (`hilo.account`), para dibujar el nombre del
+     cliente sin esperar una petición; la API es la autoridad y un 401 la borra.
+   - Vitrina y API corren en hosts distintos (Cloudflare y AWS) pero **subdominios
+     del mismo dominio**, así que para el navegador son el mismo sitio y la cookie
+     viaja. Eso exige `CORS_ALLOWED_ORIGINS` con el origen de la vitrina, y entonces
+     `HandleCORS` va con `AllowCredentials`. Con dominios sin relación sería una
+     cookie de terceros, que los navegadores bloquean.
+   - El nombre de la cookie **no puede ser `<APP_NAME>_session`**, que es como el
+     framework llama a la suya: con `APP_NAME=Hilo`, `hilo_session` hacía que una
+     visita al backoffice pisara la sesión del comprador y al revés.
+   - Como la API acepta cuerpos de formulario, un sitio ajeno podría hacer que el
+     navegador mande la cookie en un POST. `SameSite=Lax` ya lo impide; además
+     `customerauth` descarta la cookie cuando el propio navegador declara la
+     petición `cross-site` en `Sec-Fetch-Site` y el método cambia algo.
    - `auth.Attempt`/`Login` exigen sesión, así que el ingreso usa `auth.Validate` y
      emite un token en vez de abrir una sesión.
    - La **verificación del correo** está escrita a mano con `urls.TemporarySignedRoute`
@@ -334,6 +352,7 @@ origen solo bajo `/api`):
 | Método y ruta | Autenticación | Respuesta |
 | --- | --- | --- |
 | `GET /api/version` | — | versión del framework |
+| `GET /api/cities` | — | las ciudades a las que la tienda entrega, que es lo que valida el registro |
 | `GET /api/catalog` | — | categorías + productos activos |
 | `GET /api/catalog/{slug}` | — | ficha del producto |
 | `POST /api/orders` | — | `201 {order, token}` |
@@ -343,22 +362,23 @@ origen solo bajo `/api`):
 | `GET /api/orders/{order}/voucher` | token | archivo del comprobante |
 
 Donde dice «token» también entra el cliente cuya cuenta hizo el pedido. `POST
-/api/orders` acepta la compra con o sin cuenta: si la petición trae un bearer, el
-pedido queda a nombre de esa cuenta.
+/api/orders` acepta la compra con o sin cuenta: si la petición trae la cookie de
+una sesión, el pedido queda a nombre de esa cuenta.
 
-**Cuentas de clientes** (`/api/account`; bearer en `Authorization`):
+**Cuentas de clientes** (`/api/account`; la sesión va en la cookie `HttpOnly`, no
+en una cabecera que la página pueda poner):
 
 | Método y ruta | Autenticación | Respuesta |
 | --- | --- | --- |
-| `POST /api/account` | — | `201 {account, token}` (crea la cuenta y manda la verificación) |
-| `POST /api/account/session` | — | `200 {account, token}` |
+| `POST /api/account` | — | `201` la cuenta, y la cookie de la sesión; manda la verificación |
+| `POST /api/account/session` | — | `200` la cuenta, y la cookie de la sesión |
 | `POST /api/account/password/forgot` | — | `200 {message}`, igual exista o no la cuenta |
-| `POST /api/account/password/reset` | — | `200 {account, token}` (cierra las otras sesiones) |
-| `GET /api/account` | bearer | la cuenta |
-| `PATCH /api/account` | bearer | la cuenta, editada |
-| `DELETE /api/account/session` | bearer | `204` (solo ese navegador) |
-| `GET /api/account/orders` | bearer | `{orders}` — los 50 más nuevos |
-| `POST /api/account/verification` | bearer | `200 {message}` / `204` si ya está verificada |
+| `POST /api/account/password/reset` | — | `200` la cuenta, y una sesión nueva; cierra las otras |
+| `GET /api/account` | cookie | la cuenta |
+| `PATCH /api/account` | cookie | la cuenta, editada |
+| `DELETE /api/account/session` | cookie | `204` y la cookie vencida (solo ese navegador) |
+| `GET /api/account/orders` | cookie | `{orders}` — los 50 más nuevos |
+| `POST /api/account/verification` | cookie | `200 {message}` / `204` si ya está verificada |
 
 **Webhook** (Bare, sin prefijo): `POST /webhooks/qr` o `POST /webhooks/qr/{secret}`
 con `{reference}` o `{qrId}` → reconcilia y responde `{status}`. El secreto va en la
@@ -430,8 +450,9 @@ SQLite; pago QR en sandbox + respaldo manual con comprobante.
 
 **Decidido en la implementación**: la cuenta del cliente es opcional (el pedido
 siempre lleva su token secreto, y la cuenta se suma encima); los clientes viven en
-`users` con `is_admin` en falso, no en una tabla aparte; la vitrina autentica con
-bearer en `localStorage`, no con cookie de sesión; el CI y la ciudad se guardan
+`users` con `is_admin` en falso, no en una tabla aparte; la sesión del cliente es una cookie
+`HttpOnly` del host de la API, no un token en `localStorage`, y eso obliga a que
+la vitrina y la API sean subdominios de un mismo dominio; el CI y la ciudad se guardan
 nullables, sin facturación todavía; sin carrito en servidor (checkout directo); el
 adquirente es la única prueba de pago
 (los webhooks solo nombran el cobro); verificación por sondeo + webhook + barrido;

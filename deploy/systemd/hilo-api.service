@@ -1,0 +1,25 @@
+[Unit]
+Description=Hilo — aplicación Go (API y backoffice)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=hilo
+Group=hilo
+WorkingDirectory=/srv/hilo
+# El binario lee /srv/hilo/.env, así que las mismas variables valen para los
+# servicios y para los comandos que corres a mano con ./app.
+ExecStart=/srv/hilo/app serve
+Restart=always
+RestartSec=2
+
+# La base de datos y los archivos temporales son lo único que necesita escribir.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/srv/hilo/storage /var/lib/hilo
+
+[Install]
+WantedBy=multi-user.target

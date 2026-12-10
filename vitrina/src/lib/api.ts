@@ -1,6 +1,9 @@
 import { ApiError } from './errors';
 
-const base = import.meta.env.API_BASE_URL ?? 'http://127.0.0.1:8000';
+// Baked in when the storefront is built, because a Cloudflare Worker has no
+// environment to read at runtime. Empty means development, where the API answers
+// on the loopback and the dev server proxies the browser's calls to it.
+const base = import.meta.env.PUBLIC_API_BASE_URL || 'http://127.0.0.1:8000';
 
 /** Calls the Laravel Go app from the server, while a page is being rendered. */
 export async function api<T>(path: string): Promise<T> {
@@ -18,4 +21,17 @@ export async function api<T>(path: string): Promise<T> {
     }
 
     return (await response.json()) as T;
+}
+
+/**
+ * cities asks the API where the store delivers, so the register and profile
+ * forms offer exactly what it validates. An unreachable API leaves the list
+ * empty, which the forms turn into a plain text field.
+ */
+export async function cities(): Promise<string[]> {
+    try {
+        return (await api<{ cities: string[] }>('/api/cities')).cities;
+    } catch {
+        return [];
+    }
 }

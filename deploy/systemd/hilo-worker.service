@@ -1,0 +1,25 @@
+[Unit]
+Description=Hilo — trabajador de la cola (correos de la tienda)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=hilo
+Group=hilo
+WorkingDirectory=/srv/hilo
+# Sin este proceso ningún correo sale: la confirmación del pedido, el aviso de
+# pago verificado y el enlace para recuperar la clave se encolan con mail.Queue
+# y se quedarían esperando para siempre en la tabla jobs.
+ExecStart=/srv/hilo/app queue:work
+Restart=always
+RestartSec=2
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/srv/hilo/storage /var/lib/hilo
+
+[Install]
+WantedBy=multi-user.target

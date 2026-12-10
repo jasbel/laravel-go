@@ -1,12 +1,14 @@
 ---
 import Base from '../../layouts/Base.astro';
 import Account from '../../components/react/Account';
+import { cities } from '../../lib/api';
 
-// The page is drawn in the browser: the session lives in its storage, so the
-// server has no way to know whose account this is.
+// Whose account this is gets settled in the browser: the session is a cookie of
+// the API's own origin, so this render never sees it.
 const verified = Astro.url.searchParams.get('verificado') === '1';
+const offered = await cities();
 ---
 
 <Base title="Mi cuenta">
-    <Account verified={verified} client:load />
+    <Account verified={verified} cities={offered} client:load />
 </Base>

@@ -90,9 +90,6 @@ export type Account = {
     ci: string | null;
 };
 
-/** What a browser keeps after it registers or signs in. */
-export type Session = { account: Account; token: string };
-
 /** An order as «Mis pedidos» lists it, without the products of its own page. */
 export type OrderCard = {
     id: number;

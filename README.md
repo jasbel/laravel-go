@@ -120,6 +120,10 @@ Para otro banco o agregador, implementa `acquirer.Provider` (`Create` y
 | `GET /api/orders/{id}` | Estado del pedido y de su pago (cabecera `X-Order-Token` o `?token=`). |
 | `POST /api/orders/{id}/qr` | Genera (o devuelve) el QR del pedido. |
 | `POST /api/orders/{id}/voucher` | Sube el comprobante del cliente. |
+| `GET /api/cities` | Las ciudades a las que la tienda entrega, que es lo que el registro valida. |
+| `POST /api/account` · `POST /api/account/session` · `DELETE /api/account/session` | Cuenta del cliente: registro, ingreso y salida. La sesión viaja en una cookie `HttpOnly`. |
+| `GET /api/account` · `PATCH /api/account` · `GET /api/account/orders` | El perfil del cliente y sus pedidos, desde cualquier dispositivo. |
+| `POST /api/account/password/forgot` · `POST /api/account/password/reset` · `POST /api/account/verification` | Recuperar la contraseña y confirmar el correo. |
 | `POST /webhooks/qr` · `POST /webhooks/qr/{secret}` | Aviso del banco; protegido con `QR_WEBHOOK_SECRET`, en la cabecera `X-QR-Webhook-Secret` o en la URL. |
 
 Los importes viajan como texto con dos decimales (`"149.00"`).
@@ -143,17 +147,20 @@ Los importes viajan como texto con dos decimales (`"149.00"`).
 | `R2_PUBLIC_BUCKET`, `R2_PUBLIC_URL` | vacío | El bucket de las fotos del catálogo y el dominio que las sirve, que además es la base de sus URLs. |
 | `R2_PRIVATE_BUCKET` | vacío | El bucket de los comprobantes de pago; nadie lo lee de fuera. |
 | `R2_BACKUPS_BUCKET` | vacío | El bucket donde `db:backup` deja las copias de la base. |
-| `API_BASE_URL` (en `vitrina/`) | `http://127.0.0.1:8000` | A dónde llama la vitrina desde el servidor. |
-| `PUBLIC_API_BASE_URL` (en `vitrina/`) | vacío | A dónde llama el navegador; vacío significa el mismo origen. |
+| `CORS_ALLOWED_ORIGINS` | vacío | Los orígenes que pueden llamar a la API desde el navegador. Vacío cuando comparte dominio con la vitrina; con la lista puesta la API permite credenciales, que es lo que deja viajar la cookie de la sesión. |
+| `STOREFRONT_URL` | `APP_URL` | El dominio de la vitrina, al que apuntan los correos y los dos puentes de los enlaces. |
+| `PUBLIC_API_BASE_URL` (en `vitrina/`) | vacío | A dónde llama la vitrina, tanto desde el servidor como desde el navegador. Vacío significa el mismo origen, que es como corre en desarrollo. **Se incrusta al compilar.** |
 
 ## Producción
 
 ```bash
-npm run build && go build -o app . && ./app migrate --force
-npm --prefix vitrina run build && node vitrina/dist/server/entry.mjs
+npm run build && go build -o app . && ./app migrate --force   # API y backoffice
+npm --prefix vitrina run deploy                               # vitrina a Cloudflare
 ```
 
-La vitrina (puerto 4321 por defecto) y la API (8000) comparten dominio con un reverse proxy que envíe `/api/*` y `/storage/*` a la API y el resto a la vitrina. Programa además `./app schedule:run` cada minuto: expira los QR, vuelve a preguntar al banco por los cobros sin resolver y cancela los pedidos abandonados.
+La aplicación Go y la vitrina se despliegan por separado: la primera a una máquina con disco persistente, la segunda a Cloudflare Workers. Los dos dominios tienen que ser **subdominios de uno solo** (`tienda.` y `api-tienda.` de un mismo dominio): la sesión del cliente es una cookie del host de la API, y el navegador solo la manda desde la vitrina si para él son el mismo sitio. El runbook completo está en [docs/deploy.md](docs/deploy.md).
+
+Programa además `./app schedule:run` cada minuto: expira los QR, vuelve a preguntar al banco por los cobros sin resolver y cancela los pedidos abandonados.
 
 La base es un archivo, así que el servidor necesita **disco persistente** y una **sola instancia**: `DATABASE_URL=sqlite:/var/lib/hilo/database.sqlite` sobre un volumen, no un disco que se estrene en cada despliegue. Los archivos sí van a **Cloudflare R2** (tres buckets: fotos, comprobantes y respaldos), que no cobra egreso y sobrevive a los despliegues; `db:backup` corre a las 02:00 y deja las copias fuera del servidor, que es el único respaldo que sirve cuando el disco es el que falla.
 

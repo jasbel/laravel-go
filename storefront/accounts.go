@@ -32,17 +32,6 @@ func NewAccount(user models.User) Account {
 	}
 }
 
-// Session is what a browser keeps after it registers or signs in: the account
-// it may show right away, and the bearer token for every later call.
-type Session struct {
-	Account Account `json:"account"`
-	Token   string  `json:"token"`
-}
-
-func NewSession(user models.User, token string) Session {
-	return Session{Account: NewAccount(user), Token: token}
-}
-
 // OrderCard is an order as «Mis pedidos» lists it, without the products and
 // their images that only the order's own page shows.
 type OrderCard struct {

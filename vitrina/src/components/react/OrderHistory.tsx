@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
-import { knownOrders, myOrders, orderStatus, session } from '../../lib/client';
+import { knownOrders, myOrders, orderStatus } from '../../lib/client';
+import { ApiError } from '../../lib/errors';
 import { money, paymentLabels } from '../../lib/format';
 import type { OrderCard, PaymentStatus } from '../../lib/types';
 
@@ -28,9 +29,24 @@ function entryOf(card: OrderCard): Entry {
     };
 }
 
-/** The orders of the customer's account, and those this browser placed on its own. */
-async function history(): Promise<Entry[]> {
-    const entries = session() ? (await myOrders()).orders.map(entryOf) : [];
+/**
+ * The orders of the customer's account, and those this browser placed on its
+ * own. Asking the API is what settles whether there is an account at all: the
+ * session is a cookie this code can't read, and a 401 just means «a guest».
+ */
+async function history(): Promise<{ entries: Entry[]; signedIn: boolean }> {
+    let entries: Entry[] = [];
+    let signedIn = true;
+
+    try {
+        entries = (await myOrders()).orders.map(entryOf);
+    } catch (error) {
+        if (!(error instanceof ApiError) || error.status !== 401) {
+            throw error;
+        }
+        signedIn = false;
+    }
+
     const mine = new Set(entries.map((entry) => entry.id));
 
     const guests = await Promise.all(
@@ -47,7 +63,7 @@ async function history(): Promise<Entry[]> {
             }),
     );
 
-    return [...entries, ...guests].sort((a, b) => b.placedAt - a.placedAt);
+    return { entries: [...entries, ...guests].sort((a, b) => b.placedAt - a.placedAt), signedIn };
 }
 
 function label(entry: Entry): string {
@@ -64,12 +80,18 @@ function link(entry: Entry): string {
 
 export default function OrderHistory() {
     const [entries, setEntries] = useState<Entry[] | null>(null);
+    const [signedIn, setSignedIn] = useState(false);
 
     useEffect(() => {
         let wanted = true;
 
         history()
-            .then((found) => wanted && setEntries(found))
+            .then((found) => {
+                if (wanted) {
+                    setEntries(found.entries);
+                    setSignedIn(found.signedIn);
+                }
+            })
             .catch(() => wanted && setEntries([]));
 
         return () => {
@@ -86,7 +108,7 @@ export default function OrderHistory() {
             <div className="mx-auto max-w-xl px-6 py-24 text-center">
                 <h1 className="font-display text-4xl font-extrabold tracking-tight">Aún no tienes pedidos aquí</h1>
                 <p className="mt-3 text-ink-soft">
-                    {session()
+                    {signedIn
                         ? 'Cuando compres, tu pedido aparece en tu cuenta.'
                         : 'Cuando compres, tu pedido aparece en este navegador. Con una cuenta lo verías desde cualquier teléfono.'}
                 </p>
@@ -100,7 +122,7 @@ export default function OrderHistory() {
     return (
         <div className="mx-auto max-w-3xl px-6 py-12">
             <h1 className="font-display text-4xl font-extrabold tracking-tight">Mis pedidos</h1>
-            {!session() && (
+            {!signedIn && (
                 <p className="mt-3 text-sm text-ink-soft">
                     Estos son los pedidos de este navegador.{' '}
                     <a href="/cuenta/registro" className="font-semibold underline underline-offset-4 hover:text-thread-dark">

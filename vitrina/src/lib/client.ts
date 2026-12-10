@@ -1,13 +1,15 @@
 import { ApiError } from './errors';
-import type { Account, CheckoutInput, Order, OrderCard, Payment, PlacedOrder, ProfileInput, RegisterInput, Session } from './types';
+import type { Account, CheckoutInput, Order, OrderCard, Payment, PlacedOrder, ProfileInput, RegisterInput } from './types';
 
 const base = import.meta.env.PUBLIC_API_BASE_URL ?? '';
 
 type Options = { method?: 'GET' | 'POST' | 'PATCH' | 'DELETE'; body?: BodyInit | null; token?: string };
 
 /**
- * Calls the store's API from the browser. `token` is the order's secret link,
- * and the customer's session travels along whenever this browser holds one.
+ * Calls the store's API from the browser. `token` is the order's secret link.
+ *
+ * The customer's session is a cookie this code never sees: `credentials` is what
+ * lets the browser attach it, because the API answers from another subdomain.
  */
 async function call<T>(path: string, { method = 'GET', body, token }: Options = {}): Promise<T> {
     const headers = new Headers({ accept: 'application/json' });
@@ -18,23 +20,18 @@ async function call<T>(path: string, { method = 'GET', body, token }: Options = 
         headers.set('X-Order-Token', token);
     }
 
-    const current = session();
-    if (current) {
-        headers.set('authorization', `Bearer ${current.token}`);
-    }
-
     let response: Response;
 
     try {
-        response = await fetch(`${base}${path}`, { method, headers, body });
+        response = await fetch(`${base}${path}`, { method, headers, body, credentials: 'include' });
     } catch {
         throw new ApiError(0, 'No pudimos hablar con la tienda. Revisa tu conexión.');
     }
 
-    // A session the API no longer honours (expired, or signed out elsewhere) is
-    // worse than none: it would keep failing every call until it is forgotten.
-    if (response.status === 401 && current) {
-        forgetSession();
+    // The session ended (it expired, or another device signed out). Forgetting
+    // whose it was keeps the page from drawing a customer who is no longer here.
+    if (response.status === 401) {
+        forgetAccount();
     }
 
     const payload = (await response.json().catch(() => null)) as { message?: string; errors?: Record<string, string[]> } | null;
@@ -62,12 +59,12 @@ export function uploadVoucher(id: number, token: string, form: FormData): Promis
     return call<Payment>(`/api/orders/${id}/voucher`, { method: 'POST', body: form, token });
 }
 
-export function register(input: RegisterInput): Promise<Session> {
-    return call<Session>('/api/account', { method: 'POST', body: JSON.stringify(input) });
+export function register(input: RegisterInput): Promise<Account> {
+    return call<Account>('/api/account', { method: 'POST', body: JSON.stringify(input) });
 }
 
-export function signIn(email: string, password: string): Promise<Session> {
-    return call<Session>('/api/account/session', { method: 'POST', body: JSON.stringify({ email, password }) });
+export function signIn(email: string, password: string): Promise<Account> {
+    return call<Account>('/api/account/session', { method: 'POST', body: JSON.stringify({ email, password }) });
 }
 
 export function account(): Promise<Account> {
@@ -90,54 +87,56 @@ export function requestReset(email: string): Promise<{ message: string }> {
     return call<{ message: string }>('/api/account/password/forgot', { method: 'POST', body: JSON.stringify({ email }) });
 }
 
-export function resetPassword(input: { email: string; token: string; password: string; password_confirmation: string }): Promise<Session> {
-    return call<Session>('/api/account/password/reset', { method: 'POST', body: JSON.stringify(input) });
+export function resetPassword(input: { email: string; token: string; password: string; password_confirmation: string }): Promise<Account> {
+    return call<Account>('/api/account/password/reset', { method: 'POST', body: JSON.stringify(input) });
 }
 
 /**
- * The session of this browser. It lives in localStorage, like the tokens of the
- * orders placed here, so a script injected into the storefront could read it.
+ * Who this browser last knew it was signed in as. It holds no credential — the
+ * session is a cookie the page can't read — so it is only a hint, kept to draw
+ * the customer's name on the first paint instead of after a round trip. The API
+ * is the authority, and a call that comes back 401 clears it.
  */
-const SESSION = 'hilo.session';
+const ACCOUNT = 'hilo.account';
 
-export function session(): Session | null {
+export function knownAccount(): Account | null {
     try {
-        const saved: unknown = JSON.parse(window.localStorage.getItem(SESSION) ?? 'null');
+        const saved: unknown = JSON.parse(window.localStorage.getItem(ACCOUNT) ?? 'null');
 
-        return saved && typeof (saved as Session).token === 'string' ? (saved as Session) : null;
+        return saved && typeof (saved as Account).email === 'string' ? (saved as Account) : null;
     } catch {
         return null;
     }
 }
 
-export function keepSession(saved: Session): void {
-    window.localStorage.setItem(SESSION, JSON.stringify(saved));
-    window.dispatchEvent(new Event(SESSION));
+export function rememberAccount(known: Account): void {
+    window.localStorage.setItem(ACCOUNT, JSON.stringify(known));
+    window.dispatchEvent(new Event(ACCOUNT));
 }
 
-export function forgetSession(): void {
-    window.localStorage.removeItem(SESSION);
-    window.dispatchEvent(new Event(SESSION));
+export function forgetAccount(): void {
+    window.localStorage.removeItem(ACCOUNT);
+    window.dispatchEvent(new Event(ACCOUNT));
 }
 
-/** signOut forgets the session here and tells the API to drop its token too. */
+/** signOut ends the session in the API, which is what drops the cookie. */
 export async function signOut(): Promise<void> {
     try {
         await call('/api/account/session', { method: 'DELETE' });
     } catch {
-        // A browser that can't reach the store still has to end its session.
+        // A browser that can't reach the store still stops drawing the customer.
     }
 
-    forgetSession();
+    forgetAccount();
 }
 
-/** onSession runs whenever this browser signs in or out, in any tab. */
-export function onSession(listen: () => void): () => void {
-    window.addEventListener(SESSION, listen);
+/** onAccount runs whenever this browser signs in or out, in any tab. */
+export function onAccount(listen: () => void): () => void {
+    window.addEventListener(ACCOUNT, listen);
     window.addEventListener('storage', listen);
 
     return () => {
-        window.removeEventListener(SESSION, listen);
+        window.removeEventListener(ACCOUNT, listen);
         window.removeEventListener('storage', listen);
     };
 }

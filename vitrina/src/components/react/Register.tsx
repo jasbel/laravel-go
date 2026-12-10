@@ -1,12 +1,12 @@
 import { useRef, useState } from 'react';
 import { ArrowRight, LoaderCircle } from 'lucide-react';
-import { cities } from '../../lib/cities';
-import { keepSession, register } from '../../lib/client';
+import { register, rememberAccount } from '../../lib/client';
 import { noProblem, problemOf, text, type Problem } from '../../lib/form';
+import CityField from './CityField';
 import Field from './Field';
 
 /** Opens a customer's account, and signs this browser in with it. */
-export default function Register({ email = '' }: { email?: string }) {
+export default function Register({ email = '', cities }: { email?: string; cities: string[] }) {
     const [sending, setSending] = useState(false);
     const [problem, setProblem] = useState<Problem>(noProblem);
     const form = useRef<HTMLFormElement>(null);
@@ -18,7 +18,7 @@ export default function Register({ email = '' }: { email?: string }) {
         setProblem(noProblem);
 
         try {
-            const session = await register({
+            const account = await register({
                 name: text(data, 'name'),
                 last_name: text(data, 'last_name'),
                 email: text(data, 'email'),
@@ -29,7 +29,7 @@ export default function Register({ email = '' }: { email?: string }) {
                 password_confirmation: String(data.get('password_confirmation') ?? ''),
             });
 
-            keepSession(session);
+            rememberAccount(account);
             window.location.assign('/cuenta');
         } catch (error) {
             setProblem(problemOf(error, 'No pudimos crear tu cuenta. Vuelve a intentar.'));
@@ -82,18 +82,7 @@ export default function Register({ email = '' }: { email?: string }) {
                         placeholder="70712345"
                         hint="Te escribimos por aquí para coordinar la entrega."
                     />
-                    <Field label="Ciudad" name="city" error={problem.fields.city}>
-                        <select className="input" name="city" required defaultValue="">
-                            <option value="" disabled>
-                                Elige tu ciudad
-                            </option>
-                            {cities.map((city) => (
-                                <option key={city} value={city}>
-                                    {city}
-                                </option>
-                            ))}
-                        </select>
-                    </Field>
+                    <CityField cities={cities} error={problem.fields.city} />
                 </div>
 
                 <Field

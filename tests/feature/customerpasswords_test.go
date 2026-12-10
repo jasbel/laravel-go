@@ -7,6 +7,7 @@ import (
 
 	"go.laravel.com/mailtest"
 
+	"app/customerauth"
 	"app/mails"
 	"app/tests"
 )
@@ -32,7 +33,11 @@ func resetToken(t *testing.T, emails *mailtest.Fake) string {
 func TestRecoveringAPassword(t *testing.T) {
 	client := tests.New(t)
 	emails := mailtest.New(client)
-	session := register(client, "ana@example.com")
+	register(client, "ana@example.com")
+
+	// El navegador que recupera la contraseña es otro: el de siempre se quedó
+	// con la sesión vieja, y eso es lo que hay que ver caer.
+	recovering := client.NewBrowser()
 
 	client.PostJSON("/api/account/password/forgot", map[string]any{"email": "ana@example.com"}).AssertOK()
 	token := resetToken(t, emails)
@@ -42,23 +47,23 @@ func TestRecoveringAPassword(t *testing.T) {
 		AssertRedirectContains("/cuenta/clave/" + token).
 		AssertRedirectContains("email=ana%40example.com")
 
-	reset := client.PostJSON("/api/account/password/reset", map[string]any{
+	recovering.PostJSON("/api/account/password/reset", map[string]any{
 		"email":                 "ana@example.com",
 		"token":                 token,
 		"password":              "otra-contraseña-larga",
 		"password_confirmation": "otra-contraseña-larga",
-	}).AssertOK().JSON[sessionView]()
+	}).AssertOK().AssertCookiePresent(customerauth.CookieName)
+
+	// Quien recuperó la contraseña se queda con la cuenta: los demás navegadores
+	// pierden su sesión, y el que la cambió entra con una nueva.
+	client.GetJSON("/api/account").AssertUnauthorized()
+	recovering.GetJSON("/api/account").AssertOK().AssertJSONPath("email", "ana@example.com")
 
 	// La contraseña vieja ya no entra, y la nueva sí.
 	client.PostJSON("/api/account/session", map[string]any{"email": "ana@example.com", "password": "contraseña-larga"}).
 		AssertInvalidMessage("email", "no coinciden")
 	client.PostJSON("/api/account/session", map[string]any{"email": "ana@example.com", "password": "otra-contraseña-larga"}).
 		AssertOK()
-
-	// Quien recuperó la contraseña se queda con la cuenta: los demás navegadores
-	// pierden su token, y el que la cambió entra con uno nuevo.
-	asAccount(client, session).GetJSON("/api/account").AssertUnauthorized()
-	asAccount(client, reset).GetJSON("/api/account").AssertOK().AssertJSONPath("email", "ana@example.com")
 }
 
 // Un enlace gastado no sirve dos veces, y una cuenta que no existe recibe la

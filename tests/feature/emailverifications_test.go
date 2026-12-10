@@ -32,7 +32,7 @@ func TestTheSignedLinkVerifiesTheEmailAndClaimsTheGuestOrders(t *testing.T) {
 	// El pedido existe antes de la cuenta, como el de quien compró y se registró después.
 	guest := placeOrderFor(client, "ana@example.com", actions.Line{VariantID: variant.ID, Quantity: 1})
 	other := placeOrderFor(client, "otra@example.com", actions.Line{VariantID: variant.ID, Quantity: 1})
-	session := register(client, "ana@example.com")
+	register(client, "ana@example.com")
 
 	if storedOrder(t, client, guest.Order.ID).UserID != nil {
 		t.Fatal("registrarse reclamó el pedido antes de verificar el correo")
@@ -50,7 +50,7 @@ func TestTheSignedLinkVerifiesTheEmailAndClaimsTheGuestOrders(t *testing.T) {
 		t.Error("la cuenta reclamó un pedido de otro correo")
 	}
 
-	asAccount(client, session).GetJSON("/api/account").AssertOK().AssertJSONPath("verified", true)
+	client.GetJSON("/api/account").AssertOK().AssertJSONPath("verified", true)
 }
 
 func TestATamperedVerificationLinkIsRefused(t *testing.T) {
@@ -71,14 +71,14 @@ func TestATamperedVerificationLinkIsRefused(t *testing.T) {
 func TestAskingForTheVerificationAgain(t *testing.T) {
 	client := tests.New(t)
 	emails := mailtest.New(client)
-	session := register(client, "ana@example.com")
+	register(client, "ana@example.com")
 
-	asAccount(client, session).PostJSON("/api/account/verification", nil).AssertOK()
+	client.PostJSON("/api/account/verification", nil).AssertOK()
 	emails.AssertQueuedTimes[mails.VerifyEmail](2)
 
 	client.Get(verificationLink(t, emails)).AssertRedirectContains("/cuenta")
 
 	// Una cuenta ya verificada no vuelve a pedir nada.
-	asAccount(client, session).PostJSON("/api/account/verification", nil).AssertNoContent()
+	client.PostJSON("/api/account/verification", nil).AssertNoContent()
 	emails.AssertQueuedTimes[mails.VerifyEmail](2)
 }

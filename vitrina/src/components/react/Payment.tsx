@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowRight, BadgeCheck, Clock3, FileText, LoaderCircle, QrCode, ShieldCheck, XCircle } from 'lucide-react';
 import QRCode from 'qrcode';
-import { orderStatus, requestQr, session, uploadVoucher } from '../../lib/client';
+import { knownAccount, orderStatus, requestQr, uploadVoucher } from '../../lib/client';
 import { ApiError } from '../../lib/errors';
 import { asset, money } from '../../lib/format';
 import Thumbnail from './Thumbnail';
@@ -26,7 +26,12 @@ export default function Payment({ id, order: initial, token = '' }: Props) {
     const [busy, setBusy] = useState<'qr' | 'voucher' | null>(null);
     const [problem, setProblem] = useState('');
     const [showVoucher, setShowVoucher] = useState(false);
+    const [signedIn, setSignedIn] = useState(false);
     const voucherForm = useRef<HTMLFormElement>(null);
+
+    // Whether there is an account is read once the page is in the browser: this
+    // island also renders on the server, where there is no storage to look at.
+    useEffect(() => setSignedIn(knownAccount() !== null), []);
 
     const payment = order?.payment;
     const waiting = order?.status === 'pending' && payment?.status === 'pending';
@@ -134,10 +139,10 @@ export default function Payment({ id, order: initial, token = '' }: Props) {
             <div className="mx-auto max-w-xl px-6 py-24 text-center">
                 <h1 className="font-display text-4xl font-extrabold tracking-tight">No encontramos este pedido</h1>
                 <p className="mt-3 text-ink-soft">
-                    {session() ? 'Este pedido no está en tu cuenta.' : 'Ingresa a tu cuenta, o abre el enlace que te enviamos por correo.'}
+                    {signedIn ? 'Este pedido no está en tu cuenta.' : 'Ingresa a tu cuenta, o abre el enlace que te enviamos por correo.'}
                 </p>
-                <a href={session() ? '/pedidos' : '/cuenta/ingresar'} className="btn btn-primary mt-8">
-                    {session() ? 'Ver mis pedidos' : 'Ingresar'}
+                <a href={signedIn ? '/pedidos' : '/cuenta/ingresar'} className="btn btn-primary mt-8">
+                    {signedIn ? 'Ver mis pedidos' : 'Ingresar'}
                 </a>
             </div>
         );
@@ -198,7 +203,7 @@ export default function Payment({ id, order: initial, token = '' }: Props) {
                     </div>
                 )}
 
-                {order.status === 'paid' && !session() && (
+                {order.status === 'paid' && !signedIn && (
                     <div className="seam mt-6 bg-denim/8 px-5 py-4">
                         <h3 className="font-display text-lg font-bold">Guarda este pedido en una cuenta</h3>
                         <p className="mt-1 text-sm text-ink-soft">

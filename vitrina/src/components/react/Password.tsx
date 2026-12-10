@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { ArrowRight, LoaderCircle, MailCheck } from 'lucide-react';
-import { keepSession, requestReset, resetPassword } from '../../lib/client';
+import { rememberAccount, requestReset, resetPassword } from '../../lib/client';
 import { noProblem, problemOf, text, type Problem } from '../../lib/form';
 import Field from './Field';
 
@@ -35,14 +35,14 @@ export default function Password({ token, email = '' }: Props) {
                 return;
             }
 
-            const session = await resetPassword({
+            const account = await resetPassword({
                 email: text(data, 'email'),
                 token,
                 password: String(data.get('password') ?? ''),
                 password_confirmation: String(data.get('password_confirmation') ?? ''),
             });
 
-            keepSession(session);
+            rememberAccount(account);
             window.location.assign('/cuenta');
         } catch (error) {
             setProblem(problemOf(error, 'No pudimos cambiar tu contraseña. Vuelve a intentar.'));

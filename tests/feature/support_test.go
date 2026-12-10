@@ -99,11 +99,6 @@ type accountView struct {
 	CI       *string `json:"ci"`
 }
 
-type sessionView struct {
-	Account accountView `json:"account"`
-	Token   string      `json:"token"`
-}
-
 // registration is what the storefront's form sends, with whatever the caller changes.
 func registration(email string, change ...func(map[string]any)) map[string]any {
 	form := map[string]any{
@@ -123,14 +118,21 @@ func registration(email string, change ...func(map[string]any)) map[string]any {
 	return form
 }
 
-// register opens an account through the API, as the storefront does.
-func register(client *laraveltest.Client, email string) sessionView {
-	return client.PostJSON("/api/account", registration(email)).AssertCreated().JSON[sessionView]()
+// register opens an account through the API, as the storefront does. The session
+// stays in the client's cookie jar, which is what a browser does with it.
+func register(client *laraveltest.Client, email string) accountView {
+	return client.PostJSON("/api/account", registration(email)).AssertCreated().JSON[accountView]()
 }
 
-// asAccount sends the next requests as the browser that holds this session.
-func asAccount(client *laraveltest.Client, session sessionView) *laraveltest.Client {
-	return client.WithHeader("Authorization", "Bearer "+session.Token)
+// customer opens an account in a browser of its own, which is how one test has
+// two customers at once: each browser keeps the session it was given.
+func customer(client *laraveltest.Client, email, ci string) *laraveltest.Client {
+	browser := client.NewBrowser()
+	browser.PostJSON("/api/account", registration(email, func(form map[string]any) {
+		form["ci"] = ci
+	})).AssertCreated()
+
+	return browser
 }
 
 func storedUser(t *testing.T, client *laraveltest.Client, email string) models.User {

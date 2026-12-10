@@ -13,6 +13,7 @@ import (
 	"go.laravel.com/web"
 
 	"app/commands"
+	"app/customerauth"
 	"app/database/migrations"
 	"app/database/schema"
 	"app/database/seeders"
@@ -25,10 +26,20 @@ import (
 )
 
 func Options() laravel.Options {
-	// CORS_ALLOWED_ORIGINS is empty in development, where the browser talks to
-	// the API through the vitrina's own proxy; production lists the storefront's
-	// origin so no other site may call the API from a visitor's browser.
+	// CORS_ALLOWED_ORIGINS se queda vacío en desarrollo, donde el navegador habla
+	// con la API por el proxy de la vitrina y nunca cruza de origen. En producción
+	// nombra a la vitrina (tienda.asbel.dev, en Cloudflare), porque la API corre
+	// aparte (api-tienda.asbel.dev, en AWS). Los dos son subdominios del mismo
+	// dominio, así que son el mismo «sitio» para el navegador: por eso la cookie
+	// de la sesión viaja entre ellos sin ser una cookie de terceros.
 	var corsOrigins []string
+
+	// TRUSTED_PROXIES está vacío en desarrollo, donde nadie se interpone entre el
+	// visitante y el servidor. En producción lleva la dirección de Caddy: sin
+	// ella todas las peticiones llegan desde 127.0.0.1 y los límites por cliente
+	// de los pedidos y de las puertas de la cuenta contarían a toda la tienda
+	// como un solo visitante.
+	var trustedProxies []string
 
 	return laravel.Options{
 		Routes: laravel.Routes{
@@ -39,11 +50,8 @@ func Options() laravel.Options {
 			Health:   "/up",
 		},
 		Configure: func(cfg *config.Config, env *config.Env) {
-			for _, origin := range strings.Split(env.String("CORS_ALLOWED_ORIGINS", ""), ",") {
-				if origin = strings.TrimSpace(origin); origin != "" {
-					corsOrigins = append(corsOrigins, origin)
-				}
-			}
+			corsOrigins = list(env, "CORS_ALLOWED_ORIGINS")
+			trustedProxies = list(env, "TRUSTED_PROXIES")
 
 			// Los respaldos tienen su propio disco para que db:backup no sepa si
 			// escribe en una carpeta o en un bucket. Sin montura, nadie los
@@ -53,6 +61,13 @@ func Options() laravel.Options {
 			r2(cfg, env)
 		},
 		Middleware: func(m *laravel.Middleware, cfg *config.Config) {
+			m.Proxies = trustedProxies
+
+			// La sesión de la vitrina la escriben rutas de la API, fuera del grupo
+			// web que cifra las cookies, así que el grupo web tampoco debe
+			// esperarla cifrada.
+			m.Replace(middleware.EncryptCookies{Except: []string{customerauth.CookieName}})
+
 			m.Web.Append(auth.Session[models.User]{})
 
 			m.Web.Append(inertia.Middleware{
@@ -61,8 +76,12 @@ func Options() laravel.Options {
 				EncryptHistory: true,
 			})
 
+			// Con credenciales el navegador exige que la respuesta nombre el
+			// origen, nunca «*», así que esto solo se enciende con la lista puesta.
+			// Es lo que permite que la sesión del cliente viaje en una cookie que
+			// la página no puede leer, aunque la vitrina esté en otro subdominio.
 			if len(corsOrigins) > 0 {
-				m.Replace(middleware.HandleCORS{AllowedOrigins: corsOrigins})
+				m.Replace(middleware.HandleCORS{AllowedOrigins: corsOrigins, AllowCredentials: true})
 			}
 		},
 		Views: resources.Views,
@@ -79,6 +98,19 @@ func Options() laravel.Options {
 
 		Services: laravel.BuildServices(services.New),
 	}
+}
+
+// list parte una variable separada por comas y descarta lo vacío, que es como
+// llegan los orígenes del CORS y las direcciones de los proxies de confianza.
+func list(env *config.Env, key string) []string {
+	var values []string
+	for _, value := range strings.Split(env.String(key, ""), ",") {
+		if value = strings.TrimSpace(value); value != "" {
+			values = append(values, value)
+		}
+	}
+
+	return values
 }
 
 // r2 manda los archivos a Cloudflare R2, que es donde viven en producción: el

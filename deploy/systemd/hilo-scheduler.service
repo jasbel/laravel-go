@@ -1,0 +1,25 @@
+[Unit]
+Description=Hilo — planificador (barrido de pagos y respaldos)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=hilo
+Group=hilo
+WorkingDirectory=/srv/hilo
+# schedule:work corre el planificador del framework cada minuto: el barrido que
+# vence los QR sin pagar, la limpieza de borradores y tokens, y db:backup a las
+# dos de la mañana.
+ExecStart=/srv/hilo/app schedule:work
+Restart=always
+RestartSec=2
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/srv/hilo/storage /var/lib/hilo
+
+[Install]
+WantedBy=multi-user.target

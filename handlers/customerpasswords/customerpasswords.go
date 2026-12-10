@@ -15,6 +15,7 @@ import (
 	"go.laravel.com/web"
 
 	"app/actions"
+	"app/customerauth"
 	"app/mails"
 	"app/models"
 	"app/rules"
@@ -101,5 +102,5 @@ func Update(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	return web.JSON(storefront.NewSession(*user, token))
+	return customerauth.Keep(web.JSON(storefront.NewAccount(*user)), token)
 }

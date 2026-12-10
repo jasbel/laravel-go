@@ -20,16 +20,16 @@ type ordersView struct {
 	} `json:"orders"`
 }
 
-func myOrders(client *laraveltest.Client, session sessionView) ordersView {
-	return asAccount(client, session).GetJSON("/api/account/orders").AssertOK().JSON[ordersView]()
+func myOrders(client *laraveltest.Client) ordersView {
+	return client.GetJSON("/api/account/orders").AssertOK().JSON[ordersView]()
 }
 
 func TestBuyingSignedInLeavesTheOrderInTheAccount(t *testing.T) {
 	client := tests.New(t)
-	session := register(client, "ana@example.com")
+	register(client, "ana@example.com")
 	variant := shirt(client)
 
-	order := placeOrder(asAccount(client, session), actions.Line{VariantID: variant.ID, Quantity: 2})
+	order := placeOrder(client, actions.Line{VariantID: variant.ID, Quantity: 2})
 
 	stored := storedOrder(t, client, order.Order.ID)
 	if stored.UserID == nil {
@@ -40,7 +40,7 @@ func TestBuyingSignedInLeavesTheOrderInTheAccount(t *testing.T) {
 		t.Errorf("el pedido copió el carnet %v y la ciudad %v", stored.CustomerCI, stored.CustomerCity)
 	}
 
-	mine := myOrders(client, session)
+	mine := myOrders(client)
 	if len(mine.Orders) != 1 || mine.Orders[0].ID != order.Order.ID || mine.Orders[0].Units != 2 {
 		t.Errorf("la cuenta lista %+v", mine.Orders)
 	}
@@ -60,16 +60,14 @@ func TestBuyingAsAGuestLeavesTheOrderWithoutAnAccount(t *testing.T) {
 
 func TestTheAccountListsOnlyItsOwnOrders(t *testing.T) {
 	client := tests.New(t)
-	mine := register(client, "ana@example.com")
-	theirs := client.PostJSON("/api/account", registration("otra@example.com", func(form map[string]any) {
-		form["ci"] = "1234567"
-	})).AssertCreated().JSON[sessionView]()
+	register(client, "ana@example.com")
+	theirs := customer(client, "otra@example.com", "1234567")
 	variant := shirt(client)
 
-	placeOrder(asAccount(client, mine), actions.Line{VariantID: variant.ID, Quantity: 1})
-	placeOrder(asAccount(client, theirs), actions.Line{VariantID: variant.ID, Quantity: 1})
+	placeOrder(client, actions.Line{VariantID: variant.ID, Quantity: 1})
+	placeOrder(theirs, actions.Line{VariantID: variant.ID, Quantity: 1})
 
-	if listed := myOrders(client, mine).Orders; len(listed) != 1 {
+	if listed := myOrders(client).Orders; len(listed) != 1 {
 		t.Errorf("la cuenta lista %d pedidos, se esperaba 1", len(listed))
 	}
 }
@@ -78,16 +76,14 @@ func TestTheAccountListsOnlyItsOwnOrders(t *testing.T) {
 // pedido sin arrastrar el token, pero solo los propios.
 func TestAnAccountOpensItsOrderWithoutTheSecretToken(t *testing.T) {
 	client := tests.New(t)
-	mine := register(client, "ana@example.com")
-	theirs := client.PostJSON("/api/account", registration("otra@example.com", func(form map[string]any) {
-		form["ci"] = "1234567"
-	})).AssertCreated().JSON[sessionView]()
+	register(client, "ana@example.com")
+	theirs := customer(client, "otra@example.com", "1234567")
 	variant := shirt(client)
 
-	order := placeOrder(asAccount(client, mine), actions.Line{VariantID: variant.ID, Quantity: 1})
+	order := placeOrder(client, actions.Line{VariantID: variant.ID, Quantity: 1})
 	path := orderPath(order, "")
 
-	client.GetJSON(path).AssertForbidden()
-	asAccount(client, theirs).GetJSON(path).AssertForbidden()
-	asAccount(client, mine).GetJSON(path).AssertOK().AssertJSONPath("id", order.Order.ID)
+	client.NewBrowser().GetJSON(path).AssertForbidden()
+	theirs.GetJSON(path).AssertForbidden()
+	client.GetJSON(path).AssertOK().AssertJSONPath("id", order.Order.ID)
 }

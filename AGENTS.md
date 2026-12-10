@@ -15,6 +15,7 @@ This is a full-stack Laravel for Go application with an Inertia + React + TypeSc
 - `backoffice/`, `orderaccess/`, `customerauth/`, `rules/` — The admins-only middleware, the middleware that checks an order's secret token, the bearer-token guard of the storefront's customers, and validation rules with Spanish messages.
 - `vitrina/` — The public storefront, an Astro app with its own `package.json`; it only talks to the API.
 - `commands/` — Console commands and scheduled tasks.
+- `deploy/` — The production setup for the Lightsail box: Caddy, the systemd units, Litestream, and the provision and deploy scripts. The runbook is `docs/deploy.md`.
 - `jobs/` — Queued jobs.
 - `events/` & `listeners/` — Application events and listeners.
 - `database/` — Migrations, seeders, and factories.

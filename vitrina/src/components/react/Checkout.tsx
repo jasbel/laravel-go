@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, LoaderCircle } from 'lucide-react';
 import { cart, total, useCart } from '../../lib/cart';
-import { placeOrder, rememberOrder, session } from '../../lib/client';
+import { account, placeOrder, rememberAccount, rememberOrder } from '../../lib/client';
 import { noProblem, problemOf, text, type Problem } from '../../lib/form';
 import { asset, money } from '../../lib/format';
 import type { Account } from '../../lib/types';
@@ -17,9 +17,25 @@ export default function Checkout() {
     const [problem, setProblem] = useState<Problem>(noProblem);
     const form = useRef<HTMLFormElement>(null);
 
+    // The form waits for the API to say who is buying: the fields are filled
+    // once, when they first draw, so a session that already ended must not
+    // prefill somebody's old data into them.
     useEffect(() => {
-        setCustomer(session()?.account ?? null);
-        setMounted(true);
+        let wanted = true;
+
+        account()
+            .then((found) => {
+                if (wanted) {
+                    setCustomer(found);
+                    rememberAccount(found);
+                }
+            })
+            .catch(() => wanted && setCustomer(null))
+            .finally(() => wanted && setMounted(true));
+
+        return () => {
+            wanted = false;
+        };
     }, []);
 
     if (!mounted) {

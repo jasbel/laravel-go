@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, Check, LoaderCircle, MailWarning } from 'lucide-react';
-import { account, resendVerification, saveProfile, session, signOut } from '../../lib/client';
-import { cities } from '../../lib/cities';
+import { account, knownAccount, rememberAccount, resendVerification, saveProfile, signOut } from '../../lib/client';
 import { noProblem, problemOf, text, type Problem } from '../../lib/form';
 import type { Account as Customer } from '../../lib/types';
+import CityField from './CityField';
 import Field from './Field';
 
 /** The customer's own page: their data, and what is still pending on it. */
-export default function Account({ verified = false }: { verified?: boolean }) {
+export default function Account({ verified = false, cities }: { verified?: boolean; cities: string[] }) {
     const [customer, setCustomer] = useState<Customer | null>(null);
     const [saving, setSaving] = useState(false);
     const [saved, setSaved] = useState(false);
@@ -15,16 +15,19 @@ export default function Account({ verified = false }: { verified?: boolean }) {
     const [problem, setProblem] = useState<Problem>(noProblem);
     const form = useRef<HTMLFormElement>(null);
 
+    // Whoever the browser last knew draws the page right away; the API says who
+    // it really is, and if the session is gone this page isn't theirs to see.
     useEffect(() => {
-        if (!session()) {
-            window.location.replace('/cuenta/ingresar');
-
-            return;
-        }
-
         let wanted = true;
+
+        setCustomer(knownAccount());
         account()
-            .then((found) => wanted && setCustomer(found))
+            .then((found) => {
+                if (wanted) {
+                    setCustomer(found);
+                    rememberAccount(found);
+                }
+            })
             .catch(() => wanted && window.location.replace('/cuenta/ingresar'));
 
         return () => {
@@ -122,18 +125,7 @@ export default function Account({ verified = false }: { verified?: boolean }) {
 
                 <div className="grid gap-5 sm:grid-cols-2">
                     <Field label="Teléfono" name="phone" type="tel" defaultValue={customer.phone ?? ''} error={problem.fields.phone} required autoComplete="tel" />
-                    <Field label="Ciudad" name="city" error={problem.fields.city}>
-                        <select className="input" name="city" required defaultValue={customer.city ?? ''}>
-                            <option value="" disabled>
-                                Elige tu ciudad
-                            </option>
-                            {cities.map((city) => (
-                                <option key={city} value={city}>
-                                    {city}
-                                </option>
-                            ))}
-                        </select>
-                    </Field>
+                    <CityField cities={cities} error={problem.fields.city} value={customer.city ?? ''} />
                 </div>
 
                 <Field

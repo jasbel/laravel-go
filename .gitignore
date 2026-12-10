@@ -13,3 +13,6 @@
 /vitrina/node_modules
 /vitrina/dist
 /vitrina/.astro
+
+.deploy/
+/vitrina/.wrangler

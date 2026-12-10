@@ -1,12 +1,15 @@
 package feature_test
 
 import (
+	"net/http"
 	"testing"
 	"time"
 
+	"go.laravel.com/config"
 	"go.laravel.com/mail"
 	"go.laravel.com/mailtest"
 
+	"app/customerauth"
 	"app/database/factories"
 	"app/mails"
 	"app/models"
@@ -17,14 +20,13 @@ func TestRegisteringOpensTheAccountAndAsksForTheEmail(t *testing.T) {
 	client := tests.New(t)
 	emails := mailtest.New(client)
 
-	session := register(client, "ana@example.com")
+	created := client.PostJSON("/api/account", registration("ana@example.com")).AssertCreated()
 
-	if session.Token == "" {
-		t.Error("el registro no entregó ningún token")
+	account := created.JSON[accountView]()
+	if account.Email != "ana@example.com" || account.Verified {
+		t.Errorf("la cuenta nació como %+v", account)
 	}
-	if session.Account.Email != "ana@example.com" || session.Account.Verified {
-		t.Errorf("la cuenta nació como %+v", session.Account)
-	}
+
 	client.AssertDatabaseHas("users", map[string]any{
 		"email": "ana@example.com", "last_name": "Pérez", "city": models.Cities[0], "ci": "7654321", "is_admin": false,
 	})
@@ -33,6 +35,51 @@ func TestRegisteringOpensTheAccountAndAsksForTheEmail(t *testing.T) {
 	emails.AssertQueued(func(m mails.VerifyEmail, email mail.QueuedEmail) bool {
 		return m.User.Email == "ana@example.com" && m.Link != "" && email.HasTo("ana@example.com")
 	})
+}
+
+// La sesión sale solo en una cookie que la página no puede leer: un script
+// metido en la vitrina no tiene de dónde copiarla, y el cuerpo de la respuesta
+// no la nombra.
+func TestTheSessionLeavesOnlyInACookieNoScriptCanRead(t *testing.T) {
+	client := tests.New(t)
+
+	created := client.PostJSON("/api/account", registration("ana@example.com")).AssertCreated()
+
+	session := created.Cookie(customerauth.CookieName)
+	if session == nil {
+		t.Fatal("el registro no entregó ninguna cookie de sesión")
+	}
+	if !session.HttpOnly {
+		t.Error("la cookie de la sesión es legible por JavaScript")
+	}
+	if session.SameSite != http.SameSiteLaxMode {
+		t.Errorf("la cookie viaja con SameSite %v, se esperaba Lax", session.SameSite)
+	}
+
+	// Lo que la página recibe son los datos de la cuenta, nunca el token.
+	created.AssertDontSee(session.Value)
+
+	// Y de la base solo sale el hash, así que una fuga no entrega sesiones vivas.
+	client.AssertDatabaseMissing("access_tokens", map[string]any{"token_hash": session.Value})
+	client.AssertDatabaseHas("access_tokens", map[string]any{"token_hash": models.HashToken(session.Value)})
+}
+
+// El framework nombra su propia cookie de sesión con el nombre de la aplicación
+// y «_session» detrás, así que un nombre descuidado para la del cliente choca
+// con ella: el backoffice pisaría la sesión del comprador y al revés. Pasar por
+// una ruta web y seguir dentro de la cuenta es la prueba de que no se tocan.
+func TestTheCustomerSessionDoesNotCollideWithTheFrameworks(t *testing.T) {
+	client := tests.New(t)
+	emails := mailtest.New(client)
+	register(client, "ana@example.com")
+
+	if framework := config.From(client.Context()).Session.Cookie; customerauth.CookieName == framework {
+		t.Fatalf("la cookie del cliente se llama %q, igual que la del framework", framework)
+	}
+
+	client.Get(verificationLink(t, emails)).AssertRedirectContains("/cuenta")
+
+	client.GetJSON("/api/account").AssertOK().AssertJSONPath("verified", true)
 }
 
 // El correo llega en minúsculas aunque el cliente lo escriba de otra forma, que
@@ -81,21 +128,23 @@ func TestRegisteringWithoutACarnetIsAllowed(t *testing.T) {
 	}
 }
 
-func TestSigningInGivesEachBrowserItsOwnToken(t *testing.T) {
+func TestSigningInGivesEachBrowserItsOwnSession(t *testing.T) {
 	client := tests.New(t)
 	register(client, "ana@example.com")
 
 	credentials := map[string]any{"email": "ana@example.com", "password": "contraseña-larga"}
-	first := client.PostJSON("/api/account/session", credentials).AssertOK().JSON[sessionView]()
-	second := client.PostJSON("/api/account/session", credentials).AssertOK().JSON[sessionView]()
+	phone := client.NewBrowser()
 
-	if first.Token == second.Token {
-		t.Error("los dos navegadores recibieron el mismo token")
+	first := client.PostJSON("/api/account/session", credentials).AssertOK()
+	second := phone.PostJSON("/api/account/session", credentials).AssertOK()
+
+	if a, b := first.Cookie(customerauth.CookieName), second.Cookie(customerauth.CookieName); a == nil || b == nil || a.Value == b.Value {
+		t.Error("los dos navegadores recibieron la misma sesión")
 	}
 	client.AssertDatabaseCount("access_tokens", 3)
 
-	asAccount(client, first).GetJSON("/api/account").AssertOK().AssertJSONPath("email", "ana@example.com")
-	asAccount(client, second).GetJSON("/api/account").AssertOK()
+	client.GetJSON("/api/account").AssertOK().AssertJSONPath("email", "ana@example.com")
+	phone.GetJSON("/api/account").AssertOK()
 }
 
 func TestSigningInRejectsTheWrongPassword(t *testing.T) {
@@ -113,28 +162,45 @@ func TestSigningInRejectsTheWrongPassword(t *testing.T) {
 // Cerrar sesión en un navegador deja a los otros dispositivos del cliente dentro.
 func TestSigningOutForgetsOnlyThatBrowser(t *testing.T) {
 	client := tests.New(t)
-	first := register(client, "ana@example.com")
-	second := client.PostJSON("/api/account/session", map[string]any{"email": "ana@example.com", "password": "contraseña-larga"}).
-		AssertOK().JSON[sessionView]()
+	register(client, "ana@example.com")
 
-	asAccount(client, first).Delete("/api/account/session").AssertNoContent()
+	phone := client.NewBrowser()
+	phone.PostJSON("/api/account/session", map[string]any{"email": "ana@example.com", "password": "contraseña-larga"}).AssertOK()
 
-	asAccount(client, first).GetJSON("/api/account").AssertUnauthorized()
-	asAccount(client, second).GetJSON("/api/account").AssertOK()
+	client.Delete("/api/account/session").AssertNoContent().AssertCookieExpired(customerauth.CookieName)
+
+	client.GetJSON("/api/account").AssertUnauthorized()
+	phone.GetJSON("/api/account").AssertOK()
 	client.AssertDatabaseCount("access_tokens", 1)
 }
 
-func TestTheAccountAnswersOnlyToALivingToken(t *testing.T) {
+func TestTheAccountAnswersOnlyToALivingSession(t *testing.T) {
 	client := tests.New(t)
-	session := register(client, "ana@example.com")
+	register(client, "ana@example.com")
 
-	client.GetJSON("/api/account").AssertUnauthorized()
-	client.WithHeader("Authorization", "Bearer no-es-un-token").GetJSON("/api/account").AssertUnauthorized()
-	asAccount(client, session).GetJSON("/api/account").AssertOK()
+	client.NewBrowser().GetJSON("/api/account").AssertUnauthorized()
+	client.NewBrowser().WithCookie(customerauth.CookieName, "no-es-un-token").GetJSON("/api/account").AssertUnauthorized()
+	client.GetJSON("/api/account").AssertOK()
 
 	client.Travel(models.AccessTokenLifetime + time.Hour)
 
-	asAccount(client, session).GetJSON("/api/account").AssertUnauthorized()
+	client.GetJSON("/api/account").AssertUnauthorized()
+}
+
+// Otro sitio puede hacer que el navegador mande la cookie en un formulario. El
+// navegador avisa de dónde salió la petición, y una que no es nuestra no cuenta
+// como sesión.
+func TestARequestFromAnotherSiteCarriesNoSession(t *testing.T) {
+	client := tests.New(t)
+	register(client, "ana@example.com")
+
+	profile := map[string]any{"name": "Mala", "last_name": "Idea", "phone": "70712345", "city": models.Cities[0]}
+
+	client.WithHeader("Sec-Fetch-Site", "cross-site").PatchJSON("/api/account", profile).AssertUnauthorized()
+	client.WithHeader("Sec-Fetch-Site", "same-origin").PatchJSON("/api/account", profile).AssertOK()
+
+	// Leer no cambia nada, así que una navegación desde fuera sigue siendo válida.
+	client.WithHeader("Sec-Fetch-Site", "cross-site").GetJSON("/api/account").AssertOK()
 }
 
 // El token vencido ya no autentica a nadie, y la poda saca su fila de la tabla.
@@ -151,9 +217,9 @@ func TestPruningForgetsTheExpiredSessions(t *testing.T) {
 
 func TestEditingTheProfile(t *testing.T) {
 	client := tests.New(t)
-	session := register(client, "ana@example.com")
+	register(client, "ana@example.com")
 
-	asAccount(client, session).PatchJSON("/api/account", map[string]any{
+	client.PatchJSON("/api/account", map[string]any{
 		"name": "Ana María", "last_name": "Pérez Rojas", "phone": "76543210", "city": models.Cities[2], "ci": "1234567-1A",
 	}).AssertOK().AssertJSONPath("city", models.Cities[2])
 
@@ -165,16 +231,33 @@ func TestEditingTheProfile(t *testing.T) {
 // El carnet que la cuenta ya tiene no se reporta como tomado por otra.
 func TestEditingTheProfileKeepsItsOwnCarnet(t *testing.T) {
 	client := tests.New(t)
-	session := register(client, "ana@example.com")
-	other := client.PostJSON("/api/account", registration("otra@example.com", func(form map[string]any) {
-		form["ci"] = "1234567"
-	})).AssertCreated().JSON[sessionView]()
+	mine := register(client, "ana@example.com")
+	customer(client, "otra@example.com", "1234567")
 
 	profile := map[string]any{"name": "Ana", "last_name": "Pérez", "phone": "70712345", "city": models.Cities[0]}
 
-	profile["ci"] = session.Account.CI
-	asAccount(client, session).PatchJSON("/api/account", profile).AssertOK()
+	profile["ci"] = mine.CI
+	client.PatchJSON("/api/account", profile).AssertOK()
 
-	profile["ci"] = other.Account.CI
-	asAccount(client, session).PatchJSON("/api/account", profile).AssertInvalidMessage("ci", "ya está en uso")
+	profile["ci"] = "1234567"
+	client.PatchJSON("/api/account", profile).AssertInvalidMessage("ci", "ya está en uso")
+}
+
+// La vitrina ofrece la ciudad en un desplegable que llena esta ruta, así que una
+// ciudad nueva aparece en el formulario sin tocar la vitrina.
+func TestTheStorefrontReadsTheCitiesTheAPIValidates(t *testing.T) {
+	client := tests.New(t)
+
+	offered := client.GetJSON("/api/cities").AssertOK().JSON[struct {
+		Cities []string `json:"cities"`
+	}]()
+
+	if len(offered.Cities) != len(models.Cities) {
+		t.Fatalf("la API ofrece %d ciudades y models.Cities tiene %d", len(offered.Cities), len(models.Cities))
+	}
+	for i, city := range models.Cities {
+		if offered.Cities[i] != city {
+			t.Errorf("la ciudad %d es %q, se esperaba %q", i, offered.Cities[i], city)
+		}
+	}
 }

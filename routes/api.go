@@ -13,6 +13,7 @@ import (
 	"app/handlers/account"
 	"app/handlers/catalog"
 	"app/handlers/checkout"
+	"app/handlers/cities"
 	"app/handlers/customerorders"
 	"app/handlers/customerpasswords"
 	"app/handlers/customersessions"
@@ -25,6 +26,7 @@ import (
 
 func API(route *routing.Router, cfg *config.Config) {
 	route.Get("/version", version)
+	route.Get("/cities", cities.Index)
 	route.Get("/catalog", catalog.Index)
 	route.Get("/catalog/{product:slug}", catalog.Show)
 	route.Post("/orders", checkout.Store).

@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { ArrowRight, LoaderCircle } from 'lucide-react';
-import { keepSession, signIn } from '../../lib/client';
+import { rememberAccount, signIn } from '../../lib/client';
 import { noProblem, problemOf, text, type Problem } from '../../lib/form';
 import Field from './Field';
 
@@ -26,7 +26,7 @@ export default function SignIn({ next = '/cuenta' }: { next?: string }) {
         setProblem(noProblem);
 
         try {
-            keepSession(await signIn(text(data, 'email'), String(data.get('password') ?? '')));
+            rememberAccount(await signIn(text(data, 'email'), String(data.get('password') ?? '')));
             window.location.assign(inside(next));
         } catch (error) {
             setProblem(problemOf(error, 'No pudimos entrar a tu cuenta. Vuelve a intentar.'));

@@ -9,6 +9,7 @@ import (
 	"go.laravel.com/web"
 
 	"app/actions"
+	"app/customerauth"
 	"app/models"
 	"app/rules"
 	"app/storefront"
@@ -55,5 +56,7 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	return web.Created(storefront.NewSession(user, token))
+	// The token itself never reaches the page: it leaves only as the session
+	// cookie, which JavaScript can't read.
+	return customerauth.Keep(web.Created(storefront.NewAccount(user)), token)
 }
