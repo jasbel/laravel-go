@@ -10,6 +10,12 @@ Group=hilo
 WorkingDirectory=/srv/hilo
 # El binario lee /srv/hilo/.env, así que las mismas variables valen para los
 # servicios y para los comandos que corres a mano con ./app.
+#
+# En 512 MB tres procesos Go se reparten la caja. GOMEMLIMIT es un techo blando:
+# el recolector trabaja más a medida que se acerca, en lugar de dejar crecer el
+# montón hasta el swap. Es el que atiende peticiones, así que se lleva la parte
+# grande.
+Environment=GOMEMLIMIT=180MiB
 ExecStart=/srv/hilo/app serve
 Restart=always
 RestartSec=2

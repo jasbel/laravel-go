@@ -39,7 +39,7 @@ sostenida, el camino es subir de bundle, no apagar procesos.
 
 Al crearla:
 
-1. Región **São Paulo**, imagen **Ubuntu 24.04 LTS**, bundle de **$7** con IPv4.
+1. Región **São Paulo**, imagen **Ubuntu 24.04 LTS**, bundle de **$5** con IPv4.
 2. Asignarle una **IP estática** (gratis mientras esté adjunta a una instancia
    encendida).
 3. En el cortafuegos de Lightsail dejar abiertos **solo 22, 80 y 443**.

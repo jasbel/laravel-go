@@ -11,6 +11,10 @@ WorkingDirectory=/srv/hilo
 # Sin este proceso ningún correo sale: la confirmación del pedido, el aviso de
 # pago verificado y el enlace para recuperar la clave se encolan con mail.Queue
 # y se quedarían esperando para siempre en la tabla jobs.
+#
+# Techo blando del montón: en 512 MB el que atiende peticiones manda, y este se
+# conforma con lo que necesita para armar y mandar un correo.
+Environment=GOMEMLIMIT=80MiB
 ExecStart=/srv/hilo/app queue:work
 Restart=always
 RestartSec=2

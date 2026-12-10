@@ -11,6 +11,10 @@ WorkingDirectory=/srv/hilo
 # schedule:work corre el planificador del framework cada minuto: el barrido que
 # vence los QR sin pagar, la limpieza de borradores y tokens, y db:backup a las
 # dos de la mañana.
+#
+# Techo blando del montón. db:backup escribe el snapshot a disco y lo sube en
+# flujo, sin cargarlo en memoria, así que no necesita más que esto.
+Environment=GOMEMLIMIT=80MiB
 ExecStart=/srv/hilo/app schedule:work
 Restart=always
 RestartSec=2

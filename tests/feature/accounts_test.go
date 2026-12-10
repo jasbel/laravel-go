@@ -64,6 +64,37 @@ func TestTheSessionLeavesOnlyInACookieNoScriptCanRead(t *testing.T) {
 	client.AssertDatabaseHas("access_tokens", map[string]any{"token_hash": models.HashToken(session.Value)})
 }
 
+// El navegador guarda la cookie solo para el directorio de la ruta que la
+// escribió, así que sin Path la sesión que nace en /api/account/session se
+// quedaría en /api/account y nunca llegaría a /api/orders: el checkout guardaría
+// el pedido como de un desconocido y orderaccess no reconocería a la cuenta que
+// lo hizo. El frasco del cliente de pruebas indexa por nombre y manda la cookie
+// a cualquier ruta, así que esto solo se ve mirando la cabecera.
+func TestTheSessionCookieIsScopedToTheWholeStore(t *testing.T) {
+	client := tests.New(t)
+
+	scoped := func(where string, session *http.Cookie) {
+		if session == nil {
+			t.Fatalf("%s no entregó ninguna cookie de sesión", where)
+		}
+		if session.Path != "/" {
+			t.Errorf("%s dejó la cookie en el path %q, se esperaba «/»", where, session.Path)
+		}
+	}
+
+	scoped("el registro", client.PostJSON("/api/account", registration("ana@example.com")).AssertCreated().
+		Cookie(customerauth.CookieName))
+
+	browser := client.NewBrowser()
+	scoped("el ingreso", browser.PostJSON("/api/account/session", map[string]any{
+		"email": "ana@example.com", "password": "contraseña-larga",
+	}).AssertOK().Cookie(customerauth.CookieName))
+
+	// La de la salida también, o el navegador no encuentra cuál borrar.
+	scoped("la salida", browser.Delete("/api/account/session").AssertNoContent().
+		Cookie(customerauth.CookieName))
+}
+
 // El framework nombra su propia cookie de sesión con el nombre de la aplicación
 // y «_session» detrás, así que un nombre descuidado para la del cliente choca
 // con ella: el backoffice pisaría la sesión del comprador y al revés. Pasar por

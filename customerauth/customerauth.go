@@ -38,16 +38,28 @@ const freshness = time.Hour
 // Keep hands the browser its session. The cookie is HttpOnly, so a script
 // injected into the storefront can't read it, and SameSite keeps the browser
 // from sending it along with a request another site makes.
+//
+// Path has to say "/" out loud. Without it the browser keeps the cookie only
+// for the directory of the route that wrote it, so the one written by
+// POST /api/account/session would never reach /api/orders: the checkout would
+// save the order as a stranger's, and orderaccess wouldn't recognise the
+// account that placed it. The test client keys its jar by name alone, so only a
+// real browser notices.
 func Keep(res *web.Response, token string) *web.Response {
 	session := cookie.New(CookieName, token, models.AccessTokenLifetime)
+	session.Path = "/"
 	session.SameSite = http.SameSiteLaxMode
 
 	return res.WithCookie(session)
 }
 
-// Forget signs the browser out of the account.
+// Forget signs the browser out of the account. The path has to match the one
+// Keep wrote, or the browser deletes nothing and keeps the session it has.
 func Forget(res *web.Response) *web.Response {
-	return res.WithoutCookie(CookieName)
+	session := cookie.Forget(CookieName)
+	session.Path = "/"
+
+	return res.WithCookie(session)
 }
 
 // Token returns the access token the request carries, or nil when it carries
