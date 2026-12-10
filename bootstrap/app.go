@@ -41,6 +41,12 @@ func Options() laravel.Options {
 	// como un solo visitante.
 	var trustedProxies []string
 
+	// TRUSTED_HOSTS nombra los dos hosts del mismo proceso: el de la API y el del
+	// backoffice. Sin la lista, TrustHosts solo confía en el host de APP_URL y en
+	// sus subdominios, y admin-tienda.asbel.dev no es subdominio de
+	// api-tienda.asbel.dev: el backoffice entero contestaría 400.
+	var trustedHosts []string
+
 	return laravel.Options{
 		Routes: laravel.Routes{
 			Web:      routes.Web,
@@ -52,6 +58,7 @@ func Options() laravel.Options {
 		Configure: func(cfg *config.Config, env *config.Env) {
 			corsOrigins = list(env, "CORS_ALLOWED_ORIGINS")
 			trustedProxies = list(env, "TRUSTED_PROXIES")
+			trustedHosts = list(env, "TRUSTED_HOSTS")
 
 			// Los respaldos tienen su propio disco para que db:backup no sepa si
 			// escribe en una carpeta o en un bucket. Sin montura, nadie los
@@ -62,6 +69,12 @@ func Options() laravel.Options {
 		},
 		Middleware: func(m *laravel.Middleware, cfg *config.Config) {
 			m.Proxies = trustedProxies
+
+			// Vacío se queda con la regla por omisión, que es la que sirve en
+			// desarrollo y en las pruebas.
+			if len(trustedHosts) > 0 {
+				m.Replace(middleware.TrustHosts{Hosts: trustedHosts})
+			}
 
 			// La sesión de la vitrina la escriben rutas de la API, fuera del grupo
 			// web que cifra las cookies, así que el grupo web tampoco debe

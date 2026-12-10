@@ -111,6 +111,11 @@ SERVER_PORT=8000
 # de /api/orders y de las puertas de la cuenta se vuelven límites globales.
 TRUSTED_PROXIES=127.0.0.1,::1
 
+# Los dos nombres del mismo proceso. Vacío solo confía en el host de APP_URL y
+# sus subdominios, y admin-tienda no es subdominio de api-tienda: el backoffice
+# entero contestaría 400 Bad Request.
+TRUSTED_HOSTS=api-tienda.asbel.dev,admin-tienda.asbel.dev
+
 # La vitrina corre en Cloudflare, en otro host, así que su origen va nombrado.
 # Con la lista puesta la API permite credenciales, que es lo que deja viajar la
 # cookie de la sesión del cliente entre los dos subdominios.

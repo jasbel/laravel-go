@@ -78,7 +78,9 @@ install -d -o hilo -g hilo -m 755 /srv/hilo /srv/hilo/storage
 # La base de datos vive fuera del directorio del código, para que un despliegue
 # que reemplace la aplicación no pueda tocarla.
 install -d -o hilo -g hilo -m 750 /var/lib/hilo
-install -d -o root -g root -m 755 /var/log/caddy
+# Del usuario con el que corre Caddy, no de root: el Caddyfile escribe un log por
+# nombre, y sobre un directorio de root el servicio no puede ni crear el archivo.
+install -d -o caddy -g caddy -m 755 /var/log/caddy
 
 echo "==> Configuración"
 install -m 644 "$here/systemd/"*.service /etc/systemd/system/

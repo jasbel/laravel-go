@@ -6,4 +6,5 @@ var All = []laravel.Command{
 	&PruneDrafts{},
 	&PruneTokens{},
 	&BackupDB{},
+	&CreateUser{},
 }

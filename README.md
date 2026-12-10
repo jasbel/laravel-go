@@ -147,6 +147,7 @@ Los importes viajan como texto con dos decimales (`"149.00"`).
 | `R2_PUBLIC_BUCKET`, `R2_PUBLIC_URL` | vacío | El bucket de las fotos del catálogo y el dominio que las sirve, que además es la base de sus URLs. |
 | `R2_PRIVATE_BUCKET` | vacío | El bucket de los comprobantes de pago; nadie lo lee de fuera. |
 | `R2_BACKUPS_BUCKET` | vacío | El bucket donde `db:backup` deja las copias de la base. |
+| `TRUSTED_HOSTS` | vacío | Los hosts con los que la aplicación contesta. Vacío significa el de `APP_URL` y sus subdominios; en producción hay que nombrar los dos (API y backoffice), porque ninguno es subdominio del otro y lo que no está en la lista recibe un 400. |
 | `CORS_ALLOWED_ORIGINS` | vacío | Los orígenes que pueden llamar a la API desde el navegador. Vacío cuando comparte dominio con la vitrina; con la lista puesta la API permite credenciales, que es lo que deja viajar la cookie de la sesión. |
 | `STOREFRONT_URL` | `APP_URL` | El dominio de la vitrina, al que apuntan los correos y los dos puentes de los enlaces. |
 | `PUBLIC_API_BASE_URL` (en `vitrina/`) | vacío | A dónde llama la vitrina, tanto desde el servidor como desde el navegador. Vacío significa el mismo origen, que es como corre en desarrollo. **Se incrusta al compilar.** |
@@ -172,3 +173,6 @@ go vet ./... && gofmt -l .
 npm run check                     # lint, formato y tipos del backoffice
 npm --prefix vitrina run check    # tipos de la vitrina
 ```
+
+
+agregar anseble si para futuro nos va bien

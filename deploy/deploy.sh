@@ -61,8 +61,11 @@ rsync -a --delete "$staging/public/" /srv/hilo/public/
 chown -R hilo:hilo /srv/hilo/public
 
 # Las migraciones corren con el binario nuevo, antes de que atienda peticiones.
+# --force, no -n: en producción el comando pregunta, y sin preguntas la respuesta
+# por omisión es «no», así que un despliegue se instalaba sin migrar. Además es
+# lo que crea la base la primera vez, cuando el archivo todavía no existe.
 mv /srv/hilo/app.new /srv/hilo/app
-sudo -u hilo env -C /srv/hilo /srv/hilo/app migrate -n
+sudo -u hilo env -C /srv/hilo /srv/hilo/app migrate --force
 
 systemctl restart hilo-api hilo-worker hilo-scheduler
 rm -rf "$staging"
