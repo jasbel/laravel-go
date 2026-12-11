@@ -15,12 +15,13 @@ import (
 	"app/models"
 )
 
-// Customer is who an order is for. UserID, CI and City are empty for the
-// visitors who buy without an account, which the store still allows.
+// Customer is who an order is for. The phone is what identifies them; Email is
+// empty for the many customers who don't have one, and UserID, CI and City are
+// empty for the visitors who buy without an account, which the store allows.
 type Customer struct {
 	Name   string
+	Phone  string
 	Email  string
-	Phone  *string
 	UserID *int64
 	CI     *string
 	City   *string
@@ -36,12 +37,15 @@ type Line struct {
 // the order with the secret token its customer needs to see and pay it.
 func PlaceOrder(ctx context.Context, customer Customer, lines []Line) (models.Order, string, error) {
 	token, tokenHash := models.NewToken()
+	// The phone is stored as its eight digits so that looking an order up by it
+	// doesn't depend on how the customer typed it that day.
+	phone := models.NormalizePhone(customer.Phone)
 	order := models.Order{
 		Status:        models.OrderPending,
 		UserID:        customer.UserID,
 		CustomerName:  customer.Name,
 		CustomerEmail: customer.Email,
-		CustomerPhone: customer.Phone,
+		CustomerPhone: &phone,
 		CustomerCI:    customer.CI,
 		CustomerCity:  customer.City,
 		Currency:      "BOB",
@@ -71,6 +75,18 @@ func PlaceOrder(ctx context.Context, customer Customer, lines []Line) (models.Or
 	notifyOrderPlaced(ctx, &order, token)
 
 	return order, token, nil
+}
+
+// ReissueToken hands the customer a new secret token for an order whose link
+// they lost. Only the hash of the old one was ever stored, so there is nothing
+// to resend: the order gets a new key, and the previous link stops working.
+func ReissueToken(ctx context.Context, order *models.Order) (string, error) {
+	token, hash := models.NewToken()
+	if err := model.Update(ctx, order, db.Values{"token_hash": hash}); err != nil {
+		return "", err
+	}
+
+	return token, nil
 }
 
 // CancelOrder gives the reserved stock back once an order will never be paid.

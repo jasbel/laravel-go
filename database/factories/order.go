@@ -1,6 +1,8 @@
 package factories
 
 import (
+	"strconv"
+
 	"go.laravel.com/factory"
 	"go.laravel.com/numeric"
 
@@ -10,9 +12,11 @@ import (
 // Order makes a pending order with its secret token. Tests add its items through the checkout API.
 var Order = factory.New(func(fake *factory.Faker) models.Order {
 	_, hash := models.NewToken()
+	phone := strconv.Itoa(fake.Number(60000000, 79999999))
 
 	return models.Order{
 		CustomerName:  fake.Name(),
+		CustomerPhone: &phone,
 		CustomerEmail: fake.Email(),
 		Currency:      "BOB",
 		TokenHash:     hash,

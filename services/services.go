@@ -34,6 +34,9 @@ type Services struct {
 	// StorefrontURL es el origen público de la vitrina, para los enlaces de los
 	// correos de los clientes.
 	StorefrontURL string
+	// StoreWhatsApp es el número por el que la tienda atiende, en dígitos y con
+	// el código de país (59170712345); vacío significa que no se ofrece.
+	StoreWhatsApp string
 	// AssetBase es el origen de las fotos del catálogo: /storage mientras el disco
 	// público es una carpeta del servidor, o el dominio de R2 en producción.
 	AssetBase string
@@ -46,6 +49,7 @@ func New(env *config.Env, app *laravel.App) Services {
 		WebhookSecret: env.String("QR_WEBHOOK_SECRET", ""),
 		AdminEmail:    env.String("ADMIN_EMAIL", ""),
 		StorefrontURL: env.String("STOREFRONT_URL", env.String("APP_URL", "http://localhost:8000")),
+		StoreWhatsApp: env.String("STORE_WHATSAPP", ""),
 		AssetBase:     strings.TrimSuffix(env.String("R2_PUBLIC_URL", "/storage"), "/"),
 	}
 

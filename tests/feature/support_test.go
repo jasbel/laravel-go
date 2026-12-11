@@ -69,13 +69,18 @@ func placeOrder(client *laraveltest.Client, lines ...actions.Line) placedOrder {
 // placeOrderFor buys under one address, which is what links a guest order to an
 // account once that address is verified.
 func placeOrderFor(client *laraveltest.Client, email string, lines ...actions.Line) placedOrder {
+	return checkout(client, map[string]any{"name": "Ana Pérez", "phone": "70712345", "email": email}, lines...)
+}
+
+// checkout posts the checkout form as the storefront sends it.
+func checkout(client *laraveltest.Client, customer map[string]any, lines ...actions.Line) placedOrder {
 	items := make([]map[string]any, len(lines))
 	for i, line := range lines {
 		items[i] = map[string]any{"variant_id": line.VariantID, "quantity": line.Quantity}
 	}
 
 	return client.PostJSON("/api/orders", map[string]any{
-		"customer": map[string]any{"name": "Ana Pérez", "email": email},
+		"customer": customer,
 		"items":    items,
 	}).AssertCreated().JSON[placedOrder]()
 }

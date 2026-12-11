@@ -66,8 +66,8 @@ export default function Checkout() {
             const placed = await placeOrder({
                 customer: {
                     name: text(data, 'name'),
-                    email: text(data, 'email'),
-                    phone: text(data, 'phone') || undefined,
+                    phone: text(data, 'phone'),
+                    email: text(data, 'email') || undefined,
                 },
                 items: lines.map((line) => ({ variant_id: line.variantId, quantity: line.quantity })),
             });
@@ -95,11 +95,11 @@ export default function Checkout() {
                     </p>
                 ) : (
                     <p className="mt-2 text-ink-soft">
-                        No necesitas cuenta: te llegará el estado del pago a tu correo. Si ya tienes una,{' '}
+                        No necesitas cuenta. Con tu nombre y tu número basta: con ellos encuentras tu pedido cuando quieras. Si ya tienes cuenta,{' '}
                         <a href="/cuenta/ingresar?seguir=/checkout" className="font-semibold underline underline-offset-4 hover:text-thread-dark">
                             ingresa
                         </a>{' '}
-                        y guardamos el pedido ahí.
+                        y lo guardamos ahí.
                     </p>
                 )}
 
@@ -111,7 +111,7 @@ export default function Checkout() {
 
                 <form ref={form} onSubmit={(event) => void (event.preventDefault(), submit())} noValidate className="mt-6 space-y-5">
                     <Field
-                        label="Nombre y apellido"
+                        label="¿Cómo te llamas?"
                         name="name"
                         defaultValue={customer ? [customer.name, customer.last_name].filter(Boolean).join(' ') : ''}
                         error={problem.fields.name}
@@ -120,24 +120,28 @@ export default function Checkout() {
                         placeholder="Ana Pérez"
                     />
                     <Field
+                        label="¿A qué WhatsApp te escribimos?"
+                        name="phone"
+                        type="tel"
+                        inputMode="numeric"
+                        maxLength={16}
+                        defaultValue={customer?.phone ?? ''}
+                        error={problem.fields.phone}
+                        hint="Ocho dígitos, el número de tu WhatsApp."
+                        required
+                        autoComplete="tel"
+                        placeholder="70712345"
+                    />
+                    <Field
                         label="Correo"
                         name="email"
                         type="email"
+                        optional
                         defaultValue={customer?.email ?? ''}
                         error={problem.fields.email}
-                        required
+                        hint="Si no tienes correo, no hay problema."
                         autoComplete="email"
                         placeholder="ana@ejemplo.com"
-                    />
-                    <Field
-                        label="Teléfono"
-                        name="phone"
-                        type="tel"
-                        optional
-                        defaultValue={customer?.phone ?? ''}
-                        error={problem.fields.phone}
-                        autoComplete="tel"
-                        placeholder="70712345"
                     />
 
                     <button type="submit" disabled={sending} className="btn btn-primary w-full sm:w-auto">

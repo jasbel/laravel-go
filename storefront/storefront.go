@@ -91,6 +91,7 @@ func NewProduct(ctx context.Context, product models.Product) Product {
 
 type Customer struct {
 	Name  string `json:"name"`
+	Phone string `json:"phone"`
 	Email string `json:"email"`
 }
 
@@ -133,13 +134,18 @@ type Order struct {
 
 // NewOrder needs the order with its items (and their products) and its payments loaded.
 func NewOrder(ctx context.Context, order models.Order) Order {
+	customer := Customer{Name: order.CustomerName, Email: order.CustomerEmail}
+	if order.CustomerPhone != nil {
+		customer.Phone = *order.CustomerPhone
+	}
+
 	page := Order{
 		ID:       order.ID,
 		Code:     order.Code(),
 		Status:   order.Status,
 		Total:    money(order.Total),
 		Currency: order.Currency,
-		Customer: Customer{Name: order.CustomerName, Email: order.CustomerEmail},
+		Customer: customer,
 		Items:    []Item{},
 		PlacedAt: order.CreatedAt,
 	}

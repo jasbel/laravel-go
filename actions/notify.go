@@ -14,9 +14,14 @@ import (
 
 // The email of each step of an order's life. A mail provider's hiccup must
 // never fail the order or the payment it announces, so every failure is logged
-// and the business flow carries on.
+// and the business flow carries on. An order without an address is ordinary,
+// not a failure: its customer follows the order from their phone instead.
 
 func notifyOrderPlaced(ctx context.Context, order *models.Order, token string) {
+	if order.CustomerEmail == "" {
+		return
+	}
+
 	if err := mail.Queue(ctx, mails.OrderPlaced{
 		Order:    *order,
 		Token:    token,
@@ -27,6 +32,10 @@ func notifyOrderPlaced(ctx context.Context, order *models.Order, token string) {
 }
 
 func notifyOrderPaid(ctx context.Context, order *models.Order) {
+	if order.CustomerEmail == "" {
+		return
+	}
+
 	if err := mail.Queue(ctx, mails.OrderPaid{Order: *order, StoreURL: services.From(ctx).StorefrontURL}); err != nil {
 		slog.ErrorContext(ctx, "The payment confirmation could not be queued.", "order_id", order.ID, "error", err)
 	}
@@ -68,6 +77,9 @@ func notifyPaymentRejected(ctx context.Context, payment *models.Payment, reason 
 	order, err := model.Find[models.Order](ctx, payment.OrderID)
 	if err != nil {
 		slog.ErrorContext(ctx, "The rejection email could not read its order.", "payment_id", payment.ID, "error", err)
+		return
+	}
+	if order.CustomerEmail == "" {
 		return
 	}
 

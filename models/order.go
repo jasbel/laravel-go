@@ -6,6 +6,7 @@ import (
 	"crypto/subtle"
 	"encoding/hex"
 	"fmt"
+	"strconv"
 	"time"
 
 	"go.laravel.com/numeric"
@@ -48,6 +49,17 @@ func (o *Order) BelongsTo(user *User) bool {
 
 func (o Order) Code() string {
 	return fmt.Sprintf("PED-%06d", o.ID)
+}
+
+// OrderID reads back the order a code names, however the customer copied it:
+// «PED-000123», «ped 123» or just «123». Zero means it names no order.
+func OrderID(code string) int64 {
+	id, err := strconv.ParseInt(onlyDigits(code), 10, 64)
+	if err != nil {
+		return 0
+	}
+
+	return id
 }
 
 func (o *Order) IsPending() bool {

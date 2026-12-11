@@ -81,15 +81,19 @@
         line-height: 1.25;
     }
 
+    /* Los clientes de la tienda son gente mayor que compra desde el teléfono:
+       los campos y los botones llegan a los 48 px que el dedo necesita, y el
+       texto se lee sin acercar la pantalla. */
     .btn {
         display: inline-flex;
+        min-height: 3rem;
         cursor: pointer;
         align-items: center;
         justify-content: center;
         gap: 0.5rem;
         border: 1px solid transparent;
         padding: 0.75rem 1.25rem;
-        font-size: 0.875rem;
+        font-size: 1rem;
         font-weight: 600;
         line-height: 1.25;
         transition:
@@ -134,10 +138,11 @@
 
     .input {
         width: 100%;
+        min-height: 3rem;
         border: 1px solid color-mix(in srgb, var(--color-ink) 22%, transparent);
         background-color: var(--color-paper);
-        padding: 0.625rem 0.875rem;
-        font-size: 0.9375rem;
+        padding: 0.75rem 1rem;
+        font-size: 1rem;
         color: var(--color-ink);
         outline: none;
         transition:

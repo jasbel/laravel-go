@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowRight, BadgeCheck, Clock3, FileText, LoaderCircle, QrCode, ShieldCheck, XCircle } from 'lucide-react';
+import { ArrowRight, BadgeCheck, Clock3, FileText, LoaderCircle, MessageCircle, QrCode, ShieldCheck, XCircle } from 'lucide-react';
 import QRCode from 'qrcode';
 import { knownAccount, orderStatus, requestQr, uploadVoucher } from '../../lib/client';
 import { ApiError } from '../../lib/errors';
-import { asset, money } from '../../lib/format';
+import { asset, money, whatsappLink } from '../../lib/format';
 import Thumbnail from './Thumbnail';
 import type { Order } from '../../lib/types';
 
@@ -139,10 +139,10 @@ export default function Payment({ id, order: initial, token = '' }: Props) {
             <div className="mx-auto max-w-xl px-6 py-24 text-center">
                 <h1 className="font-display text-4xl font-extrabold tracking-tight">No encontramos este pedido</h1>
                 <p className="mt-3 text-ink-soft">
-                    {signedIn ? 'Este pedido no está en tu cuenta.' : 'Ingresa a tu cuenta, o abre el enlace que te enviamos por correo.'}
+                    {signedIn ? 'Este pedido no está en tu cuenta.' : 'Búscalo con tu número de WhatsApp y el código del pedido.'}
                 </p>
-                <a href={signedIn ? '/pedidos' : '/cuenta/ingresar'} className="btn btn-primary mt-8">
-                    {signedIn ? 'Ver mis pedidos' : 'Ingresar'}
+                <a href={signedIn ? '/pedidos' : '/pedidos/buscar'} className="btn btn-primary mt-8">
+                    {signedIn ? 'Ver mis pedidos' : 'Buscar mi pedido'}
                 </a>
             </div>
         );
@@ -151,6 +151,10 @@ export default function Payment({ id, order: initial, token = '' }: Props) {
     if (!order) {
         return <p className="px-6 py-24 text-center text-ink-soft">Abriendo tu pedido…</p>;
     }
+
+    // Para la mayoría de los clientes de la tienda, WhatsApp es el camino que
+    // ya conocen cuando algo no sale como esperaban.
+    const help = whatsappLink(`Hola, soy ${order.customer.name}. Mi pedido es ${order.code}.`);
 
     const expires = payment?.expires_at ? Date.parse(payment.expires_at) : 0;
     const left = clock === null ? 0 : Math.max(0, expires - clock);
@@ -178,8 +182,17 @@ export default function Payment({ id, order: initial, token = '' }: Props) {
                     ))}
                 </ul>
                 <p className="mt-4 text-sm text-ink-soft">
-                    Para {order.customer.name} · {order.customer.email}
+                    Para {order.customer.name}
+                    {order.customer.phone && ` · ${order.customer.phone}`}
+                    {order.customer.email && ` · ${order.customer.email}`}
                 </p>
+
+                {help && (
+                    <a href={help} target="_blank" rel="noreferrer" className="btn btn-secondary mt-5 w-full">
+                        <MessageCircle className="size-5" aria-hidden />
+                        Escríbenos por WhatsApp
+                    </a>
+                )}
             </aside>
 
             <section>
@@ -205,16 +218,22 @@ export default function Payment({ id, order: initial, token = '' }: Props) {
 
                 {order.status === 'paid' && !signedIn && (
                     <div className="seam mt-6 bg-denim/8 px-5 py-4">
-                        <h3 className="font-display text-lg font-bold">Guarda este pedido en una cuenta</h3>
+                        <h3 className="font-display text-lg font-bold">Para volver a ver este pedido</h3>
                         <p className="mt-1 text-sm text-ink-soft">
-                            Así lo vuelves a ver desde cualquier teléfono, sin depender del enlace de tu correo.
+                            Anota su código, <strong className="text-ink">{order.code}</strong>. Con él y tu número de WhatsApp lo encuentras desde{' '}
+                            <a href="/pedidos/buscar" className="font-semibold underline underline-offset-4 hover:text-thread-dark">
+                                Buscar mi pedido
+                            </a>
+                            .
                         </p>
-                        <a
-                            href={`/cuenta/registro?correo=${encodeURIComponent(order.customer.email)}`}
-                            className="mt-2 inline-block text-sm font-semibold underline underline-offset-4 hover:text-thread-dark"
-                        >
-                            Crear mi cuenta
-                        </a>
+                        {order.customer.email && (
+                            <a
+                                href={`/cuenta/registro?correo=${encodeURIComponent(order.customer.email)}`}
+                                className="mt-2 inline-block text-sm font-semibold underline underline-offset-4 hover:text-thread-dark"
+                            >
+                                O crea tu cuenta y lo guardamos ahí
+                            </a>
+                        )}
                     </div>
                 )}
 

@@ -9,4 +9,9 @@ interface ImportMetaEnv {
     readonly PUBLIC_API_BASE_URL?: string;
     /** Name of the store shown in the header. */
     readonly PUBLIC_STORE_NAME?: string;
+    /**
+     * The store's WhatsApp number, in digits and with the country code
+     * (59170712345). Empty hides every button that would write to the store.
+     */
+    readonly PUBLIC_STORE_WHATSAPP?: string;
 }

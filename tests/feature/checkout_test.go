@@ -4,11 +4,14 @@ import (
 	"fmt"
 	"testing"
 
+	"go.laravel.com/mail"
+	"go.laravel.com/mailtest"
 	"go.laravel.com/model"
 	"go.laravel.com/numeric"
 
 	"app/actions"
 	"app/database/factories"
+	"app/mails"
 	"app/models"
 	"app/tests"
 )
@@ -57,14 +60,63 @@ func TestAnOrderNeedsItsItems(t *testing.T) {
 	client := tests.New(t)
 
 	client.PostJSON("/api/orders", map[string]any{
-		"customer": map[string]any{"name": "Ana", "email": "ana@example.com"},
+		"customer": map[string]any{"name": "Ana", "phone": "70712345", "email": "ana@example.com"},
 		"items":    []any{},
 	}).AssertUnprocessable().AssertInvalid("items")
 
 	client.PostJSON("/api/orders", map[string]any{
-		"customer": map[string]any{"name": "Ana", "email": "no-es-un-correo"},
+		"customer": map[string]any{"name": "Ana", "phone": "70712345", "email": "no-es-un-correo"},
 		"items":    []any{map[string]any{"variant_id": 1, "quantity": 1}},
 	}).AssertUnprocessable().AssertInvalid("customer.email")
+}
+
+func TestAnOrderNeedsAPhone(t *testing.T) {
+	client := tests.New(t)
+	variant := shirt(client)
+	items := []any{map[string]any{"variant_id": variant.ID, "quantity": 1}}
+
+	client.PostJSON("/api/orders", map[string]any{
+		"customer": map[string]any{"name": "Ana", "email": "ana@example.com"},
+		"items":    items,
+	}).AssertUnprocessable().AssertInvalid("customer.phone")
+
+	client.PostJSON("/api/orders", map[string]any{
+		"customer": map[string]any{"name": "Ana", "phone": "7071234"},
+		"items":    items,
+	}).AssertUnprocessable().AssertInvalid("customer.phone")
+}
+
+// Most customers of the store have no email: they follow the order from their
+// phone, so the checkout must take them and must not try to write to nobody.
+func TestACustomerBuysWithoutAnEmail(t *testing.T) {
+	client := tests.New(t)
+	emails := mailtest.New(client)
+	variant := shirt(client)
+
+	placed := checkout(client, map[string]any{"name": "Rosa Quispe", "phone": "+591 707-12345"},
+		actions.Line{VariantID: variant.ID, Quantity: 1})
+
+	order := storedOrder(t, client, placed.Order.ID)
+	if order.CustomerEmail != "" {
+		t.Errorf("got email %q, want none", order.CustomerEmail)
+	}
+	if order.CustomerPhone == nil || *order.CustomerPhone != "70712345" {
+		t.Errorf("got phone %v, want it stored as its eight digits", order.CustomerPhone)
+	}
+
+	emails.AssertQueuedTimes[mails.OrderPlaced](0)
+}
+
+func TestABuyerWithAnEmailStillGetsTheirOrder(t *testing.T) {
+	client := tests.New(t)
+	emails := mailtest.New(client)
+	variant := shirt(client)
+
+	placeOrder(client, actions.Line{VariantID: variant.ID, Quantity: 1})
+
+	emails.AssertQueued(func(m mails.OrderPlaced, email mail.QueuedEmail) bool {
+		return m.Token != "" && email.HasTo("ana@example.com")
+	})
 }
 
 func TestStockLimitsAnOrder(t *testing.T) {
@@ -73,7 +125,7 @@ func TestStockLimitsAnOrder(t *testing.T) {
 	shirt, variants := product(client, category, "100.00", 1, "M")
 
 	res := client.PostJSON("/api/orders", map[string]any{
-		"customer": map[string]any{"name": "Ana", "email": "ana@example.com"},
+		"customer": map[string]any{"name": "Ana", "phone": "70712345", "email": "ana@example.com"},
 		"items":    []any{map[string]any{"variant_id": variants[0].ID, "quantity": 2}},
 	}).AssertUnprocessable()
 
@@ -126,7 +178,7 @@ func TestPricesComeFromTheStoreNotTheCustomer(t *testing.T) {
 
 	// A customer may send prices of their own; the order still costs what the store says.
 	placed := client.PostJSON("/api/orders", map[string]any{
-		"customer": map[string]any{"name": "Ana", "email": "ana@example.com"},
+		"customer": map[string]any{"name": "Ana", "phone": "70712345", "email": "ana@example.com"},
 		"items":    []any{map[string]any{"variant_id": variants[0].ID, "quantity": 1, "unit_price": "1.00", "price": "0"}},
 	}).AssertCreated().JSON[placedOrder]()
 

@@ -15,17 +15,20 @@ import (
 	"app/storefront"
 )
 
+// Customer is who the storefront says is buying. The phone is the one piece
+// that identifies them: most customers of the store have no email, and reach
+// the store through WhatsApp.
 type Customer struct {
 	Name  string  `json:"name"`
-	Email string  `json:"email" transform:"lowercase"`
-	Phone *string `json:"phone"`
+	Phone string  `json:"phone"`
+	Email *string `json:"email" transform:"lowercase"`
 }
 
 func (c *Customer) Rules() validation.Rules {
 	return validation.For(c,
 		rule.Field(&c.Name, rules.Required, rules.MaxChars(255)).Label("el nombre"),
-		rule.Field(&c.Email, rules.Required, rules.Email).Label("el correo"),
-		rule.Field(&c.Phone, rules.MaxChars(30)).Label("el teléfono"),
+		rule.Field(&c.Phone, rules.Required, rules.Phone).Label("el teléfono"),
+		rule.Field(&c.Email, rules.Email).Label("el correo"),
 	)
 }
 
@@ -64,8 +67,10 @@ func Store(r *web.Request) *web.Response {
 
 	customer := actions.Customer{
 		Name:  form.Customer.Name,
-		Email: form.Customer.Email,
 		Phone: form.Customer.Phone,
+	}
+	if form.Customer.Email != nil {
+		customer.Email = *form.Customer.Email
 	}
 
 	// An account is optional: a visitor still buys with the form alone. When the
@@ -79,8 +84,8 @@ func Store(r *web.Request) *web.Response {
 		customer.UserID = &buyer.ID
 		customer.CI = buyer.CI
 		customer.City = buyer.City
-		if customer.Phone == nil {
-			customer.Phone = buyer.Phone
+		if customer.Email == "" {
+			customer.Email = buyer.Email
 		}
 	}
 

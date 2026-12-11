@@ -9,6 +9,8 @@ import (
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
+
+	"app/models"
 )
 
 // Fail reports, as an error a handler or a helper can return, a problem with one
@@ -56,10 +58,10 @@ func MaxKB(max int) validation.Rule {
 }
 
 // Phone accepts a Bolivian number: eight digits, which the customer may write
-// with spaces, dashes or the +591 prefix.
+// with spaces, dashes or the +591 prefix. It reads the number the same way the
+// store stores it, so what passes here is what gets saved.
 var Phone rule.Func = func(_ context.Context, field validation.Field) error {
-	digits := strings.TrimPrefix(onlyDigits(field.String()), "591")
-	if len(digits) != 8 {
+	if digits := models.NormalizePhone(field.String()); len(digits) != 8 {
 		return field.Fail(":Attribute debe tener ocho dígitos, como 70712345.")
 	}
 

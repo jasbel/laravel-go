@@ -111,8 +111,13 @@ func VerifyEmail(ctx context.Context, user *models.User) error {
 
 // claimOrders gives the customer the guest orders placed with their address.
 // Only a verified address may claim them: otherwise anyone would take another
-// person's orders by registering with their email.
+// person's orders by registering with their email. Orders bought without an
+// address belong to nobody and are never claimed.
 func claimOrders(ctx context.Context, user *models.User) error {
+	if user.Email == "" {
+		return nil
+	}
+
 	_, err := model.Query[models.Order]().
 		WhereEq("customer_email", user.Email).
 		WhereNull("user_id").

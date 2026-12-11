@@ -1,5 +1,5 @@
 import { ApiError } from './errors';
-import type { Account, CheckoutInput, Order, OrderCard, Payment, PlacedOrder, ProfileInput, RegisterInput } from './types';
+import type { Account, CheckoutInput, FoundOrder, Order, OrderCard, Payment, PlacedOrder, ProfileInput, RegisterInput } from './types';
 
 const base = import.meta.env.PUBLIC_API_BASE_URL ?? '';
 
@@ -45,6 +45,15 @@ async function call<T>(path: string, { method = 'GET', body, token }: Options = 
 
 export function placeOrder(input: CheckoutInput): Promise<PlacedOrder> {
     return call<PlacedOrder>('/api/orders', { method: 'POST', body: JSON.stringify(input) });
+}
+
+/**
+ * Finds an order again from the number it was bought with and its code. The
+ * store kept only the hash of the old link, so what comes back is a new token:
+ * the link the customer had before stops working.
+ */
+export function findOrder(phone: string, code: string): Promise<FoundOrder> {
+    return call<FoundOrder>('/api/orders/find', { method: 'POST', body: JSON.stringify({ phone, code }) });
 }
 
 export function orderStatus(id: number, token: string): Promise<Order> {

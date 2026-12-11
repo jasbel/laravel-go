@@ -110,11 +110,16 @@ export default function OrderHistory() {
                 <p className="mt-3 text-ink-soft">
                     {signedIn
                         ? 'Cuando compres, tu pedido aparece en tu cuenta.'
-                        : 'Cuando compres, tu pedido aparece en este navegador. Con una cuenta lo verías desde cualquier teléfono.'}
+                        : 'Cuando compres, tu pedido aparece en este navegador. Si compraste desde otro teléfono, búscalo con tu número.'}
                 </p>
                 <a href="/productos" className="btn btn-primary mt-8">
                     Ver la tienda
                 </a>
+                {!signedIn && (
+                    <a href="/pedidos/buscar" className="btn btn-secondary mt-3 ml-3">
+                        Buscar mi pedido
+                    </a>
+                )}
             </div>
         );
     }
@@ -124,11 +129,11 @@ export default function OrderHistory() {
             <h1 className="font-display text-4xl font-extrabold tracking-tight">Mis pedidos</h1>
             {!signedIn && (
                 <p className="mt-3 text-sm text-ink-soft">
-                    Estos son los pedidos de este navegador.{' '}
-                    <a href="/cuenta/registro" className="font-semibold underline underline-offset-4 hover:text-thread-dark">
-                        Crea una cuenta
-                    </a>{' '}
-                    para verlos desde cualquier teléfono.
+                    Estos son los pedidos de este navegador. ¿Falta alguno?{' '}
+                    <a href="/pedidos/buscar" className="font-semibold underline underline-offset-4 hover:text-thread-dark">
+                        Búscalo con tu número
+                    </a>
+                    .
                 </p>
             )}
             <ul className="mt-6 divide-y divide-ink/15 border-y border-ink/15">

@@ -24,6 +24,17 @@ export function asset(path: string | null | undefined): string {
     return /^https?:\/\//.test(path) ? path : `${import.meta.env.PUBLIC_API_BASE_URL ?? ''}${path}`;
 }
 
+/**
+ * Opens WhatsApp with the message already written, which is how most customers
+ * of this store reach it. Returns null when the store set no number, so the
+ * buttons that offer it simply don't appear.
+ */
+export function whatsappLink(message: string): string | null {
+    const number = import.meta.env.PUBLIC_STORE_WHATSAPP?.replace(/\D/g, '');
+
+    return number ? `https://wa.me/${number}?text=${encodeURIComponent(message)}` : null;
+}
+
 export const paymentLabels: Record<Payment['status'], string> = {
     pending: 'Esperando tu pago',
     review: 'Comprobante en revisión',

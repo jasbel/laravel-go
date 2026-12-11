@@ -18,6 +18,7 @@ import (
 	"app/handlers/customerpasswords"
 	"app/handlers/customersessions"
 	"app/handlers/emailverifications"
+	"app/handlers/orderlookup"
 	"app/handlers/qrpayments"
 	"app/handlers/registrations"
 	"app/handlers/vouchers"
@@ -33,6 +34,12 @@ func API(route *routing.Router, cfg *config.Config) {
 		// Anyone can reserve stock until the sweep cancels it, so a burst of
 		// orders is capped per client and per hour.
 		Middleware(middleware.ThrottlePerMinute(10).WithLimits(rate.PerHour(30)).WithBucket("orders"))
+
+	// Finding a lost order is the door of a customer who has no account and no
+	// email, so it is also the door worth throttling hardest: the phone and the
+	// code are a modest secret, and what they buy is the order's link.
+	route.Post("/orders/find", orderlookup.Store).
+		Middleware(middleware.ThrottlePerMinute(3).WithLimits(rate.PerHour(10)).WithBucket("order-find"))
 
 	// Everything about one order needs the secret token its customer received,
 	// or the account that placed it.

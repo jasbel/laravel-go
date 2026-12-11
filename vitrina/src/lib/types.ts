@@ -55,7 +55,7 @@ export type Order = {
     status: OrderStatus;
     total: string;
     currency: string;
-    customer: { name: string; email: string };
+    customer: { name: string; phone: string; email: string };
     items: {
         product_name: string;
         /** Category of the product, which decides how it is drawn without a photo. */
@@ -75,9 +75,13 @@ export type Order = {
 export type PlacedOrder = { order: Order; token: string };
 
 export type CheckoutInput = {
-    customer: { name: string; email: string; phone?: string };
+    /** The phone identifies the customer; most of them have no email at all. */
+    customer: { name: string; phone: string; email?: string };
     items: { variant_id: number; quantity: number }[];
 };
+
+/** The order a customer found again, with the new key to it. */
+export type FoundOrder = { id: number; token: string };
 
 export type Account = {
     name: string;

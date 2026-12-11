@@ -78,14 +78,16 @@ export default function Show({ order }: { order: Order }) {
                                 <dt className="text-ink-soft">Nombre</dt>
                                 <dd className="font-semibold">{order.customer_name}</dd>
                             </div>
-                            <div className="flex justify-between gap-4">
-                                <dt className="text-ink-soft">Correo</dt>
-                                <dd className="font-semibold">{order.customer_email}</dd>
-                            </div>
                             {order.customer_phone && (
                                 <div className="flex justify-between gap-4">
                                     <dt className="text-ink-soft">Teléfono</dt>
                                     <dd className="font-semibold">{order.customer_phone}</dd>
+                                </div>
+                            )}
+                            {order.customer_email && (
+                                <div className="flex justify-between gap-4">
+                                    <dt className="text-ink-soft">Correo</dt>
+                                    <dd className="font-semibold">{order.customer_email}</dd>
                                 </div>
                             )}
                             {order.customer_ci && (

@@ -61,7 +61,11 @@ export default function Index({ orders, status }: { orders: Order[]; status: '' 
                                 </Cell>
                                 <Cell>
                                     <span className="block font-semibold">{order.customer_name}</span>
-                                    <span className="block text-xs text-ink-soft">{order.customer_email}</span>
+                                    {/* El teléfono es con lo que se contacta a casi todos los
+                                        clientes; el correo solo lo dejan algunos. */}
+                                    <span className="block text-xs text-ink-soft">
+                                        {order.customer_phone ?? order.customer_email}
+                                    </span>
                                 </Cell>
                                 <Cell className="tabular-nums">{money(order.total)}</Cell>
                                 <Cell>
