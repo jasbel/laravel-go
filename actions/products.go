@@ -26,6 +26,7 @@ type ProductDetails struct {
 	CategoryID  int64
 	Description *string
 	Price       numeric.Decimal
+	DozenPrice  numeric.Decimal
 	Active      bool
 	Sizes       []Size
 }
@@ -49,6 +50,7 @@ func PublishProduct(ctx context.Context, product *models.Product, details Produc
 		product.CategoryID = details.CategoryID
 		product.Description = details.Description
 		product.Price = details.Price.Round(2)
+		product.DozenPrice = details.DozenPrice.Round(2)
 		product.Active = details.Active
 		product.Status = models.ProductPublished
 

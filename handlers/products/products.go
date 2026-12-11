@@ -38,6 +38,7 @@ type ProductForm struct {
 	CategoryID    int64           `json:"category_id"`
 	Description   *string         `json:"description"`
 	Price         numeric.Decimal `json:"price"`
+	DozenPrice    numeric.Decimal `json:"dozen_price"`
 	Active        bool            `json:"active"`
 	Variants      []VariantInput  `json:"variants"`
 	Images        []*web.Upload   `json:"images"`
@@ -51,6 +52,7 @@ func (f *ProductForm) Rules() validation.Rules {
 		rule.Field(&f.CategoryID, rules.Required, rule.Message(model.Exists[models.Category](), "Elige una categoría.")).Label("la categoría").Invalid("Elige una categoría."),
 		rule.Field(&f.Description, rules.MaxChars(5000)).Label("la descripción"),
 		rule.Field(&f.Price, rules.Required, rules.AtLeast(1)).Label("el precio").Invalid("Escribe un precio válido, por ejemplo 149.90."),
+		rule.Field(&f.DozenPrice, rules.AtLeast(0)).Label("el precio por docena").Invalid("Escribe un precio válido, por ejemplo 500.00."),
 		rule.Field(&f.Variants, rules.Required, rule.Message(rule.Max(20), "Un producto puede tener hasta :max tallas.")).Label("las tallas"),
 		rule.Field(&f.Images,
 			rule.Message(rule.Max(6), "Puedes subir hasta :max imágenes."),
@@ -95,6 +97,7 @@ func Store(r *web.Request) *web.Response {
 		Slug:        form.Slug,
 		Description: form.Description,
 		Price:       form.Price.Round(2),
+		DozenPrice:  form.DozenPrice.Round(2),
 		Active:      form.Active,
 	}
 
@@ -155,6 +158,7 @@ func Update(r *web.Request) *web.Response {
 		product.Name = form.Name
 		product.Description = form.Description
 		product.Price = form.Price.Round(2)
+		product.DozenPrice = form.DozenPrice.Round(2)
 		product.Active = form.Active
 		if form.Active {
 			product.Status = models.ProductPublished

@@ -36,6 +36,7 @@ type Publication struct {
 	CategoryID  int64           `json:"category_id"`
 	Description *string         `json:"description"`
 	Price       numeric.Decimal `json:"price"`
+	DozenPrice  numeric.Decimal `json:"dozen_price"`
 	Active      bool            `json:"active"`
 	Sizes       []SizeInput     `json:"sizes"`
 }
@@ -48,6 +49,7 @@ func (f *Publication) Rules() validation.Rules {
 			Invalid("Elige una categoría."),
 		rule.Field(&f.Description, rules.MaxChars(5000)).Label("la descripción"),
 		rule.Field(&f.Price, rules.Required, rules.AtLeast(1)).Label("el precio").Invalid("Escribe un precio válido, por ejemplo 149.90."),
+		rule.Field(&f.DozenPrice, rules.AtLeast(0)).Label("el precio por docena").Invalid("Escribe un precio válido, por ejemplo 500.00."),
 		rule.Field(&f.Sizes, rules.Required, rule.Message(rule.Max(20), "Un producto puede tener hasta :max tallas.")).Label("las tallas"),
 	)
 }
@@ -77,6 +79,7 @@ func Store(r *web.Request) *web.Response {
 		CategoryID:  form.CategoryID,
 		Description: form.Description,
 		Price:       form.Price,
+		DozenPrice:  form.DozenPrice,
 		Active:      form.Active,
 		Sizes:       sizesOf(form.Sizes),
 	}

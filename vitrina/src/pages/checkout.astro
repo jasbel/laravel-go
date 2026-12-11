@@ -1,8 +1,11 @@
 ---
 import Base from '../layouts/Base.astro';
 import Checkout from '../components/react/Checkout';
+import { cities } from '../lib/api';
+
+const offered = await cities();
 ---
 
 <Base title="Finalizar compra">
-    <Checkout client:load />
+    <Checkout cities={offered} client:load />
 </Base>

@@ -186,6 +186,11 @@ export default function Payment({ id, order: initial, token = '' }: Props) {
                     {order.customer.phone && ` · ${order.customer.phone}`}
                     {order.customer.email && ` · ${order.customer.email}`}
                 </p>
+                {order.customer.city && (
+                    <p className="mt-1 text-sm text-ink-soft">
+                        Entrega en <strong className="text-ink">{order.customer.city}</strong>. Te escribimos por WhatsApp para acordar el lugar.
+                    </p>
+                )}
 
                 {help && (
                     <a href={help} target="_blank" rel="noreferrer" className="btn btn-secondary mt-5 w-full">
@@ -208,6 +213,10 @@ export default function Payment({ id, order: initial, token = '' }: Props) {
                         <h2 className="mt-4 font-display text-5xl font-extrabold tracking-tight">¡Pago verificado!</h2>
                         <p className="mx-auto mt-3 max-w-md text-ink-soft">
                             Confirmamos tu pago de {money(order.total)}. Tu pedido <strong className="text-ink">{order.code}</strong> ya está en preparación.
+                        </p>
+                        <p className="mx-auto mt-3 max-w-md text-ink-soft">
+                            Te escribimos al <strong className="text-ink">{order.customer.phone}</strong> por WhatsApp para acordar dónde y cuándo te lo
+                            entregamos{order.customer.city && ` en ${order.customer.city}`}. No tienes que hacer nada más.
                         </p>
                         <a href="/productos" className="btn btn-primary mt-8">
                             Seguir comprando

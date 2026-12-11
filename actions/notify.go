@@ -32,12 +32,28 @@ func notifyOrderPlaced(ctx context.Context, order *models.Order, token string) {
 }
 
 func notifyOrderPaid(ctx context.Context, order *models.Order) {
+	notifyOrderSold(ctx, order)
+
 	if order.CustomerEmail == "" {
 		return
 	}
 
 	if err := mail.Queue(ctx, mails.OrderPaid{Order: *order, StoreURL: services.From(ctx).StorefrontURL}); err != nil {
 		slog.ErrorContext(ctx, "The payment confirmation could not be queued.", "order_id", order.ID, "error", err)
+	}
+}
+
+// notifyOrderSold tells the store about the sale. Without it a paid order whose
+// customer has no email notifies nobody at all, and the sale waits to be seen
+// in the backoffice.
+func notifyOrderSold(ctx context.Context, order *models.Order) {
+	admin := services.From(ctx).AdminEmail
+	if admin == "" {
+		return
+	}
+
+	if err := mail.Queue(ctx, mails.OrderSold{Order: *order, AdminEmail: admin}); err != nil {
+		slog.ErrorContext(ctx, "The sale notice could not be queued.", "order_id", order.ID, "error", err)
 	}
 }
 

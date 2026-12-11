@@ -47,12 +47,23 @@ type ProductCard struct {
 	Sizes    []string        `json:"sizes"`
 }
 
+// Pack es una de las formas de comprar al por mayor, con el precio que paga el
+// cliente que está mirando: el acordado con él, o el del producto.
+type Pack struct {
+	Units int64           `json:"units"`
+	Label string          `json:"label"`
+	Price numeric.Decimal `json:"price"`
+}
+
 // Product is a product with everything its own page shows.
 type Product struct {
 	ProductCard
 	Description *string   `json:"description"`
 	Images      []Image   `json:"images"`
 	Variants    []Variant `json:"variants"`
+	// Packs llega vacío para quien no tiene cuenta: el mayoreo se ofrece solo a
+	// los clientes que entraron con la suya.
+	Packs []Pack `json:"packs"`
 }
 
 func NewProductCard(ctx context.Context, product models.Product) ProductCard {
@@ -72,18 +83,31 @@ func NewProductCard(ctx context.Context, product models.Product) ProductCard {
 	return card
 }
 
-func NewProduct(ctx context.Context, product models.Product) Product {
+// NewProduct arma la página de un producto. dozen es el precio de docena que
+// paga quien la está mirando, y cero cuando el producto no se vende por mayor
+// o lo mira alguien sin cuenta.
+func NewProduct(ctx context.Context, product models.Product, dozen numeric.Decimal) Product {
 	page := Product{
 		ProductCard: NewProductCard(ctx, product),
 		Description: product.Description,
 		Images:      []Image{},
 		Variants:    []Variant{},
+		Packs:       []Pack{},
 	}
 	for _, image := range product.Images {
 		page.Images = append(page.Images, Image{ID: image.ID, URL: services.Asset(ctx, image.Path)})
 	}
 	for _, variant := range product.Variants {
 		page.Variants = append(page.Variants, Variant{ID: variant.ID, Size: variant.Size, Stock: variant.Stock})
+	}
+	if dozen.Sign() > 0 {
+		for _, units := range models.PackUnits {
+			page.Packs = append(page.Packs, Pack{
+				Units: units,
+				Label: models.PackLabel(units),
+				Price: money(models.PackPrice(dozen, units)),
+			})
+		}
 	}
 
 	return page
@@ -92,6 +116,7 @@ func NewProduct(ctx context.Context, product models.Product) Product {
 type Customer struct {
 	Name  string `json:"name"`
 	Phone string `json:"phone"`
+	City  string `json:"city"`
 	Email string `json:"email"`
 }
 
@@ -103,6 +128,9 @@ type Item struct {
 	Quantity    int64           `json:"quantity"`
 	Subtotal    numeric.Decimal `json:"subtotal"`
 	Image       *string         `json:"image"`
+	// PackUnits dice de qué paquete salió la línea, para que el pedido se lea
+	// como la docena surtida que el cliente compró.
+	PackUnits *int64 `json:"pack_units"`
 }
 
 // Payment is the one the customer should act on: the open one, or the last one once it closed.
@@ -138,6 +166,9 @@ func NewOrder(ctx context.Context, order models.Order) Order {
 	if order.CustomerPhone != nil {
 		customer.Phone = *order.CustomerPhone
 	}
+	if order.CustomerCity != nil {
+		customer.City = *order.CustomerCity
+	}
 
 	page := Order{
 		ID:       order.ID,
@@ -167,6 +198,7 @@ func NewOrder(ctx context.Context, order models.Order) Order {
 			Quantity:    item.Quantity,
 			Subtotal:    money(item.Subtotal),
 			Image:       image,
+			PackUnits:   item.PackUnits,
 		})
 	}
 

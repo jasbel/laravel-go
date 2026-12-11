@@ -49,7 +49,7 @@ func AtLeast(min int64) validation.Rule {
 	return rule.Message(rule.Min(min), ":Attribute debe ser :min o más.")
 }
 
-func OneOf(values ...string) validation.Rule {
+func OneOf[T rule.Scalar](values ...T) validation.Rule {
 	return rule.Message(rule.In(values...), ":Attribute debe ser uno de: :values.")
 }
 

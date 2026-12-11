@@ -104,6 +104,10 @@ type OrderItem struct {
 	UnitPrice   numeric.Decimal `json:"unit_price"`
 	Quantity    int64           `json:"quantity"`
 	Subtotal    numeric.Decimal `json:"subtotal"`
+	// PackUnits dice de qué paquete salió la línea: una docena surtida deja
+	// una línea por talla, todas con 12 aquí, y una venta por unidad lo deja
+	// vacío.
+	PackUnits *int64 `json:"pack_units"`
 
 	Product *Product `json:"product,omitzero" model:"belongs_to"`
 	Order   *Order   `json:"order,omitzero" model:"belongs_to"`

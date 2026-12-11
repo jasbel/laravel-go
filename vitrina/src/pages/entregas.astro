@@ -1,0 +1,58 @@
+---
+import Base from '../layouts/Base.astro';
+import { whatsappLink } from '../lib/format';
+
+const help = whatsappLink('Hola, quiero saber cuándo entregan en mi ciudad.');
+---
+
+<Base title="Cómo recibes tu pedido" description="Entregamos en persona en La Paz y Potosí. Te escribimos por WhatsApp para coordinar el lugar y la hora.">
+    <div class="mx-auto max-w-2xl px-6 py-12">
+        <h1 class="font-display text-4xl font-extrabold tracking-tight">Cómo recibes tu pedido</h1>
+        <p class="mt-3 text-lg text-ink-soft">Te lo entregamos en la mano. No hay courier ni costo de envío.</p>
+
+        <ol class="mt-10 space-y-5">
+            <li class="border border-ink/15 bg-paper p-6">
+                <span class="font-display text-4xl font-extrabold text-thread">01</span>
+                <h2 class="mt-2 font-display text-xl font-bold">Pagas tu pedido</h2>
+                <p class="mt-1 text-ink-soft">Con el QR de tu banco. Apartamos tus prendas en cuanto el pago queda confirmado.</p>
+            </li>
+            <li class="border border-ink/15 bg-paper p-6">
+                <span class="font-display text-4xl font-extrabold text-thread">02</span>
+                <h2 class="mt-2 font-display text-xl font-bold">Te escribimos por WhatsApp</h2>
+                <p class="mt-1 text-ink-soft">
+                    Al número que dejaste al comprar. Ahí acordamos el día, la hora y el lugar donde nos encontramos.
+                </p>
+            </li>
+            <li class="border border-ink/15 bg-paper p-6">
+                <span class="font-display text-4xl font-extrabold text-thread">03</span>
+                <h2 class="mt-2 font-display text-xl font-bold">Recibes tus prendas</h2>
+                <p class="mt-1 text-ink-soft">
+                    Te las llevamos al lugar que acordamos. Las revisas ahí mismo: si la talla no te queda, nos lo dices en ese momento.
+                </p>
+            </li>
+        </ol>
+
+        <h2 class="mt-12 font-display text-2xl font-bold">Dónde entregamos</h2>
+        <p class="mt-2 text-ink-soft">
+            Viajamos a <strong class="text-ink">La Paz</strong> y <strong class="text-ink">Potosí</strong>. Cada ciudad tiene sus fechas
+            de viaje, así que al coordinar por WhatsApp te decimos la más cercana. Si estás en otra ciudad, escríbenos antes de
+            comprar y vemos cómo hacerlo.
+        </p>
+
+        <div class="seam mt-12 pt-8">
+            <h2 class="font-display text-2xl font-bold">¿Te quedó una duda?</h2>
+            <p class="mt-2 text-ink-soft">Escríbenos y te respondemos por WhatsApp.</p>
+            {
+                help ? (
+                    <a href={help} target="_blank" rel="noreferrer" class="btn btn-primary mt-5 w-full sm:w-auto">
+                        Escríbenos por WhatsApp
+                    </a>
+                ) : (
+                    <a href="/productos" class="btn btn-primary mt-5 w-full sm:w-auto">
+                        Ver la tienda
+                    </a>
+                )
+            }
+        </div>
+    </div>
+</Base>

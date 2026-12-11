@@ -33,9 +33,25 @@ type Line struct {
 	Quantity  int64
 }
 
+// Pack es un paquete surtido: el cliente reparte sus unidades entre las tallas
+// de un producto y paga el precio del paquete, no la suma de las unidades. El
+// precio no viaja aquí; se resuelve con la cuenta del comprador, porque cada
+// cliente tiene el suyo.
+type Pack struct {
+	ProductID int64
+	Units     int64
+	Sizes     []Line
+}
+
+// Basket es lo que el cliente lleva: unidades sueltas y paquetes surtidos.
+type Basket struct {
+	Lines []Line
+	Packs []Pack
+}
+
 // PlaceOrder reserves the stock, records the order with its prices, and returns
 // the order with the secret token its customer needs to see and pay it.
-func PlaceOrder(ctx context.Context, customer Customer, lines []Line) (models.Order, string, error) {
+func PlaceOrder(ctx context.Context, customer Customer, basket Basket) (models.Order, string, error) {
 	token, tokenHash := models.NewToken()
 	// The phone is stored as its eight digits so that looking an order up by it
 	// doesn't depend on how the customer typed it that day.
@@ -53,10 +69,16 @@ func PlaceOrder(ctx context.Context, customer Customer, lines []Line) (models.Or
 	}
 
 	err := db.Transaction(ctx, func(ctx context.Context) error {
-		items, err := reserve(ctx, lines)
+		items, err := reserve(ctx, basket.Lines)
 		if err != nil {
 			return err
 		}
+
+		packed, err := reservePacks(ctx, basket.Packs, customer.UserID)
+		if err != nil {
+			return err
+		}
+		items = append(items, packed...)
 
 		for _, item := range items {
 			order.Total = order.Total.Add(item.Subtotal)
@@ -157,14 +179,11 @@ func reserve(ctx context.Context, lines []Line) ([]models.OrderItem, error) {
 			continue
 		}
 
-		reserved, err := model.Query[models.ProductVariant]().
-			WhereEq("id", variant.ID).
-			WhereRaw("stock >= ?", line.Quantity).
-			Update(ctx, db.Values{"stock": db.Raw("stock - ?", line.Quantity)})
+		reserved, err := takeStock(ctx, variant.ID, line.Quantity)
 		if err != nil {
-			return nil, fmt.Errorf("reserving stock of variant %d: %w", variant.ID, err)
+			return nil, err
 		}
-		if reserved == 0 {
+		if !reserved {
 			invalid.Add(field, fmt.Sprintf("Solo quedan %d unidades de %s talla %s.", variant.Stock, product.Name, variant.Size))
 			continue
 		}
@@ -192,4 +211,157 @@ func reserve(ctx context.Context, lines []Line) ([]models.OrderItem, error) {
 	}
 
 	return items, nil
+}
+
+// reservePacks takes the stock of every size a surtido pack is made of and
+// prices the pack with what its buyer pays for a dozen, leaving one item per
+// size so cancelling an order gives each size its own stock back.
+func reservePacks(ctx context.Context, packs []Pack, userID *int64) ([]models.OrderItem, error) {
+	items := []models.OrderItem{}
+	var invalid validation.Errors
+
+	for i, pack := range packs {
+		field := fmt.Sprintf("packs.%d.units", i)
+
+		if !models.IsPack(pack.Units) {
+			invalid.Add(field, "Ese paquete no existe.")
+			continue
+		}
+		if userID == nil {
+			invalid.Add(field, "Ingresa a tu cuenta para comprar por paquete.")
+			continue
+		}
+
+		product, err := model.Find[models.Product](ctx, pack.ProductID)
+		if db.IsNotFound(err) {
+			invalid.Add(fmt.Sprintf("packs.%d.product_id", i), "Ese producto ya no está disponible.")
+			continue
+		}
+		if err != nil {
+			return nil, fmt.Errorf("loading product %d: %w", pack.ProductID, err)
+		}
+		if !product.Active || !product.SellsByDozen() {
+			invalid.Add(field, fmt.Sprintf("%s ya no se vende por paquete.", product.Name))
+			continue
+		}
+
+		sizes, err := packSizes(ctx, &product, pack)
+		if err != nil {
+			return nil, err
+		}
+		if sizes == nil {
+			invalid.Add(field, fmt.Sprintf("Reparte las %d unidades entre las tallas de %s.", pack.Units, product.Name))
+			continue
+		}
+
+		dozen, err := models.DozenPriceFor(ctx, &product, userID)
+		if err != nil {
+			return nil, fmt.Errorf("reading the dozen price of product %d: %w", product.ID, err)
+		}
+
+		short := false
+		for _, size := range sizes {
+			reserved, err := takeStock(ctx, size.variant.ID, size.quantity)
+			if err != nil {
+				return nil, err
+			}
+			if !reserved {
+				invalid.Add(field, fmt.Sprintf("Solo quedan %d unidades de %s talla %s.", size.variant.Stock, product.Name, size.variant.Size))
+				short = true
+			}
+		}
+		if short {
+			continue
+		}
+
+		price := models.PackPrice(dozen, pack.Units)
+		unit := price.Div(numeric.FromInt(pack.Units), 2)
+		quantities := make([]int64, len(sizes))
+		for j, size := range sizes {
+			quantities[j] = size.quantity
+		}
+
+		units := pack.Units
+		for j, share := range models.SplitPackPrice(price, quantities) {
+			items = append(items, models.OrderItem{
+				ProductID:   &product.ID,
+				VariantID:   &sizes[j].variant.ID,
+				ProductName: product.Name,
+				Size:        sizes[j].variant.Size,
+				UnitPrice:   unit,
+				Quantity:    sizes[j].quantity,
+				Subtotal:    share,
+				PackUnits:   &units,
+			})
+		}
+	}
+
+	if len(invalid) > 0 {
+		return nil, &web.InputError{Fields: invalid}
+	}
+
+	return items, nil
+}
+
+// packSize is one size of a pack, with the variant it was asked for.
+type packSize struct {
+	variant  models.ProductVariant
+	quantity int64
+}
+
+// packSizes reads the sizes a pack was split into, merging the repeated ones.
+// It returns nil when the split doesn't add up to the pack: a surtido has to
+// be complete, or the customer would pay a dozen for eleven shirts.
+func packSizes(ctx context.Context, product *models.Product, pack Pack) ([]packSize, error) {
+	sizes := []packSize{}
+	at := map[int64]int{}
+	var total int64
+
+	for _, line := range pack.Sizes {
+		if line.Quantity <= 0 {
+			return nil, nil
+		}
+
+		if j, ok := at[line.VariantID]; ok {
+			sizes[j].quantity += line.Quantity
+			total += line.Quantity
+
+			continue
+		}
+
+		variant, err := model.Find[models.ProductVariant](ctx, line.VariantID)
+		if db.IsNotFound(err) {
+			return nil, nil
+		}
+		if err != nil {
+			return nil, fmt.Errorf("loading variant %d: %w", line.VariantID, err)
+		}
+		if variant.ProductID != product.ID {
+			return nil, nil
+		}
+
+		at[line.VariantID] = len(sizes)
+		sizes = append(sizes, packSize{variant: variant, quantity: line.Quantity})
+		total += line.Quantity
+	}
+
+	if total != pack.Units {
+		return nil, nil
+	}
+
+	return sizes, nil
+}
+
+// takeStock reserves quantity units of a variant, and reports false when the
+// variant no longer has them.
+func takeStock(ctx context.Context, variantID, quantity int64) (bool, error) {
+	reserved, err := model.Query[models.ProductVariant]().
+		WhereEq("id", variantID).
+		WhereRaw("stock >= ?", quantity).
+		Update(ctx, db.Values{"stock": db.Raw("stock - ?", quantity)})
+	if err != nil {
+		return false, fmt.Errorf("reserving stock of variant %d: %w", variantID, err)
+	}
+
+	return reserved > 0, nil
 }

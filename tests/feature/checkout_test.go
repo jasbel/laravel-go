@@ -125,7 +125,7 @@ func TestStockLimitsAnOrder(t *testing.T) {
 	shirt, variants := product(client, category, "100.00", 1, "M")
 
 	res := client.PostJSON("/api/orders", map[string]any{
-		"customer": map[string]any{"name": "Ana", "phone": "70712345", "email": "ana@example.com"},
+		"customer": map[string]any{"name": "Ana", "phone": "70712345", "city": models.Cities[0], "email": "ana@example.com"},
 		"items":    []any{map[string]any{"variant_id": variants[0].ID, "quantity": 2}},
 	}).AssertUnprocessable()
 
@@ -178,7 +178,7 @@ func TestPricesComeFromTheStoreNotTheCustomer(t *testing.T) {
 
 	// A customer may send prices of their own; the order still costs what the store says.
 	placed := client.PostJSON("/api/orders", map[string]any{
-		"customer": map[string]any{"name": "Ana", "phone": "70712345", "email": "ana@example.com"},
+		"customer": map[string]any{"name": "Ana", "phone": "70712345", "city": models.Cities[0], "email": "ana@example.com"},
 		"items":    []any{map[string]any{"variant_id": variants[0].ID, "quantity": 1, "unit_price": "1.00", "price": "0"}},
 	}).AssertCreated().JSON[placedOrder]()
 

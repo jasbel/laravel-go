@@ -27,6 +27,24 @@ func (m PaymentNeedsReview) Build() mail.Message {
 	}
 }
 
+// OrderSold tells the store itself that an order was paid, so a sale doesn't
+// wait to be noticed in the backoffice. Most customers have no email, so this
+// is the only notice anyone receives about a paid order.
+type OrderSold struct {
+	Order models.Order
+	// AdminEmail is where the store reads its warnings; empty sends nothing.
+	AdminEmail string
+}
+
+func (m OrderSold) Build() mail.Message {
+	return mail.Message{
+		To:      []mail.Address{{Email: m.AdminEmail}},
+		Subject: fmt.Sprintf("Venta: el pedido %s está pagado", m.Order.Code()),
+		View:    "mails.order-sold",
+		Data:    m,
+	}
+}
+
 // PaymentRejected tells the customer their payment was declined, and that they
 // can ask for another QR from their order's page.
 type PaymentRejected struct {

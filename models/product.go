@@ -22,6 +22,7 @@ type Product struct {
 	Slug        string          `json:"slug"`
 	Description *string         `json:"description"`
 	Price       numeric.Decimal `json:"price"`
+	DozenPrice  numeric.Decimal `json:"dozen_price" db:",default"`
 	Active      bool            `json:"active" db:"is_active"`
 	Status      string          `json:"status" db:",default"`
 	CreatedAt   time.Time       `json:"created_at"`
@@ -48,6 +49,12 @@ func (p *Product) Creating(ctx context.Context) error {
 
 func (p *Product) IsDraft() bool {
 	return p.Status == ProductDraft
+}
+
+// SellsByDozen reporta si el producto tiene un precio de mayoreo, que es lo
+// que habilita la compra por paquetes a los clientes con cuenta.
+func (p *Product) SellsByDozen() bool {
+	return p.DozenPrice.Sign() > 0
 }
 
 // ProductSlug returns the slug a product named name may use.

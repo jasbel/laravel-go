@@ -1,12 +1,14 @@
 ---
 import '../styles/global.css';
 import Header from '../components/Header.astro';
+import { whatsappLink } from '../lib/format';
 import type { Category } from '../lib/types';
 
 type Props = { title: string; description?: string; categories?: Category[] };
 
 const { title, description = 'Camisas y poleras hechas para durar. Pagas con QR desde la app de tu banco.', categories } = Astro.props;
 const storeName = import.meta.env.PUBLIC_STORE_NAME ?? 'Hilo';
+const help = whatsappLink('Hola, tengo una consulta sobre la tienda.');
 ---
 
 <!doctype html>
@@ -34,8 +36,9 @@ const storeName = import.meta.env.PUBLIC_STORE_NAME ?? 'Hilo';
                     <p class="tag text-ink-soft">La tienda</p>
                     <ul class="mt-3 space-y-2 text-sm font-semibold">
                         <li><a class="underline-offset-4 hover:underline" href="/productos">Todos los productos</a></li>
+                        <li><a class="underline-offset-4 hover:underline" href="/entregas">Cómo recibes tu pedido</a></li>
                         <li><a class="underline-offset-4 hover:underline" href="/pedidos">Mis pedidos</a></li>
-                        <li><a class="underline-offset-4 hover:underline" href="/carrito">Carrito</a></li>
+                        <li><a class="underline-offset-4 hover:underline" href="/pedidos/buscar">Buscar mi pedido</a></li>
                     </ul>
                 </div>
                 <div>
@@ -44,10 +47,17 @@ const storeName = import.meta.env.PUBLIC_STORE_NAME ?? 'Hilo';
                         Escaneas un QR desde la app de tu banco. Consultamos al banco para confirmar el pago y, si envías tu
                         comprobante, lo revisamos a mano.
                     </p>
+                    {
+                        help && (
+                            <a href={help} target="_blank" rel="noreferrer" class="btn btn-secondary mt-4 w-full sm:w-auto">
+                                Escríbenos por WhatsApp
+                            </a>
+                        )
+                    }
                 </div>
             </div>
             <p class="border-t border-ink/10 px-6 py-4 text-center text-xs text-ink-soft">
-                {storeName} · Una tienda de prueba hecha con Laravel Go y Astro.
+                {storeName} · Camisas y poleras, con entrega en persona en La Paz y Potosí.
             </p>
         </footer>
     </body>

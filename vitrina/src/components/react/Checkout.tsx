@@ -5,11 +5,12 @@ import { account, placeOrder, rememberAccount, rememberOrder } from '../../lib/c
 import { noProblem, problemOf, text, type Problem } from '../../lib/form';
 import { asset, money } from '../../lib/format';
 import type { Account } from '../../lib/types';
+import CityField from './CityField';
 import Field from './Field';
 import Thumbnail from './Thumbnail';
 
 /** Takes who is buying and registers the order; the payment comes on the next page. */
-export default function Checkout() {
+export default function Checkout({ cities }: { cities: string[] }) {
     const lines = useCart();
     const [mounted, setMounted] = useState(false);
     const [customer, setCustomer] = useState<Account | null>(null);
@@ -67,6 +68,7 @@ export default function Checkout() {
                 customer: {
                     name: text(data, 'name'),
                     phone: text(data, 'phone'),
+                    city: text(data, 'city'),
                     email: text(data, 'email') || undefined,
                 },
                 items: lines.map((line) => ({ variant_id: line.variantId, quantity: line.quantity })),
@@ -132,6 +134,8 @@ export default function Checkout() {
                         autoComplete="tel"
                         placeholder="70712345"
                     />
+                    <CityField cities={cities} error={problem.fields.city} value={customer?.city ?? ''} />
+                    <p className="-mt-2 text-xs text-ink-soft">Ahí te entregamos tu pedido. Te escribimos por WhatsApp para acordar el lugar.</p>
                     <Field
                         label="Correo"
                         name="email"

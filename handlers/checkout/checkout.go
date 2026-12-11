@@ -17,10 +17,12 @@ import (
 
 // Customer is who the storefront says is buying. The phone is the one piece
 // that identifies them: most customers of the store have no email, and reach
-// the store through WhatsApp.
+// the store through WhatsApp. The city is where the order gets handed over, so
+// it belongs to the order and not only to an account.
 type Customer struct {
 	Name  string  `json:"name"`
 	Phone string  `json:"phone"`
+	City  string  `json:"city"`
 	Email *string `json:"email" transform:"lowercase"`
 }
 
@@ -28,6 +30,7 @@ func (c *Customer) Rules() validation.Rules {
 	return validation.For(c,
 		rule.Field(&c.Name, rules.Required, rules.MaxChars(255)).Label("el nombre"),
 		rule.Field(&c.Phone, rules.Required, rules.Phone).Label("el teléfono"),
+		rule.Field(&c.City, rules.Required, rules.OneOf(models.Cities...)).Label("la ciudad"),
 		rule.Field(&c.Email, rules.Email).Label("el correo"),
 	)
 }
@@ -43,14 +46,32 @@ func (i *Item) Rules() validation.Rules {
 	)
 }
 
+// Pack es una docena surtida, o la cuarta o la media de ella: el cliente
+// reparte las unidades entre las tallas del producto. El precio no viaja en la
+// petición, lo pone la API con la cuenta del comprador.
+type Pack struct {
+	ProductID int64  `json:"product_id"`
+	Units     int64  `json:"units"`
+	Sizes     []Item `json:"sizes"`
+}
+
+func (p *Pack) Rules() validation.Rules {
+	return validation.For(p,
+		rule.Field(&p.Units, rules.Required, rules.OneOf(models.PackUnits...)).Label("el paquete").Invalid("Elige un paquete."),
+		rule.Field(&p.Sizes, rules.Required, rules.Between(1, 20)).Label("las tallas del paquete"),
+	)
+}
+
 type PlaceOrder struct {
 	Customer Customer `json:"customer"`
 	Items    []Item   `json:"items"`
+	Packs    []Pack   `json:"packs"`
 }
 
 func (f *PlaceOrder) Rules() validation.Rules {
 	return validation.For(f,
-		rule.Field(&f.Items, rules.Required, rules.Between(1, 50)).Label("los productos"),
+		rule.Field(&f.Items, rule.Max(50)).Label("los productos"),
+		rule.Field(&f.Packs, rule.Max(20)).Label("los paquetes"),
 	)
 }
 
@@ -60,22 +81,36 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	lines := make([]actions.Line, len(form.Items))
+	if len(form.Items) == 0 && len(form.Packs) == 0 {
+		return web.Invalid("items", "Tu carrito está vacío.")
+	}
+
+	basket := actions.Basket{Lines: make([]actions.Line, len(form.Items))}
 	for i, item := range form.Items {
-		lines[i] = actions.Line{VariantID: item.VariantID, Quantity: item.Quantity}
+		basket.Lines[i] = actions.Line{VariantID: item.VariantID, Quantity: item.Quantity}
+	}
+	for _, pack := range form.Packs {
+		sizes := make([]actions.Line, len(pack.Sizes))
+		for i, size := range pack.Sizes {
+			sizes[i] = actions.Line{VariantID: size.VariantID, Quantity: size.Quantity}
+		}
+		basket.Packs = append(basket.Packs, actions.Pack{ProductID: pack.ProductID, Units: pack.Units, Sizes: sizes})
 	}
 
 	customer := actions.Customer{
 		Name:  form.Customer.Name,
 		Phone: form.Customer.Phone,
+		City:  &form.Customer.City,
 	}
 	if form.Customer.Email != nil {
 		customer.Email = *form.Customer.Email
 	}
 
 	// An account is optional: a visitor still buys with the form alone. When the
-	// browser carries one, the order is the account's, and the carnet and the
-	// city travel with it for the invoice the store will issue later.
+	// browser carries one, the order is the account's, and the carnet travels
+	// with it for the invoice the store will issue later. The city comes from
+	// the form either way: a customer may receive this order somewhere other
+	// than the city their account lives in.
 	buyer, err := customerauth.User(r)
 	if err != nil {
 		return web.Fail(err)
@@ -83,13 +118,12 @@ func Store(r *web.Request) *web.Response {
 	if buyer != nil {
 		customer.UserID = &buyer.ID
 		customer.CI = buyer.CI
-		customer.City = buyer.City
 		if customer.Email == "" {
 			customer.Email = buyer.Email
 		}
 	}
 
-	order, token, err := actions.PlaceOrder(r, customer, lines)
+	order, token, err := actions.PlaceOrder(r, customer, basket)
 	if err != nil {
 		return web.Fail(err)
 	}

@@ -2,10 +2,12 @@ package catalog
 
 import (
 	"go.laravel.com/model"
+	"go.laravel.com/numeric"
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
 
+	"app/customerauth"
 	"app/models"
 	"app/storefront"
 )
@@ -107,5 +109,25 @@ func Show(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	return web.JSON(storefront.NewProduct(r, product))
+	// El mayoreo se ofrece solo a quien entró con su cuenta, y al precio que se
+	// acordó con él. Un visitante sin cuenta ve la página por unidad.
+	dozen, err := dozenPriceFor(r, &product)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	return web.JSON(storefront.NewProduct(r, product, dozen))
+}
+
+func dozenPriceFor(r *web.Request, product *models.Product) (numeric.Decimal, error) {
+	if !product.SellsByDozen() {
+		return numeric.Decimal{}, nil
+	}
+
+	buyer, err := customerauth.User(r)
+	if err != nil || buyer == nil {
+		return numeric.Decimal{}, err
+	}
+
+	return models.DozenPriceFor(r, product, &buyer.ID)
 }
