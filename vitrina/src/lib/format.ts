@@ -7,9 +7,21 @@ export function money(value: string | number | null | undefined): string {
     return `Bs ${cents.format(Number(value ?? 0))}`;
 }
 
-/** Prefixes a path the API returns for a file, such as a product photo. */
+/**
+ * Resolves what the API returns for a file, such as a product photo.
+ *
+ * Which of the two it is depends on where the photos live. On a local disk the
+ * API returns a path of its own origin ("/storage/..."), which needs the API's
+ * address in front; on R2 it returns the bucket's own address, already whole.
+ * Prefixing that one gave "https://api-tienda.asbel.devhttps://cdn...", and the
+ * browser showed no photos at all.
+ */
 export function asset(path: string | null | undefined): string {
-    return path ? `${import.meta.env.PUBLIC_API_BASE_URL ?? ''}${path}` : '';
+    if (!path) {
+        return '';
+    }
+
+    return /^https?:\/\//.test(path) ? path : `${import.meta.env.PUBLIC_API_BASE_URL ?? ''}${path}`;
 }
 
 export const paymentLabels: Record<Payment['status'], string> = {

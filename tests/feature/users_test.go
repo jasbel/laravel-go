@@ -1,6 +1,8 @@
 package feature_test
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
 	"go.laravel.com/hash"
@@ -29,6 +31,41 @@ func TestCreatingAUserOpensTheBackoffice(t *testing.T) {
 	if !hash.Check("una-clave-larga", user.Password) {
 		t.Error("la contraseña no quedó guardada como hash de la que se escribió")
 	}
+}
+
+// Es como se crea el primer administrador al desplegar: ahí no hay terminal a la
+// que preguntarle, y la contraseña va en un archivo para que no la vea un ps.
+func TestCreatingAUserWithoutAnyoneToAsk(t *testing.T) {
+	client := tests.New(t)
+
+	file := filepath.Join(t.TempDir(), "clave")
+	if err := os.WriteFile(file, []byte("una-clave-larga\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	client.Command("user:create -name=Asbel -email=Asbel@Tienda.Bo -password-file=" + file).AssertSuccessful()
+
+	user := storedUser(t, client, "asbel@tienda.bo")
+	if user.Name != "Asbel" || !user.IsAdmin {
+		t.Errorf("se creó %+v", user)
+	}
+	// El salto de línea del archivo no es parte de la contraseña.
+	if !hash.Check("una-clave-larga", user.Password) {
+		t.Error("la contraseña guardada no es la del archivo")
+	}
+}
+
+func TestAnEmailAlreadyTakenStopsTheCommand(t *testing.T) {
+	client := tests.New(t)
+
+	file := filepath.Join(t.TempDir(), "clave")
+	if err := os.WriteFile(file, []byte("una-clave-larga"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	flags := " -name=Asbel -email=asbel@tienda.bo -password-file=" + file
+
+	client.Command("user:create" + flags).AssertSuccessful()
+	client.Command("user:create" + flags).AssertFailed().AssertErrorOutputContains("Ya hay alguien con asbel@tienda.bo")
 }
 
 func TestAUserWhoDoesNotAdministerTheStore(t *testing.T) {

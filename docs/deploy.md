@@ -68,6 +68,20 @@ encendido antes de tenerlo el origen todavía no habla TLS y la emisión se muer
 la cola. Una vez que `https://api-tienda.asbel.dev/up` contesta, se pasan a
 **naranja** y el modo de SSL de la zona a **Full (strict)**.
 
+**El modo SSL/TLS de la zona tiene que ser Full (strict), y no después: antes de
+que la vitrina sirva.** En «Flexible», Cloudflare habla con el servidor por HTTP
+aunque el visitante haya pedido HTTPS; Caddy redirige a HTTPS, la redirección
+vuelve al borde, el borde vuelve a marcar en HTTP, y lo que el navegador ve es un
+308 a sí mismo. Con `fetch` —que sigue las redirecciones— la vitrina se queda sin
+catálogo y pinta su propia página de «Tienda no disponible».
+
+Y el gris no protege de esto: **un Worker que pide un host de su propia zona pasa
+por el borde igual** (la petición llega con `Cf-Worker`, `Cdn-Loop: subreqs=1` y
+`Cf-Visitor: {"scheme":"https"}` sobre una conexión sin TLS), así que el modo SSL
+le aplica aunque el registro esté en DNS-only. Se diagnostica en
+`/var/log/caddy/api.log`: si las peticiones del Worker salen con 308 y la entrada
+del log no trae campo `tls`, es esto.
+
 La zona tiene un `CAA` que solo autoriza a `letsencrypt.org`. Caddy usa Let's
 Encrypt por omisión, pero si alguna vez cae a su emisor de respaldo (ZeroSSL) el
 certificado no se emite: el `CAA` lo rechaza antes. Si eso pasa, es el `CAA` lo
@@ -178,6 +192,33 @@ La primera vez, antes del primer despliegue, arranca los servicios:
 sudo systemctl enable --now hilo-api hilo-worker hilo-scheduler
 ```
 
+### Quien administra la tienda
+
+El seeder `admin` deja un usuario de desarrollo (`admin@hilo.test` / `password`) y
+el backoffice no tiene pantalla para cambiar credenciales, así que en producción
+el primer administrador se crea con su propio comando:
+
+```sh
+ssh -t ubuntu@TU_IP 'sudo -u hilo env -C /srv/hilo /srv/hilo/app user:create'
+```
+
+Pregunta el nombre, el correo y la contraseña dos veces, sin mostrar lo que
+teclas. Desde un script no hay a quién preguntarle, y entonces van banderas:
+
+```sh
+app user:create -name=Asbel -email=tu@correo.com -password-file=/ruta/al/archivo
+```
+
+La contraseña va en un archivo y no en una bandera porque los argumentos de un
+proceso los lee cualquiera con un `ps`. Bórralo después (`shred -u`).
+
+Lo único que vale sembrar en producción son las fichas de la pantalla de captura;
+el catálogo y el `admin` son datos de demo:
+
+```sh
+sudo -u hilo env -C /srv/hilo /srv/hilo/app db:seed presets --force
+```
+
 ### La vitrina
 
 Va aparte, a Cloudflare, y no toca el servidor:
@@ -250,21 +291,30 @@ R2 no es opcional.
 **Un respaldo sin probar no es un respaldo.** Corre esto antes de abrir la tienda,
 y otra vez cada tanto:
 
+**`litestream` a mano no lee `/etc/default/litestream`**: ese archivo es del unit de
+systemd y de nadie más. Sin cargarlo, las `${R2_*}` de `/etc/litestream.yml` se
+expanden a vacío y el comando muere con `bucket required for s3 replica` —
+justo el día en que uno necesita restaurar. Hay que cargarlo a mano:
+
 ```sh
-sudo litestream restore -o /tmp/prueba.sqlite s3://$R2_BACKUPS_BUCKET/litestream/hilo
+sudo bash -c 'set -a; . /etc/default/litestream; set +a
+litestream restore -o /tmp/prueba.sqlite /var/lib/hilo/database.sqlite'
 sqlite3 /tmp/prueba.sqlite 'pragma integrity_check; select count(*) from orders;'
 ```
 
-Si eso devuelve `ok` y una cuenta de pedidos que tiene sentido, el respaldo sirve.
-Mide cuánto te tomó: ese número es tu tiempo de recuperación real.
+La ruta que se le pasa es la de la base **local**, la misma que nombra
+`/etc/litestream.yml`; de ahí saca a qué réplica ir. Si eso devuelve `ok` y una
+cuenta de pedidos que tiene sentido, el respaldo sirve. Mide cuánto te tomó: ese
+número es tu tiempo de recuperación real.
 
 ### Restaurar de verdad
 
 ```sh
 sudo systemctl stop hilo-api hilo-worker hilo-scheduler litestream
 sudo mv /var/lib/hilo/database.sqlite /var/lib/hilo/database.sqlite.roto
-sudo -u hilo litestream restore -o /var/lib/hilo/database.sqlite \
-	s3://$R2_BACKUPS_BUCKET/litestream/hilo
+sudo bash -c 'set -a; . /etc/default/litestream; set +a
+litestream restore -o /var/lib/hilo/database.sqlite /var/lib/hilo/database.sqlite.roto'
+sudo chown hilo:hilo /var/lib/hilo/database.sqlite
 sudo systemctl start litestream hilo-api hilo-worker hilo-scheduler
 ```
 

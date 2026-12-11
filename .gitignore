@@ -5,6 +5,10 @@
 /public/hot
 /bootstrap/ssr
 .env
+# Cualquier variante del entorno, porque .env a secas no cubre a .env.produccion,
+# que es la copia de lo que corre en el servidor: secretos de producción enteros.
+.env.*
+!.env.example
 /storage/framework/air
 /storage/framework/air-queue
 /storage/database.sqlite
@@ -19,4 +23,4 @@
 
 # Claves privadas. La del servidor vive en ~/.ssh, nunca acá.
 *.pem
-aws-ip.md
+secret.md

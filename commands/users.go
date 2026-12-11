@@ -2,7 +2,10 @@ package commands
 
 import (
 	"context"
+	"errors"
 	"flag"
+	"fmt"
+	"os"
 	"strings"
 
 	"go.laravel.com/console"
@@ -13,35 +16,47 @@ import (
 	"app/models"
 )
 
+// La longitud mínima de la contraseña, la misma que piden las cuentas de los
+// clientes en rules.Password.
+const minPassword = 8
+
 // CreateUser abre el backoffice a una persona. El seeder «admin» deja un usuario
 // con un correo de mentira y la contraseña «password», que sirve para desarrollar
 // y no para una tienda en pie; y el backoffice no tiene pantalla para cambiar
 // credenciales, así que sin esto nadie puede administrar lo que se despliega.
 type CreateUser struct {
-	admin bool
+	name         string
+	email        string
+	passwordFile string
+	admin        bool
 }
 
 func (*CreateUser) Name() string        { return "user:create" }
 func (*CreateUser) Description() string { return "Create a user who can sign in to the backoffice" }
 
 func (u *CreateUser) Flags(flags *flag.FlagSet) {
+	flags.StringVar(&u.name, "name", "", "How the user is called, instead of asking")
+	flags.StringVar(&u.email, "email", "", "The `email` the user signs in with, instead of asking")
+	// La contraseña va en un archivo y no en una bandera porque los argumentos de
+	// un proceso los lee cualquiera con un ps, y el intérprete los recuerda.
+	flags.StringVar(&u.passwordFile, "password-file", "", "Read the password from this `file`, instead of asking")
 	flags.BoolVar(&u.admin, "admin", true, "Whether the user administers the store")
 }
 
-// Run pregunta en vez de recibir banderas: así la contraseña no queda en el
-// historial del intérprete ni en la lista de procesos del servidor.
+// Run pregunta lo que no venga en una bandera. Sin terminal —un despliegue, un
+// script— preguntar es imposible, así que ahí las banderas son el único camino.
 func (u *CreateUser) Run(ctx context.Context, c *console.Console) error {
-	name, err := c.Ask(ctx, "¿Cómo se llama?", console.Required())
+	name, err := u.chooseName(ctx, c)
 	if err != nil {
 		return err
 	}
 
-	email, err := u.askEmail(ctx, c)
+	email, err := u.chooseEmail(ctx, c)
 	if err != nil {
 		return err
 	}
 
-	password, err := u.askPassword(ctx, c)
+	password, err := u.choosePassword(ctx, c)
 	if err != nil {
 		return err
 	}
@@ -70,42 +85,73 @@ func (u *CreateUser) Run(ctx context.Context, c *console.Console) error {
 	return nil
 }
 
-func (u *CreateUser) askEmail(ctx context.Context, c *console.Console) (string, error) {
+func (u *CreateUser) chooseName(ctx context.Context, c *console.Console) (string, error) {
+	if u.name != "" {
+		return u.name, nil
+	}
+
+	return c.Ask(ctx, "¿Cómo se llama?", console.Required())
+}
+
+func (u *CreateUser) chooseEmail(ctx context.Context, c *console.Console) (string, error) {
 	for {
-		email, err := c.Ask(ctx, "¿Con qué correo entra?", console.Required())
+		email := u.email
+		if email == "" {
+			answer, err := c.Ask(ctx, "¿Con qué correo entra?", console.Required())
+			if err != nil {
+				return "", err
+			}
+			email = answer
+		}
+
+		email = strings.ToLower(strings.TrimSpace(email))
+
+		problem, err := unusable(ctx, email)
 		if err != nil {
 			return "", err
 		}
-
-		email = strings.ToLower(email)
-		if !strings.Contains(email, "@") {
-			c.Warnf("%s no parece un correo.", email)
-
-			continue
+		if problem == "" {
+			return email, nil
 		}
 
-		taken, err := model.Query[models.User]().WhereEq("email", email).Exists(ctx)
-		if err != nil {
-			return "", err
+		// Con la bandera puesta no hay a quién volver a preguntarle.
+		if u.email != "" {
+			return "", errors.New(problem)
 		}
-		if taken {
-			c.Warnf("Ya hay alguien con %s.", email)
-
-			continue
-		}
-
-		return email, nil
+		c.Warn(problem)
 	}
 }
 
-func (u *CreateUser) askPassword(ctx context.Context, c *console.Console) (string, error) {
+// unusable describe por qué un correo no sirve, o devuelve una cadena vacía si
+// sirve. Es texto y no un error porque también se le muestra a quien pregunta.
+func unusable(ctx context.Context, email string) (string, error) {
+	if !strings.Contains(email, "@") {
+		return fmt.Sprintf("%s no parece un correo.", email), nil
+	}
+
+	taken, err := model.Query[models.User]().WhereEq("email", email).Exists(ctx)
+	if err != nil {
+		return "", err
+	}
+	if taken {
+		return fmt.Sprintf("Ya hay alguien con %s.", email), nil
+	}
+
+	return "", nil
+}
+
+func (u *CreateUser) choosePassword(ctx context.Context, c *console.Console) (string, error) {
+	if u.passwordFile != "" {
+		return u.readPassword()
+	}
+
 	for {
 		password, err := c.Secret(ctx, "Contraseña", console.Required())
 		if err != nil {
 			return "", err
 		}
-		if len(password) < 8 {
-			c.Warn("La contraseña debe tener al menos 8 caracteres.")
+		if len(password) < minPassword {
+			c.Warnf("La contraseña debe tener al menos %d caracteres.", minPassword)
 
 			continue
 		}
@@ -122,4 +168,20 @@ func (u *CreateUser) askPassword(ctx context.Context, c *console.Console) (strin
 
 		return password, nil
 	}
+}
+
+// readPassword toma la primera línea del archivo, para que un editor que deja un
+// salto de línea al final no cambie la contraseña sin que nadie se dé cuenta.
+func (u *CreateUser) readPassword() (string, error) {
+	contents, err := os.ReadFile(u.passwordFile)
+	if err != nil {
+		return "", err
+	}
+
+	password, _, _ := strings.Cut(strings.TrimRight(string(contents), "\r\n"), "\n")
+	if len(password) < minPassword {
+		return "", fmt.Errorf("la contraseña de %s debe tener al menos %d caracteres", u.passwordFile, minPassword)
+	}
+
+	return password, nil
 }
