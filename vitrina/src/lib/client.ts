@@ -1,5 +1,17 @@
 import { ApiError } from './errors';
-import type { Account, CheckoutInput, FoundOrder, Order, OrderCard, Pack, Payment, PlacedOrder, ProfileInput, RegisterInput } from './types';
+import type {
+    Account,
+    CheckoutInput,
+    FoundOrder,
+    Order,
+    OrderCard,
+    Pack,
+    Payment,
+    PaymentInstruction,
+    PlacedOrder,
+    ProfileInput,
+    RegisterInput,
+} from './types';
 
 const base = import.meta.env.PUBLIC_API_BASE_URL ?? '';
 
@@ -63,6 +75,11 @@ export function placeOrder(input: CheckoutInput): Promise<PlacedOrder> {
  */
 export function findOrder(phone: string, code: string): Promise<FoundOrder> {
     return call<FoundOrder>('/api/orders/find', { method: 'POST', body: JSON.stringify({ phone, code }) });
+}
+
+/** Las formas de pago que la tienda atiende a mano. Son públicas: nada aquí es un secreto. */
+export function paymentMethods(): Promise<{ methods: PaymentInstruction[] }> {
+    return call<{ methods: PaymentInstruction[] }>('/api/payment-methods');
 }
 
 export function orderStatus(id: number, token: string): Promise<Order> {

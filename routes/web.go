@@ -15,6 +15,7 @@ import (
 	"app/handlers/dashboard"
 	"app/handlers/emailverifications"
 	"app/handlers/ordercancellations"
+	"app/handlers/orderdeliveries"
 	"app/handlers/orders"
 	"app/handlers/paymentmethods"
 	"app/handlers/paymentrejections"
@@ -112,6 +113,8 @@ func Web(route *routing.Router, cfg *config.Config) {
 	staff.Get("/orders", orders.Index).Name("orders.index")
 	staff.Get("/orders/{order}", orders.Show).Name("orders.show")
 	staff.Post("/orders/{order}/cancel", ordercancellations.Store).Name("ordercancellations.store")
+	staff.Post("/orders/{order}/delivery", orderdeliveries.Store).Name("orderdeliveries.store")
+	staff.Delete("/orders/{order}/delivery", orderdeliveries.Destroy).Name("orderdeliveries.destroy")
 
 	staff.Get("/payments", payments.Index).Name("payments.index")
 	staff.Get("/payments/{payment}", payments.Show).Name("payments.show")

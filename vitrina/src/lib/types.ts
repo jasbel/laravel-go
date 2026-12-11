@@ -42,6 +42,23 @@ export type Catalog = {
     page: { current: number; last: number; total: number };
 };
 
+/**
+ * A dónde puede pagar el cliente por su cuenta: escaneando el QR de la tienda,
+ * o transfiriendo a una de sus cuentas. Después manda su comprobante.
+ */
+export type PaymentInstruction = {
+    id: number;
+    kind: 'qr' | 'bank';
+    label: string;
+    bank: string;
+    holder: string;
+    document: string | null;
+    account: string | null;
+    account_kind: string | null;
+    image_url: string | null;
+    note: string | null;
+};
+
 export type OrderStatus = 'pending' | 'paid' | 'cancelled';
 
 export type PaymentStatus = 'pending' | 'review' | 'paid' | 'rejected' | 'expired';
@@ -81,6 +98,8 @@ export type Order = {
     can_request_qr: boolean;
     can_upload_voucher: boolean;
     placed_at: string;
+    /** Cuándo la tienda entregó el pedido en mano, o null si todavía viene. */
+    delivered_at: string | null;
 };
 
 export type PlacedOrder = { order: Order; token: string };
@@ -117,6 +136,8 @@ export type OrderCard = {
     units: number;
     payment: Payment | null;
     placed_at: string;
+    /** Cuándo la tienda entregó el pedido en mano, o null si todavía viene. */
+    delivered_at: string | null;
 };
 
 export type RegisterInput = {

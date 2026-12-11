@@ -37,21 +37,26 @@ func (f *MethodForm) Rules() validation.Rules {
 		rule.Field(&f.Bank, rules.Required, rules.MaxChars(100)).Label("el banco"),
 		rule.Field(&f.Holder, rules.Required, rules.MaxChars(150)).Label("el titular"),
 		rule.Field(&f.Document, rules.MaxChars(30)).Label("el NIT o CI"),
-		rule.Field(&f.Account, rules.MaxChars(40), rule.Func(f.accountWhenBank)).Label("el número de cuenta"),
+		rule.Field(&f.Account, rules.MaxChars(40)).Label("el número de cuenta"),
 		rule.Field(&f.AccountKind, rules.MaxChars(40)).Label("el tipo de cuenta"),
 		rule.Field(&f.Note, rules.MaxChars(200)).Label("la nota"),
 		rule.Field(&f.Image, rules.Image, rules.MaxKB(4096)).Label("la imagen del QR"),
 	)
 }
 
-// accountWhenBank exige el número de cuenta de una cuenta bancaria: sin él el
-// cliente no tiene a dónde transferir.
-func (f *MethodForm) accountWhenBank(_ context.Context, field validation.Field) error {
-	if f.Kind == models.PaymentMethodBank && strings.TrimSpace(field.String()) == "" {
-		return field.Fail("Debes completar :attribute de una cuenta bancaria.")
+// missing dice qué le falta al formulario según el tipo que eligió la tienda:
+// un QR sin imagen no se puede escanear, y una cuenta sin número no recibe
+// nada. Son reglas de un campo que depende de otro, así que viven aquí y no en
+// Rules, que no corre sobre un campo vacío.
+func (f *MethodForm) missing(current *models.PaymentMethod) (string, string) {
+	if f.Kind == models.PaymentMethodQR && f.Image == nil && (current == nil || current.ImagePath == nil) {
+		return "image", "Debes subir la imagen del QR."
+	}
+	if f.Kind == models.PaymentMethodBank && trimmed(f.Account) == nil {
+		return "account", "Debes completar el número de la cuenta bancaria."
 	}
 
-	return nil
+	return "", ""
 }
 
 // apply pasa el formulario a la forma de pago, sin tocar su imagen.
@@ -101,8 +106,8 @@ func Store(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	if form.Kind == models.PaymentMethodQR && form.Image == nil {
-		return web.Invalid("image", "Debes subir la imagen del QR.")
+	if field, message := form.missing(nil); field != "" {
+		return web.Invalid(field, message)
 	}
 
 	var method models.PaymentMethod
@@ -136,8 +141,8 @@ func Update(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	if form.Kind == models.PaymentMethodQR && form.Image == nil && method.ImagePath == nil {
-		return web.Invalid("image", "Debes subir la imagen del QR.")
+	if field, message := form.missing(&method); field != "" {
+		return web.Invalid(field, message)
 	}
 
 	replaced := method.ImagePath

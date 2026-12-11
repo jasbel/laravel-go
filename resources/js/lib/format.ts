@@ -21,6 +21,20 @@ export function orderCode(id: number): string {
     return `PED-${String(id).padStart(6, '0')}`;
 }
 
+/**
+ * Abre el chat del cliente con el mensaje ya escrito, que es por donde se
+ * cobra y se coordina cada entrega. Es null cuando el pedido no guardó un
+ * número boliviano de ocho dígitos, para no ofrecer un enlace roto.
+ */
+export function whatsapp(phone: string | null | undefined, message: string): string | null {
+    let digits = (phone ?? '').replace(/\D/g, '');
+    if (digits.length > 8) {
+        digits = digits.replace(/^591/, '');
+    }
+
+    return digits.length === 8 ? `https://wa.me/591${digits}?text=${encodeURIComponent(message)}` : null;
+}
+
 /** Builds the address of a file on the public disk, missing when there is no file. */
 type Asset = {
     (path: string): string;

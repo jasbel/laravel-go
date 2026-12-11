@@ -1,6 +1,17 @@
 import type { ReactNode } from 'react';
 import { Form, Head, Link, usePage } from '@inertiajs/react';
-import { Coins, LayoutDashboard, LogOut, Package, ShieldCheck, ShoppingBag, Spool, Tag, Users } from 'lucide-react';
+import {
+    Coins,
+    LayoutDashboard,
+    LogOut,
+    Package,
+    QrCode,
+    ShieldCheck,
+    ShoppingBag,
+    Spool,
+    Tag,
+    Users,
+} from 'lucide-react';
 
 const nav = [
     { href: '/', label: 'Panel', icon: LayoutDashboard },
@@ -10,6 +21,7 @@ const nav = [
     { href: '/customerprices', label: 'Mayoristas', icon: Users },
     { href: '/orders', label: 'Pedidos', icon: ShoppingBag },
     { href: '/payments?status=review', label: 'Verificaciones', icon: ShieldCheck },
+    { href: '/paymentmethods', label: 'Formas de pago', icon: QrCode },
 ];
 
 export default function AppLayout({ title, children }: { title: string; children: ReactNode }) {

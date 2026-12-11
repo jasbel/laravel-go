@@ -1,16 +1,21 @@
-import { Form, Link } from '@inertiajs/react';
+import { Form, Link, usePage } from '@inertiajs/react';
 import AppLayout from '@/layouts/AppLayout';
 import { Badge, Button, Card, Cell, PageHeader, Row, Table, Thumb, useConfirm } from '@/components/ui';
-import { useAsset, dateTime, money, orderCode, orderStatus, paymentStatus } from '@/lib/format';
+import { useAsset, dateTime, money, orderCode, orderStatus, paymentStatus, whatsapp } from '@/lib/format';
 import type { Order } from '@/types';
 
 export default function Show({ order }: { order: Order }) {
     const asset = useAsset();
+    const { storefront } = usePage().props;
     const confirmCancel = useConfirm(
         '¿Cancelar el pedido? El stock vuelve a estar disponible y el cliente ya no podrá pagarlo.',
     );
+    const confirmUndo = useConfirm('¿Deshacer la entrega? El pedido vuelve a la lista de los que faltan llevar.');
     const items = order.items ?? [];
     const payments = (order.payments ?? []).slice().sort((a, b) => b.id - a.id);
+    // Casi ningún cliente tiene correo: cobrar y coordinar la entrega se hace
+    // por WhatsApp, así que el mensaje va escrito para no redactarlo cada vez.
+    const chat = whatsapp(order.customer_phone, chatMessage(order, storefront));
 
     return (
         <AppLayout title={`Pedido ${orderCode(order.id)}`}>
@@ -20,6 +25,15 @@ export default function Show({ order }: { order: Order }) {
                 actions={
                     <>
                         <Button href="/orders">Volver a pedidos</Button>
+                        {order.status === 'paid' && !order.delivered_at && (
+                            <Form action={`/orders/${order.id}/delivery`} method="post">
+                                {({ processing }) => (
+                                    <Button type="submit" variant="primary" disabled={processing}>
+                                        Marcar entregado
+                                    </Button>
+                                )}
+                            </Form>
+                        )}
                         {order.status === 'pending' && (
                             <Form action={`/orders/${order.id}/cancel`} method="post" onBefore={confirmCancel}>
                                 {({ processing }) => (
@@ -40,9 +54,13 @@ export default function Show({ order }: { order: Order }) {
                         Pago: {paymentStatus[payments[0].status].label}
                     </Badge>
                 )}
+                {order.delivered_at && <Badge tone="denim">Entregado</Badge>}
                 {order.paid_at && <span className="text-sm text-ink-soft">Pagado el {dateTime(order.paid_at)}</span>}
                 {order.cancelled_at && (
                     <span className="text-sm text-ink-soft">Cancelado el {dateTime(order.cancelled_at)}</span>
+                )}
+                {order.delivered_at && (
+                    <span className="text-sm text-ink-soft">Entregado el {dateTime(order.delivered_at)}</span>
                 )}
             </div>
 
@@ -79,6 +97,35 @@ export default function Show({ order }: { order: Order }) {
                 </Card>
 
                 <div className="space-y-6">
+                    <Card title="Entrega">
+                        <p className="text-sm text-ink-soft">{deliveryNote(order)}</p>
+
+                        {chat ? (
+                            <Button href={chat} variant="secondary" className="mt-3">
+                                Escribirle por WhatsApp
+                            </Button>
+                        ) : (
+                            <p className="mt-3 text-sm text-ink-soft">
+                                Este pedido no dejó un número de WhatsApp al que escribir.
+                            </p>
+                        )}
+
+                        {order.delivered_at && (
+                            <Form
+                                action={`/orders/${order.id}/delivery`}
+                                method="delete"
+                                onBefore={confirmUndo}
+                                className="mt-4 border-t border-ink/15 pt-4"
+                            >
+                                {({ processing }) => (
+                                    <Button type="submit" size="sm" variant="ghost" disabled={processing}>
+                                        Deshacer la entrega
+                                    </Button>
+                                )}
+                            </Form>
+                        )}
+                    </Card>
+
                     <Card title="Cliente">
                         <dl className="space-y-2 text-sm">
                             <div className="flex justify-between gap-4">
@@ -153,4 +200,40 @@ export default function Show({ order }: { order: Order }) {
             </div>
         </AppLayout>
     );
+}
+
+/** En qué está la entrega, que es lo último que le falta a una venta. */
+function deliveryNote(order: Order): string {
+    if (order.status === 'cancelled') {
+        return 'El pedido se canceló: no hay nada que entregar.';
+    }
+    if (order.delivered_at) {
+        return `Entregado el ${dateTime(order.delivered_at)}.`;
+    }
+    if (order.status === 'paid') {
+        return `Pagado y pendiente de entrega${where(order)}. Escríbele para acordar dónde y cuándo.`;
+    }
+
+    return 'Falta el pago. El stock sigue reservado hasta que el pedido caduque.';
+}
+
+/** El mensaje que le toca a este pedido: cobrarlo, coordinar la entrega o agradecer. */
+function chatMessage(order: Order, storefront: string): string {
+    const code = orderCode(order.id);
+
+    if (order.delivered_at) {
+        return `Hola ${order.customer_name}, gracias por tu compra ${code}. ¿Te quedó bien todo?`;
+    }
+    if (order.status === 'paid') {
+        return `Hola ${order.customer_name}, recibimos el pago de tu pedido ${code}. ¿Cuándo y dónde te lo entregamos${where(order)}?`;
+    }
+
+    return (
+        `Hola ${order.customer_name}, tu pedido ${code} por ${money(order.total)} está reservado y falta el pago. ` +
+        `Lo abres en ${storefront}/pedidos/buscar con tu número de WhatsApp y el código ${code}.`
+    );
+}
+
+function where(order: Order): string {
+    return order.customer_city ? ` en ${order.customer_city}` : '';
 }

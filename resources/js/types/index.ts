@@ -144,6 +144,7 @@ export type Order = {
     currency: string;
     paid_at: string | null;
     cancelled_at: string | null;
+    delivered_at: string | null;
     created_at: string;
     user?: User;
     items?: OrderItem[];

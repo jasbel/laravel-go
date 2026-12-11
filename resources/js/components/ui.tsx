@@ -48,6 +48,16 @@ export function Button({
     } ${buttonVariants[variant]} ${className}`;
 
     if (href) {
+        // Un destino de otro dominio, como el chat de WhatsApp de un cliente,
+        // no es una visita de Inertia: sale del backoffice, en otra pestaña.
+        if (/^https?:\/\//.test(href)) {
+            return (
+                <a href={href} target="_blank" rel="noreferrer" className={classes}>
+                    {props.children}
+                </a>
+            );
+        }
+
         return (
             <Link href={href} className={classes}>
                 {props.children}

@@ -166,5 +166,8 @@ func share(r *web.Request) (inertia.Props, error) {
 		// El backoffice arma las direcciones de las fotos con esta base, que pasa
 		// de /storage al dominio de R2 según donde esté el disco público.
 		"assets": services.From(r).AssetBase,
+		// El dominio de la vitrina, para los mensajes de WhatsApp que la tienda
+		// le escribe al cliente: su pedido lo abre allá, no en el backoffice.
+		"storefront": services.From(r).StorefrontURL,
 	}, nil
 }

@@ -205,6 +205,9 @@ type Order struct {
 	CanRequestQR     bool               `json:"can_request_qr"`
 	CanUploadVoucher bool               `json:"can_upload_voucher"`
 	PlacedAt         time.Time          `json:"placed_at"`
+	// DeliveredAt le dice al cliente que su pedido ya está en sus manos, que es
+	// lo último que le pasa: la entrega es en persona y la marca la tienda.
+	DeliveredAt *time.Time `json:"delivered_at"`
 }
 
 // NewOrder needs the order with its items (and their products) and its payments loaded.
@@ -218,14 +221,15 @@ func NewOrder(ctx context.Context, order models.Order) Order {
 	}
 
 	page := Order{
-		ID:       order.ID,
-		Code:     order.Code(),
-		Status:   order.Status,
-		Total:    money(order.Total),
-		Currency: order.Currency,
-		Customer: customer,
-		Items:    []Item{},
-		PlacedAt: order.CreatedAt,
+		ID:          order.ID,
+		Code:        order.Code(),
+		Status:      order.Status,
+		Total:       money(order.Total),
+		Currency:    order.Currency,
+		Customer:    customer,
+		Items:       []Item{},
+		PlacedAt:    order.CreatedAt,
+		DeliveredAt: order.DeliveredAt,
 	}
 
 	for _, item := range order.Items {
@@ -256,7 +260,9 @@ func NewOrder(ctx context.Context, order models.Order) Order {
 
 	open := order.OpenPayment()
 	waitingForCustomer := open == nil || open.Status == models.PaymentPending
-	page.CanRequestQR = order.IsPending() && waitingForCustomer
+	// Sin adquirente no hay QR automático que pedir, así que la vitrina no lo
+	// ofrece: mientras el banco no habilite el cobro, se paga a mano.
+	page.CanRequestQR = order.IsPending() && waitingForCustomer && services.From(ctx).QR != nil
 	page.CanUploadVoucher = order.IsPending() && waitingForCustomer
 
 	return page

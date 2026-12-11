@@ -112,6 +112,35 @@ func ReissueToken(ctx context.Context, order *models.Order) (string, error) {
 	return token, nil
 }
 
+// MarkDelivered anota que el pedido llegó a las manos del cliente. Es lo último
+// que le pasa a una venta: se entrega en persona, en el viaje, así que un pedido
+// pagado sigue pendiente hasta que alguien lo marca aquí.
+func MarkDelivered(ctx context.Context, order *models.Order) error {
+	if order.Status != models.OrderPaid {
+		return web.Errorf(http.StatusConflict, "El pedido %s no está pagado, así que no se entrega todavía.", order.Code())
+	}
+	if order.IsDelivered() {
+		return web.Errorf(http.StatusConflict, "El pedido %s ya estaba entregado.", order.Code())
+	}
+
+	now := date.Now(ctx)
+	order.DeliveredAt = &now
+
+	return model.Save(ctx, order)
+}
+
+// UndoDelivery devuelve el pedido a la lista de los que faltan entregar, para
+// la entrega que alguien marcó por error.
+func UndoDelivery(ctx context.Context, order *models.Order) error {
+	if !order.IsDelivered() {
+		return web.Errorf(http.StatusConflict, "El pedido %s no estaba entregado.", order.Code())
+	}
+
+	order.DeliveredAt = nil
+
+	return model.Save(ctx, order)
+}
+
 // CancelOrder gives the reserved stock back once an order will never be paid.
 func CancelOrder(ctx context.Context, order *models.Order) error {
 	if !order.IsPending() {

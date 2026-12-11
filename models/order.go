@@ -34,8 +34,12 @@ type Order struct {
 	TokenHash     string          `json:"-"`
 	PaidAt        *time.Time      `json:"paid_at"`
 	CancelledAt   *time.Time      `json:"cancelled_at"`
-	CreatedAt     time.Time       `json:"created_at"`
-	UpdatedAt     time.Time       `json:"updated_at"`
+	// DeliveredAt es cuándo el pedido llegó a las manos del cliente. La entrega
+	// es en persona, así que un pedido pagado sigue pendiente hasta que alguien
+	// la marca aquí.
+	DeliveredAt *time.Time `json:"delivered_at"`
+	CreatedAt   time.Time  `json:"created_at"`
+	UpdatedAt   time.Time  `json:"updated_at"`
 
 	User     *User       `json:"user,omitzero" model:"belongs_to"`
 	Items    []OrderItem `json:"items,omitzero" model:"has_many"`
@@ -74,6 +78,11 @@ func (o Order) WhatsApp() string {
 
 func (o *Order) IsPending() bool {
 	return o.Status == OrderPending
+}
+
+// IsDelivered reporta si el pedido ya se entregó.
+func (o *Order) IsDelivered() bool {
+	return o.DeliveredAt != nil
 }
 
 // OpenPayment is the payment that still waits for the bank or for a review, if there is one.

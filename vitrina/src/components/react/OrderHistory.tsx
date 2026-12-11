@@ -9,6 +9,8 @@ type Entry = {
     id: number;
     code: string;
     paid: boolean;
+    /** Si el pedido ya llegó a las manos del cliente, que es donde termina. */
+    delivered: boolean;
     total: string;
     payment: PaymentStatus | null;
     placedAt: number;
@@ -23,6 +25,7 @@ function entryOf(card: OrderCard): Entry {
         id: card.id,
         code: card.code,
         paid: card.status === 'paid',
+        delivered: card.delivered_at !== null,
         total: card.total,
         payment: card.payment?.status ?? null,
         placedAt: Date.parse(card.placed_at),
@@ -58,7 +61,7 @@ async function history(): Promise<{ entries: Entry[]; signedIn: boolean }> {
 
                     return { ...entryOf({ ...order, units: 0 }), token: saved.token };
                 } catch {
-                    return { id: saved.id, code: saved.code, paid: false, total: '0', payment: null, placedAt: saved.at, token: saved.token, unknown: true };
+                    return { id: saved.id, code: saved.code, paid: false, delivered: false, total: '0', payment: null, placedAt: saved.at, token: saved.token, unknown: true };
                 }
             }),
     );
@@ -69,6 +72,9 @@ async function history(): Promise<{ entries: Entry[]; signedIn: boolean }> {
 function label(entry: Entry): string {
     if (entry.unknown) {
         return 'No pudimos consultar este pedido';
+    }
+    if (entry.delivered) {
+        return 'Entregado';
     }
 
     return paymentLabels[entry.payment ?? 'pending'];

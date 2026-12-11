@@ -4,29 +4,50 @@ import { Badge, Cell, EmptyState, PageHeader, Row, Table } from '@/components/ui
 import { dateTime, money, orderCode, orderStatus } from '@/lib/format';
 import type { Order, OrderStatus } from '@/types';
 
-const tabs: { value: '' | OrderStatus; label: string }[] = [
-    { value: '', label: 'Todas' },
-    { value: 'pending', label: 'Pendientes' },
-    { value: 'paid', label: 'Pagadas' },
-    { value: 'cancelled', label: 'Canceladas' },
+/** Cada vista de la lista, con los filtros que la arman. «Por entregar» es la
+    lista del viaje: lo que está pagado y todavía no llegó a su dueño. */
+const tabs: { label: string; status: '' | OrderStatus; delivery: '' | Delivery }[] = [
+    { label: 'Todas', status: '', delivery: '' },
+    { label: 'Pendientes', status: 'pending', delivery: '' },
+    { label: 'Pagadas', status: 'paid', delivery: '' },
+    { label: 'Por entregar', status: '', delivery: 'pending' },
+    { label: 'Entregadas', status: '', delivery: 'done' },
+    { label: 'Canceladas', status: 'cancelled', delivery: '' },
 ];
 
-export default function Index({ orders, status }: { orders: Order[]; status: '' | OrderStatus }) {
+type Delivery = 'pending' | 'done';
+
+export default function Index({
+    orders,
+    status,
+    delivery,
+}: {
+    orders: Order[];
+    status: '' | OrderStatus;
+    delivery: '' | Delivery;
+}) {
     return (
         <AppLayout title="Pedidos">
             <PageHeader
                 title="Pedidos"
-                description="Cada pedido reserva su stock hasta que se verifica el pago o se cancela."
+                description="Cada pedido reserva su stock hasta que se verifica el pago o se cancela, y sigue pendiente hasta que se entrega."
             />
 
-            <nav className="mb-4 flex flex-wrap gap-1 border-b border-ink/15" aria-label="Filtrar por estado">
+            <nav className="mb-4 flex flex-wrap gap-1 border-b border-ink/15" aria-label="Filtrar pedidos">
                 {tabs.map((tab) => {
-                    const active = tab.value === status;
+                    const active = tab.status === status && tab.delivery === delivery;
+                    const query = new URLSearchParams();
+                    if (tab.status) {
+                        query.set('status', tab.status);
+                    }
+                    if (tab.delivery) {
+                        query.set('delivery', tab.delivery);
+                    }
 
                     return (
                         <Link
-                            key={tab.value}
-                            href={`/orders${tab.value ? `?status=${tab.value}` : ''}`}
+                            key={tab.label}
+                            href={`/orders${query.size > 0 ? `?${query}` : ''}`}
                             preserveScroll
                             preserveState
                             aria-current={active ? 'page' : undefined}
@@ -72,9 +93,12 @@ export default function Index({ orders, status }: { orders: Order[]; status: '' 
                                 <Cell className="whitespace-nowrap">{order.customer_city ?? '—'}</Cell>
                                 <Cell className="tabular-nums">{money(order.total)}</Cell>
                                 <Cell>
-                                    <Badge tone={orderStatus[order.status].tone}>
-                                        {orderStatus[order.status].label}
-                                    </Badge>
+                                    <div className="flex flex-wrap gap-1">
+                                        <Badge tone={orderStatus[order.status].tone}>
+                                            {orderStatus[order.status].label}
+                                        </Badge>
+                                        {order.delivered_at && <Badge tone="denim">Entregado</Badge>}
+                                    </div>
                                 </Cell>
                                 <Cell className="whitespace-nowrap text-ink-soft">{dateTime(order.created_at)}</Cell>
                                 <Cell className="text-right text-sm font-semibold">

@@ -68,7 +68,7 @@ func Show(r *web.Request) *web.Response {
 
 	payment, err = model.Query[models.Payment]().
 		WithQuery("order.items.product.images", models.ImagesInOrder).
-		With("order.payments.reviewed_by", "reviewed_by").
+		With("order.payments.reviewed_by", "reviewed_by", "payment_method").
 		Find(r, payment.ID)
 	if err != nil {
 		return web.Fail(err)

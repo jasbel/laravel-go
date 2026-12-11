@@ -128,6 +128,19 @@ export default function Show({
                                     <dd>{dateTime(payment.paid_at)}</dd>
                                 </div>
                             )}
+                            {payment.payment_method && (
+                                <div className="flex justify-between gap-4">
+                                    <dt className="text-ink-soft">Pagó a</dt>
+                                    <dd className="text-right">
+                                        {payment.payment_method.bank}
+                                        {payment.payment_method.account && (
+                                            <span className="block font-mono text-xs text-ink-soft">
+                                                {payment.payment_method.account}
+                                            </span>
+                                        )}
+                                    </dd>
+                                </div>
+                            )}
                             {payment.reviewed_by && (
                                 <div className="flex justify-between gap-4">
                                     <dt className="text-ink-soft">Revisado por</dt>

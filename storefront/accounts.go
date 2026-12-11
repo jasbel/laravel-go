@@ -43,17 +43,20 @@ type OrderCard struct {
 	Units    int64              `json:"units"`
 	Payment  *Payment           `json:"payment"`
 	PlacedAt time.Time          `json:"placed_at"`
+	// DeliveredAt distingue el pedido que ya se recibió del que todavía viene.
+	DeliveredAt *time.Time `json:"delivered_at"`
 }
 
 // NewOrderCard needs the order with its items and its payments loaded.
 func NewOrderCard(order models.Order) OrderCard {
 	card := OrderCard{
-		ID:       order.ID,
-		Code:     order.Code(),
-		Status:   order.Status,
-		Total:    money(order.Total),
-		Currency: order.Currency,
-		PlacedAt: order.CreatedAt,
+		ID:          order.ID,
+		Code:        order.Code(),
+		Status:      order.Status,
+		Total:       money(order.Total),
+		Currency:    order.Currency,
+		PlacedAt:    order.CreatedAt,
+		DeliveredAt: order.DeliveredAt,
 	}
 
 	for _, item := range order.Items {

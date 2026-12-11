@@ -7,6 +7,8 @@ declare module '@inertiajs/core' {
         auth: { user: User | null };
         /** El origen de las fotos del catálogo: /storage, o el dominio de R2 en producción. */
         assets: string;
+        /** El dominio de la vitrina, donde el cliente abre su pedido. */
+        storefront: string;
         name: string;
         status?: string | null;
         flash?: { toast?: string };

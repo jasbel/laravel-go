@@ -7,6 +7,11 @@ export function money(value: string | number | null | undefined): string {
     return `Bs ${cents.format(Number(value ?? 0))}`;
 }
 
+/** La fecha en palabras, como la lee el cliente en su teléfono. */
+export function day(value: string): string {
+    return new Intl.DateTimeFormat('es-BO', { dateStyle: 'long' }).format(new Date(value));
+}
+
 /**
  * Resolves what the API returns for a file, such as a product photo.
  *
