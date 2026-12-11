@@ -133,8 +133,9 @@ func Reconcile(ctx context.Context, payment *models.Payment) error {
 }
 
 // AttachVoucher keeps the receipt the customer paid with and queues the payment
-// for a person to confirm.
-func AttachVoucher(ctx context.Context, order *models.Order, voucher *web.Upload, note *string) (models.Payment, error) {
+// for a person to confirm. method es la forma de pago a la que el cliente dice
+// haber pagado, cuando eligió una de las que la tienda atiende a mano.
+func AttachVoucher(ctx context.Context, order *models.Order, voucher *web.Upload, note *string, method *int64) (models.Payment, error) {
 	if err := Sync(ctx, order); err != nil {
 		return models.Payment{}, err
 	}
@@ -155,15 +156,16 @@ func AttachVoucher(ctx context.Context, order *models.Order, voucher *web.Upload
 		return models.Payment{}, fmt.Errorf("storing the voucher of order %s: %w", order.Code(), err)
 	}
 
-	reason := "El cliente envió su comprobante."
+	reason := voucherReason(ctx, method)
 	if open == nil {
 		payment := models.Payment{
-			OrderID:      order.ID,
-			Amount:       order.Total,
-			Status:       models.PaymentReview,
-			VoucherPath:  &path,
-			VoucherNote:  note,
-			ReviewReason: &reason,
+			OrderID:         order.ID,
+			Amount:          order.Total,
+			Status:          models.PaymentReview,
+			VoucherPath:     &path,
+			VoucherNote:     note,
+			PaymentMethodID: method,
+			ReviewReason:    &reason,
 		}
 		if err := model.Create(ctx, &payment); err != nil {
 			storage.From(ctx).Delete(ctx, path)
@@ -178,6 +180,7 @@ func AttachVoucher(ctx context.Context, order *models.Order, voucher *web.Upload
 	open.Status = models.PaymentReview
 	open.VoucherPath = &path
 	open.VoucherNote = note
+	open.PaymentMethodID = method
 	open.ReviewReason = &reason
 	if err := model.Save(ctx, open); err != nil {
 		storage.From(ctx).Delete(ctx, path)
@@ -187,6 +190,21 @@ func AttachVoucher(ctx context.Context, order *models.Order, voucher *web.Upload
 	notifyPaymentReview(ctx, open, reason)
 
 	return *open, nil
+}
+
+// voucherReason dice a quien revisa por dónde entró el dinero, que es lo
+// primero que necesita para buscarlo.
+func voucherReason(ctx context.Context, method *int64) string {
+	if method == nil {
+		return "El cliente envió su comprobante."
+	}
+
+	chosen, err := model.Find[models.PaymentMethod](ctx, *method)
+	if err != nil {
+		return "El cliente envió su comprobante."
+	}
+
+	return "El cliente envió su comprobante de un pago a " + chosen.Label() + "."
 }
 
 // VerifyPayment is the reviewer's word that the money arrived, when the acquirer can't confirm it.

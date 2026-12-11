@@ -90,6 +90,24 @@ export type OrderItem = {
     product?: Product;
 };
 
+/** Un QR fijo o una cuenta bancaria: las formas de pago que la tienda verifica a mano. */
+export type PaymentMethodKind = 'qr' | 'bank';
+
+export type PaymentMethod = {
+    id: number;
+    kind: PaymentMethodKind;
+    bank: string;
+    holder: string;
+    document: string | null;
+    account: string | null;
+    account_kind: string | null;
+    image_path: string | null;
+    note: string | null;
+    active: boolean;
+    /** La URL pública del QR, armada por el servidor. */
+    image_url: string | null;
+};
+
 export type PaymentStatus = 'pending' | 'review' | 'paid' | 'rejected' | 'expired';
 
 export type Payment = {
@@ -106,8 +124,11 @@ export type Payment = {
     reviewed_at: string | null;
     paid_at: string | null;
     created_at: string;
+    /** A qué QR o cuenta dice el cliente que pagó, cuando mandó un comprobante. */
+    payment_method_id: number | null;
     reviewed_by?: User;
     order?: Order;
+    payment_method?: PaymentMethod;
 };
 
 export type Order = {

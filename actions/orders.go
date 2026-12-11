@@ -95,6 +95,7 @@ func PlaceOrder(ctx context.Context, customer Customer, basket Basket) (models.O
 	}
 
 	notifyOrderPlaced(ctx, &order, token)
+	notifyOrderReceived(ctx, &order)
 
 	return order, token, nil
 }

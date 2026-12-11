@@ -31,6 +31,20 @@ func notifyOrderPlaced(ctx context.Context, order *models.Order, token string) {
 	}
 }
 
+// notifyOrderReceived avisa a la tienda del pedido recién hecho, que todavía
+// espera su pago. Es el único aviso de un pedido que nadie paga: el de venta
+// solo sale cuando el pago se confirma.
+func notifyOrderReceived(ctx context.Context, order *models.Order) {
+	admin := services.From(ctx).AdminEmail
+	if admin == "" {
+		return
+	}
+
+	if err := mail.Queue(ctx, mails.OrderReceived{Order: *order, AdminEmail: admin}); err != nil {
+		slog.ErrorContext(ctx, "The new order notice could not be queued.", "order_id", order.ID, "error", err)
+	}
+}
+
 func notifyOrderPaid(ctx context.Context, order *models.Order) {
 	notifyOrderSold(ctx, order)
 

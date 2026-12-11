@@ -123,6 +123,43 @@ func NewPacks(dozen numeric.Decimal) []Pack {
 	return packs
 }
 
+// PaymentInstruction es una forma de pagar que la tienda atiende a mano: la
+// imagen de un QR que el cliente escanea, o los datos de una cuenta que copia
+// en la app de su banco. Nada de esto es secreto, así que la vitrina lo muestra
+// sin que nadie haya entrado a su cuenta.
+type PaymentInstruction struct {
+	ID          int64                    `json:"id"`
+	Kind        models.PaymentMethodKind `json:"kind"`
+	Label       string                   `json:"label"`
+	Bank        string                   `json:"bank"`
+	Holder      string                   `json:"holder"`
+	Document    *string                  `json:"document"`
+	Account     *string                  `json:"account"`
+	AccountKind *string                  `json:"account_kind"`
+	ImageURL    *string                  `json:"image_url"`
+	Note        *string                  `json:"note"`
+}
+
+func NewPaymentInstruction(ctx context.Context, method models.PaymentMethod) PaymentInstruction {
+	instruction := PaymentInstruction{
+		ID:          method.ID,
+		Kind:        method.Kind,
+		Label:       method.Label(),
+		Bank:        method.Bank,
+		Holder:      method.Holder,
+		Document:    method.Document,
+		Account:     method.Account,
+		AccountKind: method.AccountKind,
+		Note:        method.Note,
+	}
+	if method.ImagePath != nil {
+		url := services.Asset(ctx, *method.ImagePath)
+		instruction.ImageURL = &url
+	}
+
+	return instruction
+}
+
 type Customer struct {
 	Name  string `json:"name"`
 	Phone string `json:"phone"`

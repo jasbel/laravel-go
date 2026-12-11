@@ -28,6 +28,25 @@ func (m OrderPlaced) Build() mail.Message {
 	}
 }
 
+// OrderReceived le avisa a la tienda de un pedido nuevo, que todavía no está
+// pagado. Sin este aviso un pedido pendiente no le llega a nadie: mantiene su
+// stock reservado hasta que caduca, y nadie puede escribirle al cliente para
+// terminar la venta.
+type OrderReceived struct {
+	Order models.Order
+	// AdminEmail es donde la tienda lee sus avisos; vacío no manda nada.
+	AdminEmail string
+}
+
+func (m OrderReceived) Build() mail.Message {
+	return mail.Message{
+		To:      []mail.Address{{Email: m.AdminEmail}},
+		Subject: fmt.Sprintf("Pedido nuevo %s, esperando el pago", m.Order.Code()),
+		View:    "mails.order-received",
+		Data:    m,
+	}
+}
+
 // OrderPaid tells the customer their payment was confirmed. It links to the
 // orders page rather than to the order itself: the secret token was handed
 // out only once, in the confirmation email.

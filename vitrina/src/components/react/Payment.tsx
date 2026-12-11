@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowRight, BadgeCheck, Clock3, FileText, LoaderCircle, MessageCircle, QrCode, ShieldCheck, XCircle } from 'lucide-react';
+import { ArrowRight, BadgeCheck, BookmarkCheck, Clock3, FileText, LoaderCircle, MessageCircle, QrCode, ShieldCheck, XCircle } from 'lucide-react';
 import QRCode from 'qrcode';
 import { knownAccount, orderStatus, requestQr, uploadVoucher } from '../../lib/client';
 import { ApiError } from '../../lib/errors';
@@ -27,11 +27,16 @@ export default function Payment({ id, order: initial, token = '' }: Props) {
     const [problem, setProblem] = useState('');
     const [showVoucher, setShowVoucher] = useState(false);
     const [signedIn, setSignedIn] = useState(false);
+    const [here, setHere] = useState('');
     const voucherForm = useRef<HTMLFormElement>(null);
 
     // Whether there is an account is read once the page is in the browser: this
     // island also renders on the server, where there is no storage to look at.
     useEffect(() => setSignedIn(knownAccount() !== null), []);
+
+    // La dirección de esta página, que lleva el token del pedido. Se lee en el
+    // navegador por lo mismo, y queda vacía mientras se renderiza en el servidor.
+    useEffect(() => setHere(window.location.href), []);
 
     const payment = order?.payment;
     const waiting = order?.status === 'pending' && payment?.status === 'pending';
@@ -156,6 +161,11 @@ export default function Payment({ id, order: initial, token = '' }: Props) {
     // ya conocen cuando algo no sale como esperaban.
     const help = whatsappLink(`Hola, soy ${order.customer.name}. Mi pedido es ${order.code}.`);
 
+    // Casi ningún cliente tiene correo, así que su única copia durable del
+    // pedido es anotar el código a mano, y nadie lo hace. Mandándose el enlace
+    // por WhatsApp queda guardado en el chat de la tienda, de los dos lados.
+    const keep = here === '' ? null : whatsappLink(`Guardo mi pedido ${order.code} por ${money(order.total)}. Lo abro aquí: ${here}`);
+
     const expires = payment?.expires_at ? Date.parse(payment.expires_at) : 0;
     const left = clock === null ? 0 : Math.max(0, expires - clock);
     const minutes = String(Math.floor(left / 60000)).padStart(2, '0');
@@ -193,8 +203,18 @@ export default function Payment({ id, order: initial, token = '' }: Props) {
                     </p>
                 )}
 
+                {keep && (
+                    <>
+                        <a href={keep} target="_blank" rel="noreferrer" className="btn btn-secondary mt-5 w-full">
+                            <BookmarkCheck className="size-5" aria-hidden />
+                            Guardar mi pedido en WhatsApp
+                        </a>
+                        <p className="mt-1.5 text-xs text-ink-soft">Queda en tu chat con la tienda. Desde ese mensaje abres tu pedido cuando quieras.</p>
+                    </>
+                )}
+
                 {help && (
-                    <a href={help} target="_blank" rel="noreferrer" className="btn btn-secondary mt-5 w-full">
+                    <a href={help} target="_blank" rel="noreferrer" className="btn btn-secondary mt-3 w-full">
                         <MessageCircle className="size-5" aria-hidden />
                         Escríbenos por WhatsApp
                     </a>
@@ -230,7 +250,9 @@ export default function Payment({ id, order: initial, token = '' }: Props) {
                     <div className="seam mt-6 bg-denim/8 px-5 py-4">
                         <h3 className="font-display text-lg font-bold">Para volver a ver este pedido</h3>
                         <p className="mt-1 text-sm text-ink-soft">
-                            Anota su código, <strong className="text-ink">{order.code}</strong>. Con él y tu número de WhatsApp lo encuentras desde{' '}
+                            {keep && 'Usa el botón «Guardar mi pedido en WhatsApp», o '}
+                            {keep ? 'anota' : 'Anota'} su código, <strong className="text-ink">{order.code}</strong>. Con él y tu número de WhatsApp lo
+                            encuentras desde{' '}
                             <a href="/pedidos/buscar" className="font-semibold underline underline-offset-4 hover:text-thread-dark">
                                 Buscar mi pedido
                             </a>

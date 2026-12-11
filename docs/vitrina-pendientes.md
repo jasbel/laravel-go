@@ -43,14 +43,20 @@ genera ningún correo, y la venta solo se ve entrando al backoffice.
 - [x] `mails.OrderSold` al `ADMIN_EMAIL` cuando un pedido queda pagado, con el
       WhatsApp y la ciudad del cliente a la vista. Sin `ADMIN_EMAIL` no manda
       nada y el pago sigue su curso
+- [x] `mails.OrderReceived` al `ADMIN_EMAIL` cuando entra el pedido, antes del
+      pago: es el único aviso de un pedido que nadie paga, y lleva el chat del
+      cliente para perseguirlo
+- [x] `ADMIN_EMAIL` documentado en `.env.example`; vacío apaga los tres avisos
+      de la tienda y eso solo estaba dicho en `docs/deploy.md`
 
 ## 3. El cliente sin correo no tiene copia durable del pedido
 
 Hoy la única llave es anotar a mano el código `PED-000123`, que es lo que pide
 `Payment.tsx`. Un adulto comprando desde el teléfono no lo anota.
 
-- [ ] Botón que abra WhatsApp con el código y el enlace del pedido ya escritos,
-      para que queden guardados en el chat de la tienda
+- [x] Botón que abra WhatsApp con el código y el enlace del pedido ya escritos,
+      para que queden guardados en el chat de la tienda. Está en `Payment.tsx`,
+      y desaparece si `PUBLIC_STORE_WHATSAPP` no está puesto al compilar
 
 ## 4. El encabezado ocupa media pantalla en un móvil
 

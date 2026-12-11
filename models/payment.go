@@ -20,25 +20,29 @@ const (
 )
 
 type Payment struct {
-	ID              int64           `json:"id"`
-	OrderID         int64           `json:"order_id"`
-	Amount          numeric.Decimal `json:"amount"`
-	Status          PaymentStatus   `json:"status"`
-	QRReference     *string         `json:"qr_reference"`
-	QRPayload       *string         `json:"qr_payload"`
-	ExpiresAt       *time.Time      `json:"expires_at"`
-	VoucherPath     *string         `json:"-"`
-	VoucherNote     *string         `json:"voucher_note"`
-	ReviewReason    *string         `json:"review_reason"`
-	RejectionReason *string         `json:"rejection_reason"`
-	ReviewedByID    *int64          `json:"reviewed_by_id"`
-	ReviewedAt      *time.Time      `json:"reviewed_at"`
-	PaidAt          *time.Time      `json:"paid_at"`
-	CreatedAt       time.Time       `json:"created_at"`
-	UpdatedAt       time.Time       `json:"updated_at"`
+	ID          int64           `json:"id"`
+	OrderID     int64           `json:"order_id"`
+	Amount      numeric.Decimal `json:"amount"`
+	Status      PaymentStatus   `json:"status"`
+	QRReference *string         `json:"qr_reference"`
+	QRPayload   *string         `json:"qr_payload"`
+	ExpiresAt   *time.Time      `json:"expires_at"`
+	VoucherPath *string         `json:"-"`
+	VoucherNote *string         `json:"voucher_note"`
+	// PaymentMethodID es la cuenta o el QR al que el cliente dice haber pagado,
+	// que es por dónde empieza quien revisa el comprobante.
+	PaymentMethodID *int64     `json:"payment_method_id"`
+	ReviewReason    *string    `json:"review_reason"`
+	RejectionReason *string    `json:"rejection_reason"`
+	ReviewedByID    *int64     `json:"reviewed_by_id"`
+	ReviewedAt      *time.Time `json:"reviewed_at"`
+	PaidAt          *time.Time `json:"paid_at"`
+	CreatedAt       time.Time  `json:"created_at"`
+	UpdatedAt       time.Time  `json:"updated_at"`
 
-	Order      *Order `json:"order,omitzero" model:"belongs_to"`
-	ReviewedBy *User  `json:"reviewed_by,omitzero" model:"belongs_to"`
+	Order         *Order         `json:"order,omitzero" model:"belongs_to"`
+	ReviewedBy    *User          `json:"reviewed_by,omitzero" model:"belongs_to"`
+	PaymentMethod *PaymentMethod `json:"payment_method,omitzero" model:"belongs_to"`
 }
 
 func (p *Payment) IsOpen() bool {

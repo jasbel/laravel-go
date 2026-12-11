@@ -1,0 +1,22 @@
+{{template "mail::layout" .}}
+
+{{define "content"}}
+<h1>Pedido nuevo: {{.Order.Code}}</h1>
+<p>
+    {{.Order.CustomerName}} armó un pedido de Bs {{.Order.Total}} y todavía no lo pagó.
+    El stock ya está reservado para él. Si no paga, escríbele: la mayoría de los clientes
+    no tiene correo y este aviso es el único que llega.
+</p>
+
+{{template "mail::panel" (render "who" .)}}
+
+{{if .Order.WhatsApp}}
+    {{template "mail::button" (dict "Label" "Escribirle por WhatsApp" "URL" .Order.WhatsApp)}}
+{{end}}
+{{end}}
+
+{{define "who"}}
+<strong>Entrega en</strong>: {{if .Order.CustomerCity}}{{.Order.CustomerCity}}{{else}}no eligió ciudad{{end}}<br />
+<strong>WhatsApp</strong>: {{if .Order.CustomerPhone}}{{.Order.CustomerPhone}}{{else}}no dejó número{{end}}<br />
+<strong>Correo</strong>: {{if .Order.CustomerEmail}}{{.Order.CustomerEmail}}{{else}}no tiene{{end}}
+{{end}}

@@ -18,4 +18,5 @@ var All = []db.Migration{
 	{Name: "2026_12_09_000001_create_access_tokens_table", Run: createAccessTokensTable},
 	{Name: "2026_12_09_000002_add_user_to_orders_table", Run: addUserToOrdersTable},
 	{Name: "2026_12_11_120000_add_wholesale_pricing", Run: addWholesalePricing},
+	{Name: "2026_12_11_140000_create_payment_methods_table", Run: createPaymentMethodsTable},
 }

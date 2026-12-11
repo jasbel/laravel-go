@@ -16,12 +16,16 @@ import (
 type UploadVoucher struct {
 	Voucher *web.Upload `json:"voucher"`
 	Note    *string     `json:"note"`
+	// Method es la forma de pago a la que el cliente dice haber pagado, de las
+	// que la tienda ofrece. Llega vacía cuando pagó por otro lado.
+	Method *int64 `json:"payment_method_id"`
 }
 
 func (f *UploadVoucher) Rules() validation.Rules {
 	return validation.For(f,
 		rule.Field(&f.Voucher, rules.Required, rules.Image, rules.MaxKB(5120)).Label("el comprobante"),
 		rule.Field(&f.Note, rules.MaxChars(200)).Label("la nota"),
+		rule.Field(&f.Method, model.Exists[models.PaymentMethod]().Where("active", true)).Label("la forma de pago"),
 	)
 }
 
@@ -36,7 +40,7 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	payment, err := actions.AttachVoucher(r, &order, form.Voucher, form.Note)
+	payment, err := actions.AttachVoucher(r, &order, form.Voucher, form.Note, form.Method)
 	if err != nil {
 		return web.Fail(err)
 	}

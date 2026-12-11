@@ -16,6 +16,7 @@ import (
 	"app/handlers/emailverifications"
 	"app/handlers/ordercancellations"
 	"app/handlers/orders"
+	"app/handlers/paymentmethods"
 	"app/handlers/paymentrejections"
 	"app/handlers/payments"
 	"app/handlers/paymentverifications"
@@ -96,6 +97,16 @@ func Web(route *routing.Router, cfg *config.Config) {
 		Update:    customerprices.Update,
 		Destroy:   customerprices.Destroy,
 		Parameter: "customerprice",
+	})
+
+	// Las formas de pago que la tienda atiende a mano: el QR simple y las
+	// cuentas bancarias que la vitrina muestra.
+	staff.Resource("paymentmethods", routing.Resource{
+		Index:     paymentmethods.Index,
+		Store:     paymentmethods.Store,
+		Update:    paymentmethods.Update,
+		Destroy:   paymentmethods.Destroy,
+		Parameter: "paymentmethod",
 	})
 
 	staff.Get("/orders", orders.Index).Name("orders.index")

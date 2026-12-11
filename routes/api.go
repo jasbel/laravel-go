@@ -19,6 +19,7 @@ import (
 	"app/handlers/customersessions"
 	"app/handlers/emailverifications"
 	"app/handlers/orderlookup"
+	"app/handlers/paymentinstructions"
 	"app/handlers/productpacks"
 	"app/handlers/qrpayments"
 	"app/handlers/registrations"
@@ -32,6 +33,11 @@ func API(route *routing.Router, cfg *config.Config) {
 	route.Get("/catalog", catalog.Index)
 	route.Get("/catalog/{product:slug}", catalog.Show)
 	route.Get("/catalog/{product:slug}/packs", productpacks.Index)
+
+	// A dónde puede pagar un cliente por su cuenta. Son datos públicos: un QR
+	// simple y el número de una cuenta no prueban nada por sí solos.
+	route.Get("/payment-methods", paymentinstructions.Index)
+
 	route.Post("/orders", checkout.Store).
 		// Anyone can reserve stock until the sweep cancels it, so a burst of
 		// orders is capped per client and per hour.

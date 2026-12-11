@@ -361,7 +361,9 @@ sudo -u hilo env -C /srv/hilo /srv/hilo/app db:backup --keep 14
 ```
 
 Las alertas de comandos fallidos del planificador llegan por correo a
-`ADMIN_EMAIL`.
+`ADMIN_EMAIL`, y con ellas los tres avisos de la tienda: pedido nuevo, pedido
+pagado y pago que espera revisión. Vacío los apaga todos, así que una venta
+solo se vería entrando al backoffice.
 
 ## Trampas que ya nos costaron un rato
 

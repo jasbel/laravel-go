@@ -2,8 +2,10 @@ package feature_test
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 
+	"go.laravel.com/laraveltest"
 	"go.laravel.com/mail"
 	"go.laravel.com/mailtest"
 	"go.laravel.com/model"
@@ -105,6 +107,50 @@ func TestACustomerBuysWithoutAnEmail(t *testing.T) {
 	}
 
 	emails.AssertQueuedTimes[mails.OrderPlaced](0)
+}
+
+// Un pedido que nadie paga no genera ningún otro aviso: el de venta sale solo
+// cuando el pago se confirma. Sin este correo el stock se queda reservado hasta
+// que caduca y nadie se enteró de que hubo que escribirle al cliente.
+func TestANewOrderTellsTheStore(t *testing.T) {
+	client := tests.New(t, laraveltest.Env(map[string]string{"ADMIN_EMAIL": "tienda@example.com"}))
+	emails := mailtest.New(client)
+	variant := shirt(client)
+
+	placed := checkout(client, map[string]any{"name": "Rosa Quispe", "phone": "70712345", "city": "Potosí"},
+		actions.Line{VariantID: variant.ID, Quantity: 1})
+
+	var received mails.OrderReceived
+	emails.AssertQueued(func(m mails.OrderReceived, email mail.QueuedEmail) bool {
+		received = m
+
+		return m.Order.ID == placed.Order.ID && email.HasTo("tienda@example.com")
+	})
+
+	// mailtest atrapa el correo antes de armarlo, así que la plantilla se
+	// renderiza aquí a mano: un error en ella solo saldría en producción.
+	rendered, err := mail.Render(client.Context(), received)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// El aviso sirve para perseguir el pago, así que lleva el chat del cliente
+	// y la ciudad en la que espera su pedido.
+	for _, want := range []string{"https://wa.me/59170712345", "Potosí", received.Order.Code()} {
+		if !strings.Contains(rendered.HTML, want) {
+			t.Errorf("el aviso de pedido nuevo no menciona %q", want)
+		}
+	}
+}
+
+// Sin ADMIN_EMAIL no hay a dónde avisar, y eso no debe romper el pedido.
+func TestANewOrderWithoutAnAdminEmailSendsNothing(t *testing.T) {
+	client := tests.New(t)
+	emails := mailtest.New(client)
+	variant := shirt(client)
+
+	placeOrder(client, actions.Line{VariantID: variant.ID, Quantity: 1})
+
+	emails.AssertQueuedTimes[mails.OrderReceived](0)
 }
 
 // La ciudad decide en qué viaje se entrega el pedido, así que la pide a todos:
