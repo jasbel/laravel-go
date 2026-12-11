@@ -17,8 +17,10 @@ import (
 
 // Customer is who the storefront says is buying. The phone is the one piece
 // that identifies them: most customers of the store have no email, and reach
-// the store through WhatsApp. The city is where the order gets handed over, so
-// it belongs to the order and not only to an account.
+// the store through WhatsApp.
+//
+// La ciudad es donde se entrega el pedido, así que es del pedido y no solo de
+// la cuenta de quien compra.
 type Customer struct {
 	Name  string  `json:"name"`
 	Phone string  `json:"phone"`
@@ -108,9 +110,10 @@ func Store(r *web.Request) *web.Response {
 
 	// An account is optional: a visitor still buys with the form alone. When the
 	// browser carries one, the order is the account's, and the carnet travels
-	// with it for the invoice the store will issue later. The city comes from
-	// the form either way: a customer may receive this order somewhere other
-	// than the city their account lives in.
+	// with it for the invoice the store will issue later.
+	//
+	// La ciudad sale del formulario en los dos casos: el cliente puede estar de
+	// viaje y recibir este pedido en una ciudad distinta a la de su cuenta.
 	buyer, err := customerauth.User(r)
 	if err != nil {
 		return web.Fail(err)

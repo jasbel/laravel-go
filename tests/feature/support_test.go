@@ -79,8 +79,8 @@ func checkout(client *laraveltest.Client, customer map[string]any, lines ...acti
 		items[i] = map[string]any{"variant_id": line.VariantID, "quantity": line.Quantity}
 	}
 
-	// The delivery city is asked of every buyer, so a test that doesn't care
-	// about it still has to send one.
+	// La ciudad de entrega se le pide a todo el que compra, así que un test al
+	// que no le importa igual tiene que mandar una.
 	if _, chosen := customer["city"]; !chosen {
 		customer["city"] = models.Cities[0]
 	}

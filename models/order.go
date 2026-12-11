@@ -62,6 +62,16 @@ func OrderID(code string) int64 {
 	return id
 }
 
+// WhatsApp es el chat del cliente, que es por donde la tienda coordina cada
+// entrega. Vacío cuando el pedido no guardó número.
+func (o Order) WhatsApp() string {
+	if o.CustomerPhone == nil {
+		return ""
+	}
+
+	return WhatsAppLink(*o.CustomerPhone)
+}
+
 func (o *Order) IsPending() bool {
 	return o.Status == OrderPending
 }

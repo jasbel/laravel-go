@@ -250,15 +250,23 @@ npx wrangler login          # una sola vez
 npm run deploy
 ```
 
-`PUBLIC_API_BASE_URL` y `PUBLIC_STORE_NAME` se **incrustan al compilar**, porque
-un Worker no tiene entorno que leer cuando corre. Ponlas en `vitrina/.env` antes
-de `npm run deploy`, o en las variables de compilación del proyecto si lo
-conectas a Git:
+`PUBLIC_API_BASE_URL`, `PUBLIC_STORE_NAME` y `PUBLIC_STORE_WHATSAPP` se
+**incrustan al compilar**, porque un Worker no tiene entorno que leer cuando
+corre. Ponlas en `vitrina/.env` antes de `npm run deploy`, o en las variables de
+compilación del proyecto si lo conectas a Git:
 
 ```sh
 PUBLIC_API_BASE_URL=https://api-tienda.asbel.dev
 PUBLIC_STORE_NAME=Hilo
+PUBLIC_STORE_WHATSAPP=59170000000
 ```
+
+Ese `vitrina/.env` no está en git, y `astro build` corre en tu máquina. Si algún
+día despliegas desde otra máquina o desde CI sin esas variables, la vitrina
+compila igual y sin ningún error: la API queda en el origen equivocado y los
+botones de WhatsApp simplemente **no aparecen**, porque `whatsappLink()` devuelve
+`null` cuando no hay número. Revísalo mirando la página, no el resultado del
+despliegue.
 
 El dominio `tienda.asbel.dev` se asigna al Worker desde el panel de Cloudflare
 (Workers → el proyecto → Settings → Domains & Routes). Si lo dejas en el

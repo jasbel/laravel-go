@@ -43,9 +43,9 @@ func notifyOrderPaid(ctx context.Context, order *models.Order) {
 	}
 }
 
-// notifyOrderSold tells the store about the sale. Without it a paid order whose
-// customer has no email notifies nobody at all, and the sale waits to be seen
-// in the backoffice.
+// notifyOrderSold avisa a la tienda de la venta. Sin esto, un pedido pagado por
+// un cliente sin correo no le avisa a nadie, y la venta espera a que alguien la
+// vea en el backoffice.
 func notifyOrderSold(ctx context.Context, order *models.Order) {
 	admin := services.From(ctx).AdminEmail
 	if admin == "" {

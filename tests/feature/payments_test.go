@@ -224,9 +224,26 @@ func TestAPaidOrderTellsTheStore(t *testing.T) {
 
 	client.ActingAs(&reviewer).Post(fmt.Sprintf("/payments/%d/verification", voucher.ID), nil).AssertRedirectToRoute("payments.show", "payment", voucher.ID)
 
+	var sold mails.OrderSold
 	emails.AssertQueued(func(m mails.OrderSold, email mail.QueuedEmail) bool {
+		sold = m
+
 		return m.Order.ID == order.Order.ID && email.HasTo("tienda@example.com")
 	})
+
+	// mailtest atrapa el correo antes de armarlo, así que la plantilla se
+	// renderiza aquí a mano: un error en ella solo saldría en producción.
+	rendered, err := mail.Render(client.Context(), sold)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// El aviso sirve para escribirle al cliente, así que lleva su chat y la
+	// ciudad donde hay que entregarle.
+	for _, want := range []string{"https://wa.me/59170712345", "La Paz", sold.Order.Code()} {
+		if !strings.Contains(rendered.HTML, want) {
+			t.Errorf("el aviso de venta no menciona %q", want)
+		}
+	}
 }
 
 // Sin ADMIN_EMAIL no hay a dónde mandar el aviso, y eso no debe romper el pago.

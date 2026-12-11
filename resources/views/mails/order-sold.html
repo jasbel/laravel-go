@@ -4,14 +4,19 @@
 <h1>Vendiste el pedido {{.Order.Code}}</h1>
 <p>
     {{.Order.CustomerName}} pagó {{.Order.Total}} {{.Order.Currency}} y el pedido
-    ya está listo para preparar. Escríbele por WhatsApp para acordar la entrega.
+    ya está listo para preparar. Escríbele para acordar la entrega.
 </p>
 
 {{template "mail::panel" (render "who" .)}}
+
+{{if .Order.WhatsApp}}
+    {{template "mail::button" (dict "Label" "Escribirle por WhatsApp" "URL" .Order.WhatsApp)}}
+{{end}}
 {{end}}
 
 {{define "who"}}
-<strong>WhatsApp</strong>: {{if .Order.CustomerPhone}}{{.Order.CustomerPhone}}{{else}}no dejó número{{end}}<br />
 <strong>Entrega en</strong>: {{if .Order.CustomerCity}}{{.Order.CustomerCity}}{{else}}no eligió ciudad{{end}}<br />
+<strong>WhatsApp</strong>: {{if .Order.CustomerPhone}}{{.Order.CustomerPhone}}{{else}}no dejó número{{end}}<br />
 <strong>Correo</strong>: {{if .Order.CustomerEmail}}{{.Order.CustomerEmail}}{{else}}no tiene{{end}}
 {{end}}
+

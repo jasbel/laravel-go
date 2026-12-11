@@ -27,12 +27,12 @@ func (m PaymentNeedsReview) Build() mail.Message {
 	}
 }
 
-// OrderSold tells the store itself that an order was paid, so a sale doesn't
-// wait to be noticed in the backoffice. Most customers have no email, so this
-// is the only notice anyone receives about a paid order.
+// OrderSold le avisa a la tienda que un pedido quedó pagado, para que la venta
+// no espere a que alguien la note en el backoffice. Casi ningún cliente tiene
+// correo, así que este es el único aviso que alguien recibe de un pedido pagado.
 type OrderSold struct {
 	Order models.Order
-	// AdminEmail is where the store reads its warnings; empty sends nothing.
+	// AdminEmail es donde la tienda lee sus avisos; vacío no manda nada.
 	AdminEmail string
 }
 

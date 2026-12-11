@@ -17,6 +17,18 @@ func NormalizePhone(value string) string {
 	return digits
 }
 
+// WhatsAppLink abre el chat de un número boliviano. Devuelve cadena vacía
+// cuando no hay a quién escribir, para que quien lo muestre no ofrezca un
+// enlace roto.
+func WhatsAppLink(phone string) string {
+	digits := NormalizePhone(phone)
+	if len(digits) != 8 {
+		return ""
+	}
+
+	return "https://wa.me/591" + digits
+}
+
 func onlyDigits(value string) string {
 	return strings.Map(func(r rune) rune {
 		if r >= '0' && r <= '9' {

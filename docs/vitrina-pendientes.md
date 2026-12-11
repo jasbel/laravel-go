@@ -67,14 +67,17 @@ Hoy la única llave es anotar a mano el código `PED-000123`, que es lo que pide
 
 ## 6. WhatsApp casi invisible
 
-Solo aparece en `/pago/{id}` y en `/pedidos/buscar`, no en el catálogo, el
-producto ni el carrito, que es donde el cliente se tranca. Y
-`PUBLIC_STORE_WHATSAPP` sigue vacío, así que `whatsappLink()` devuelve `null` y
-hoy no se muestra ningún botón en producción.
+Solo aparecía en `/pago/{id}` y en `/pedidos/buscar`, no en el catálogo, el
+producto ni el carrito, que es donde el cliente se tranca.
+
+El número sí está puesto en `vitrina/.env`, y `astro build` lo hornea en el
+paquete. Lo que no está en ninguna parte es una copia fuera de esta máquina:
+ese archivo no va en git, así que un despliegue hecho desde otro lado compila
+sin error y deja los botones invisibles.
 
 - [x] WhatsApp en el pie, así que aparece en todas las páginas
-- [ ] Poner el número real en `PUBLIC_STORE_WHATSAPP`, que es lo único que falta
-      para que esos botones se vean en producción
+- [x] `vitrina/.env.example` documenta el formato que toma `wa.me`, y
+      `docs/deploy.md` advierte que las `PUBLIC_*` se hornean al compilar
 - [ ] Ofrecerlo también junto al botón de comprar, no solo en el pie
 
 ## 7. Las tallas no dicen medidas
