@@ -86,7 +86,9 @@ export default function Capture({ categories, presets, last, assistant, drafts, 
     );
     const [errors, setErrors] = useState<Record<string, string>>({});
     const [notice, setNotice] = useState('');
-    const [suggesting, setSuggesting] = useState(false);
+    // Lo que el asistente está haciendo con la portada. Se ve en la pantalla y también
+    // dentro de la cámara, que sigue abierta encima mientras él lee la foto.
+    const [reading, setReading] = useState<{ busy: boolean; message: string }>({ busy: false, message: '' });
     const [publishing, setPublishing] = useState(false);
     const [camera, setCamera] = useState(false);
     const gallery = useRef<HTMLInputElement>(null);
@@ -236,7 +238,7 @@ export default function Capture({ categories, presets, last, assistant, drafts, 
     }
 
     async function suggest(draftID: number) {
-        setSuggesting(true);
+        setReading({ busy: true, message: 'Leyendo la foto para llenar el nombre y la descripción…' });
 
         try {
             const read = await postJSON<ProductSuggestion>(`/products/${draftID}/suggestion`);
@@ -249,13 +251,15 @@ export default function Capture({ categories, presets, last, assistant, drafts, 
             if (read.category_id !== null) {
                 setCategoryId(String(read.category_id));
             }
-            setNotice(
-                'A partir de la foto llenamos el nombre, la descripción y la categoría. Revísalos antes de publicar.',
-            );
+            setReading({
+                busy: false,
+                message: `Leímos la foto: ${read.name || 'sin nombre'}. Revisa el nombre, la descripción y la categoría antes de publicar.`,
+            });
         } catch (failure) {
-            setNotice(failure instanceof Error ? failure.message : 'El asistente no pudo leer la foto.');
-        } finally {
-            setSuggesting(false);
+            setReading({
+                busy: false,
+                message: failure instanceof Error ? failure.message : 'El asistente no pudo leer la foto.',
+            });
         }
     }
 
@@ -348,6 +352,21 @@ export default function Capture({ categories, presets, last, assistant, drafts, 
                         className="border border-thread/40 bg-thread/10 px-3 py-2 text-sm font-semibold text-thread-dark"
                     >
                         {notice}
+                    </p>
+                )}
+
+                {reading.message && (
+                    <p
+                        role="status"
+                        aria-live="polite"
+                        className="flex items-start gap-2 border border-denim/40 bg-denim/10 px-3 py-2 text-sm font-semibold text-denim-deep"
+                    >
+                        {reading.busy ? (
+                            <Loader className="mt-0.5 size-4 shrink-0 animate-spin" aria-hidden />
+                        ) : (
+                            <Sparkles className="mt-0.5 size-4 shrink-0" aria-hidden />
+                        )}
+                        {reading.message}
                     </p>
                 )}
 
@@ -451,6 +470,12 @@ export default function Capture({ categories, presets, last, assistant, drafts, 
                                                 <Loader className="size-5 animate-spin" aria-label="Subiendo" />
                                             </span>
                                         )}
+                                        {shot.photo && index === 0 && reading.busy && (
+                                            <span className="absolute inset-0 flex flex-col items-center justify-center gap-1 bg-denim/60 px-1 text-center text-[10px] font-semibold text-paper">
+                                                <Loader className="size-5 animate-spin" aria-hidden />
+                                                Leyendo
+                                            </span>
+                                        )}
                                         {shot.failed && (
                                             <button
                                                 type="button"
@@ -520,19 +545,28 @@ export default function Capture({ categories, presets, last, assistant, drafts, 
                             <Button
                                 size="sm"
                                 onClick={() => id !== null && void suggest(id)}
-                                disabled={suggesting || ready.length === 0}
+                                disabled={reading.busy || ready.length === 0}
                             >
-                                <Sparkles className="size-4" aria-hidden />
-                                {suggesting ? 'Leyendo…' : 'Sugerir'}
+                                {reading.busy ? (
+                                    <Loader className="size-4 animate-spin" aria-hidden />
+                                ) : (
+                                    <Sparkles className="size-4" aria-hidden />
+                                )}
+                                {reading.busy ? 'Leyendo…' : 'Sugerir'}
                             </Button>
                         )}
                     </div>
 
-                    <Field label="Nombre" error={errors.name}>
+                    <Field
+                        label="Nombre"
+                        error={errors.name}
+                        hint={reading.busy ? 'El asistente lo está leyendo…' : undefined}
+                    >
                         <Input
                             value={name}
                             onChange={(event) => setName(event.target.value)}
-                            placeholder="Camisa de lino blanca"
+                            aria-busy={reading.busy}
+                            placeholder={reading.busy ? 'Leyendo la foto…' : 'Camisa de lino blanca'}
                             autoCapitalize="sentences"
                             enterKeyHint="done"
                         />
@@ -570,7 +604,8 @@ export default function Capture({ categories, presets, last, assistant, drafts, 
                             value={description}
                             onChange={(event) => setDescription(event.target.value)}
                             rows={4}
-                            placeholder="Tela, corte, cómo queda…"
+                            aria-busy={reading.busy}
+                            placeholder={reading.busy ? 'Leyendo la foto…' : 'Tela, corte, cómo queda…'}
                             autoCapitalize="sentences"
                         />
                     </Field>
@@ -676,6 +711,7 @@ export default function Capture({ categories, presets, last, assistant, drafts, 
                 <Camera
                     hint={profiles[shots.length] ?? `Foto ${shots.length + 1}`}
                     kind={categorySlug}
+                    reading={reading}
                     onAccept={(file) => take([file])}
                     onClose={() => setCamera(false)}
                 />

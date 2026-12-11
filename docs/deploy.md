@@ -10,6 +10,7 @@ Son dos despliegues independientes:
 | Qué | Dónde | Cómo |
 | --- | --- | --- |
 | API y backoffice | Lightsail | `./deploy/deploy.sh ubuntu@TU_IP` |
+| El entorno de la API | Lightsail | `./deploy/env.sh ubuntu@TU_IP` |
 | Vitrina | Cloudflare | `npm --prefix vitrina run deploy` |
 
 Los dos dominios tienen que ser subdominios de uno solo: la sesión del cliente
@@ -152,6 +153,26 @@ ADMIN_EMAIL=...
 manda por correo (el reseteo de contraseña y la confirmación del correo) antes de
 redirigir. `STOREFRONT_URL` es a dónde redirigen, y lo que los correos muestran
 como la tienda: son dos hosts distintos y no se pueden confundir.
+
+El original de ese archivo es `.env.produccion`, acá en el repositorio: git lo
+ignora y nunca se publica, pero tener la copia a mano es lo que permite ver qué
+cambia antes de tocar el servidor. Se sube con su propio script, no a mano:
+
+```sh
+npm run deploy:env -- ubuntu@TU_IP      # o ./deploy/env.sh ubuntu@TU_IP
+```
+
+Lista por nombre las claves que aparecen, desaparecen o cambian de valor —los
+valores no se imprimen, que son secretos—, pregunta, instala el archivo como
+`hilo:hilo` con permisos `600` y reinicia `hilo-api`, `hilo-worker` y
+`hilo-scheduler`. **El reinicio no es opcional**: el entorno se lee una vez, al
+arrancar, así que un `.env` nuevo sin reinicio no cambia nada. Con `-y` no
+pregunta. Se niega a subir un archivo sin `APP_KEY` o que no diga
+`APP_ENV=production`.
+
+Lo que el script no puede arreglar: las credenciales de R2 están repetidas en
+`/etc/default/litestream`, que es de Litestream y no de la aplicación. Si
+cambian, ese archivo va a mano y después `sudo systemctl restart litestream`.
 
 ### 2. `/etc/caddy/Caddyfile`
 

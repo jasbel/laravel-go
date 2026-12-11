@@ -13,7 +13,9 @@
         "check": "vp check",
         "check:fix": "vp check --fix",
         "dev:schedule": "go run . schedule:work",
-        "dev:shop": "npm --prefix vitrina run dev"
+        "dev:shop": "npm --prefix vitrina run dev",
+        "deploy": "./deploy/deploy.sh ubuntu@18.191.112.167",
+        "deploy:env": "./deploy/env.sh ubuntu@18.191.112.167"
     },
     "dependencies": {
         "@fontsource-variable/bricolage-grotesque": "^5.3.0",

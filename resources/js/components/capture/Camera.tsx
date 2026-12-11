@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, ImagePlus, RefreshCw, X } from 'lucide-react';
+import { Check, ImagePlus, Loader, RefreshCw, Sparkles, X } from 'lucide-react';
 import { useCamera } from './useCamera';
 
 type Props = {
@@ -10,6 +10,11 @@ type Props = {
     /** Receives an accepted photo and resolves once it is stored; rejecting keeps the photo on screen. */
     onAccept: (file: File) => Promise<void>;
     onClose: () => void;
+    /**
+     * What the assistant is doing with the cover, which happens behind this camera: without
+     * it on screen the administrator keeps shooting without knowing a name is on its way.
+     */
+    reading?: { busy: boolean; message: string };
 };
 
 const reasons: Record<Exclude<ReturnType<typeof useCamera>['status'], 'ready'>, string> = {
@@ -19,7 +24,7 @@ const reasons: Record<Exclude<ReturnType<typeof useCamera>['status'], 'ready'>, 
 };
 
 /** The capture screen's camera: a viewfinder with a framing guide, where each shot is reviewed before it counts. */
-export default function Camera({ hint, kind, onAccept, onClose }: Props) {
+export default function Camera({ hint, kind, onAccept, onClose, reading }: Props) {
     const { videoRef, status, start, capture } = useCamera();
     const [shot, setShot] = useState<{ blob: Blob; url: string } | null>(null);
     const [sending, setSending] = useState(false);
@@ -192,6 +197,21 @@ export default function Camera({ hint, kind, onAccept, onClose }: Props) {
                     >
                         <Check className="mr-1 inline size-4" aria-hidden />
                         {cheer}
+                    </p>
+                )}
+
+                {reading && reading.message !== '' && (
+                    <p
+                        role="status"
+                        aria-live="polite"
+                        className="absolute inset-x-4 bottom-4 mx-auto flex max-w-sm items-start gap-2 bg-denim-deep/90 px-4 py-2 text-sm font-semibold text-paper"
+                    >
+                        {reading.busy ? (
+                            <Loader className="mt-0.5 size-4 shrink-0 animate-spin" aria-hidden />
+                        ) : (
+                            <Sparkles className="mt-0.5 size-4 shrink-0" aria-hidden />
+                        )}
+                        {reading.busy ? reading.message : `${reading.message} Toca «Listo» para verlo.`}
                     </p>
                 )}
             </div>

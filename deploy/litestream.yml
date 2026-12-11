@@ -11,20 +11,20 @@
 # Cada cuánto sube un snapshot completo y cuánto hacia atrás se puede restaurar
 # a un punto en el tiempo.
 snapshot:
-  interval: 24h
-  retention: 72h
+    interval: 24h
+    retention: 72h
 
 dbs:
-  - path: /var/lib/hilo/database.sqlite
-    replica:
-      type: s3
-      endpoint: ${R2_ENDPOINT}
-      bucket: ${R2_BACKUPS_BUCKET}
-      path: litestream/hilo
-      region: auto
-      access-key-id: ${R2_ACCESS_KEY_ID}
-      secret-access-key: ${R2_SECRET_ACCESS_KEY}
-      # Cada cuánto sube los segmentos del WAL. Diez segundos deja la pérdida
-      # máxima en diez segundos de pedidos, y mantiene las operaciones de R2
-      # muy por debajo del millón mensual que entra en el plan gratuito.
-      sync-interval: 10s
+    - path: /var/lib/hilo/database.sqlite
+      replica:
+          type: s3
+          endpoint: ${R2_ENDPOINT}
+          bucket: ${R2_BACKUPS_BUCKET}
+          path: litestream/hilo
+          region: auto
+          access-key-id: ${R2_ACCESS_KEY_ID}
+          secret-access-key: ${R2_SECRET_ACCESS_KEY}
+          # Cada cuánto sube los segmentos del WAL. Diez segundos deja la pérdida
+          # máxima en diez segundos de pedidos, y mantiene las operaciones de R2
+          # muy por debajo del millón mensual que entra en el plan gratuito.
+          sync-interval: 10s

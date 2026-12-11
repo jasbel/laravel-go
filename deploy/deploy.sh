@@ -10,6 +10,12 @@
 # despliega aparte, con `npm --prefix vitrina run deploy`.
 set -euo pipefail
 
+# npm reenvía el «--» de `npm run deploy -- usuario@servidor` tal cual, y entonces
+# el servidor pasa a ser «--».
+if [[ ${1:-} == -- ]]; then
+	shift
+fi
+
 target="${1:-}"
 if [[ -z $target ]]; then
 	echo "Uso: $0 usuario@servidor" >&2
