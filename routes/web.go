@@ -11,6 +11,7 @@ import (
 	"app/backoffice"
 	"app/handlers/categories"
 	"app/handlers/customerpasswords"
+	"app/handlers/customerprices"
 	"app/handlers/dashboard"
 	"app/handlers/emailverifications"
 	"app/handlers/ordercancellations"
@@ -18,6 +19,7 @@ import (
 	"app/handlers/paymentrejections"
 	"app/handlers/payments"
 	"app/handlers/paymentverifications"
+	"app/handlers/pricerules"
 	"app/handlers/productdrafts"
 	"app/handlers/productimages"
 	"app/handlers/productpresets"
@@ -77,6 +79,23 @@ func Web(route *routing.Router, cfg *config.Config) {
 		Store:   categories.Store,
 		Update:  categories.Update,
 		Destroy: categories.Destroy,
+	})
+
+	// Los precios sugeridos y los precios acordados con cada cliente mayorista.
+	staff.Resource("pricerules", routing.Resource{
+		Index:     pricerules.Index,
+		Store:     pricerules.Store,
+		Update:    pricerules.Update,
+		Destroy:   pricerules.Destroy,
+		Parameter: "pricerule",
+	})
+
+	staff.Resource("customerprices", routing.Resource{
+		Index:     customerprices.Index,
+		Store:     customerprices.Store,
+		Update:    customerprices.Update,
+		Destroy:   customerprices.Destroy,
+		Parameter: "customerprice",
 	})
 
 	staff.Get("/orders", orders.Index).Name("orders.index")

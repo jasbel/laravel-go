@@ -19,6 +19,7 @@ import (
 	"app/handlers/customersessions"
 	"app/handlers/emailverifications"
 	"app/handlers/orderlookup"
+	"app/handlers/productpacks"
 	"app/handlers/qrpayments"
 	"app/handlers/registrations"
 	"app/handlers/vouchers"
@@ -30,6 +31,7 @@ func API(route *routing.Router, cfg *config.Config) {
 	route.Get("/cities", cities.Index)
 	route.Get("/catalog", catalog.Index)
 	route.Get("/catalog/{product:slug}", catalog.Show)
+	route.Get("/catalog/{product:slug}/packs", productpacks.Index)
 	route.Post("/orders", checkout.Store).
 		// Anyone can reserve stock until the sweep cancels it, so a burst of
 		// orders is capped per client and per hour.

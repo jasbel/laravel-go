@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, LoaderCircle } from 'lucide-react';
-import { cart, total, useCart } from '../../lib/cart';
+import { cart, isEmpty, total, useCart } from '../../lib/cart';
 import { account, placeOrder, rememberAccount, rememberOrder } from '../../lib/client';
 import { noProblem, problemOf, text, type Problem } from '../../lib/form';
 import { asset, money } from '../../lib/format';
@@ -11,7 +11,8 @@ import Thumbnail from './Thumbnail';
 
 /** Takes who is buying and registers the order; the payment comes on the next page. */
 export default function Checkout({ cities }: { cities: string[] }) {
-    const lines = useCart();
+    const contents = useCart();
+    const { lines, packs } = contents;
     const [mounted, setMounted] = useState(false);
     const [customer, setCustomer] = useState<Account | null>(null);
     const [sending, setSending] = useState(false);
@@ -43,7 +44,7 @@ export default function Checkout({ cities }: { cities: string[] }) {
         return <p className="px-6 py-24 text-center text-ink-soft">Preparando tu pedido…</p>;
     }
 
-    if (lines.length === 0) {
+    if (isEmpty(contents)) {
         return (
             <div className="mx-auto max-w-xl px-6 py-24 text-center">
                 <h1 className="font-display text-4xl font-extrabold tracking-tight">No hay nada para pagar</h1>
@@ -72,6 +73,11 @@ export default function Checkout({ cities }: { cities: string[] }) {
                     email: text(data, 'email') || undefined,
                 },
                 items: lines.map((line) => ({ variant_id: line.variantId, quantity: line.quantity })),
+                packs: packs.map((pack) => ({
+                    product_id: pack.productId,
+                    units: pack.units,
+                    sizes: pack.sizes.map((size) => ({ variant_id: size.variantId, quantity: size.quantity })),
+                })),
             });
 
             rememberOrder(placed.order, placed.token);
@@ -167,6 +173,18 @@ export default function Checkout({ cities }: { cities: string[] }) {
             <aside className="seam self-start pt-6 lg:sticky lg:top-28">
                 <h2 className="font-display text-2xl font-bold">Tu pedido</h2>
                 <ul className="mt-4 divide-y divide-ink/10">
+                    {packs.map((pack) => (
+                        <li key={pack.id} className="flex items-center gap-3 py-3">
+                            <Thumbnail image={asset(pack.image)} name={pack.name} kind={pack.kind} className="aspect-[3/4] w-12 shrink-0" />
+                            <div className="min-w-0 flex-1">
+                                <p className="truncate font-semibold">{pack.name}</p>
+                                <p className="text-xs text-ink-soft">
+                                    {pack.label} surtida · {pack.sizes.map((size) => `${size.quantity} de la ${size.size}`).join(' · ')}
+                                </p>
+                            </div>
+                            <p className="text-sm font-semibold tabular-nums">{money(pack.price)}</p>
+                        </li>
+                    ))}
                     {lines.map((line) => (
                         <li key={line.variantId} className="flex items-center gap-3 py-3">
                             <Thumbnail image={asset(line.image)} name={line.name} kind={line.kind} className="aspect-[3/4] w-12 shrink-0" />
@@ -182,7 +200,7 @@ export default function Checkout({ cities }: { cities: string[] }) {
                 </ul>
                 <p className="mt-4 flex items-baseline justify-between border-t border-ink/15 pt-4">
                     <span className="font-display text-lg font-bold">Total</span>
-                    <span className="font-display text-2xl font-extrabold tabular-nums">{money(total(lines))}</span>
+                    <span className="font-display text-2xl font-extrabold tabular-nums">{money(total(contents))}</span>
                 </p>
             </aside>
         </div>

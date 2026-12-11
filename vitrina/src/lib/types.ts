@@ -18,10 +18,19 @@ export type ProductCard = {
     sizes: string[];
 };
 
+/** Una forma de comprar al por mayor, con el precio que paga quien está mirando. */
+export type Pack = {
+    units: number;
+    label: string;
+    price: string;
+};
+
 export type Product = ProductCard & {
     description: string | null;
     images: { id: number; url: string }[];
     variants: { id: number; size: string; stock: number }[];
+    /** Llega vacío para quien no tiene cuenta: el mayoreo es solo para clientes registrados. */
+    packs: Pack[];
 };
 
 export type Catalog = {
@@ -65,6 +74,8 @@ export type Order = {
         quantity: number;
         subtotal: string;
         image: string | null;
+        /** De qué paquete salió la línea: 12 en una docena surtida, vacío en una venta por unidad. */
+        pack_units: number | null;
     }[];
     payment: Payment | null;
     can_request_qr: boolean;
@@ -78,6 +89,8 @@ export type CheckoutInput = {
     /** The phone identifies the customer; most of them have no email at all. The city is where the order is handed over. */
     customer: { name: string; phone: string; city: string; email?: string };
     items: { variant_id: number; quantity: number }[];
+    /** Los paquetes surtidos: el precio lo pone la API con la cuenta del comprador. */
+    packs: { product_id: number; units: number; sizes: { variant_id: number; quantity: number }[] }[];
 };
 
 /** The order a customer found again, with the new key to it. */

@@ -1,11 +1,13 @@
 import type { ReactNode } from 'react';
 import { Form, Head, Link, usePage } from '@inertiajs/react';
-import { LayoutDashboard, LogOut, Package, ShieldCheck, ShoppingBag, Spool, Tag } from 'lucide-react';
+import { Coins, LayoutDashboard, LogOut, Package, ShieldCheck, ShoppingBag, Spool, Tag, Users } from 'lucide-react';
 
 const nav = [
     { href: '/', label: 'Panel', icon: LayoutDashboard },
     { href: '/products', label: 'Productos', icon: Package },
     { href: '/categories', label: 'Categorías', icon: Tag },
+    { href: '/pricerules', label: 'Precios', icon: Coins },
+    { href: '/customerprices', label: 'Mayoristas', icon: Users },
     { href: '/orders', label: 'Pedidos', icon: ShoppingBag },
     { href: '/payments?status=review', label: 'Verificaciones', icon: ShieldCheck },
 ];

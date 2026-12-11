@@ -29,6 +29,7 @@ type DraftForm struct {
 	CategoryID  validation.Sometimes[int64]           `json:"category_id"`
 	Description validation.Sometimes[*string]         `json:"description"`
 	Price       validation.Sometimes[numeric.Decimal] `json:"price"`
+	DozenPrice  validation.Sometimes[numeric.Decimal] `json:"dozen_price"`
 }
 
 func (f *DraftForm) Rules() validation.Rules {
@@ -39,6 +40,7 @@ func (f *DraftForm) Rules() validation.Rules {
 			Invalid("Elige una categoría."),
 		rule.Field(&f.Description, rules.MaxChars(5000)).Label("la descripción"),
 		rule.Field(&f.Price, rules.AtLeast(0)).Label("el precio").Invalid("Escribe un precio válido, por ejemplo 149.90."),
+		rule.Field(&f.DozenPrice, rules.AtLeast(0)).Label("el precio por docena").Invalid("Escribe un precio válido, por ejemplo 500.00."),
 	)
 }
 
@@ -131,11 +133,20 @@ func captureProps(r *web.Request) (inertia.Props, error) {
 		return nil, err
 	}
 
+	// Los precios sugeridos viajan enteros: la pantalla propone uno en cuanto
+	// cambia la categoría o las tallas, sin volver a pedirlo al servidor.
+	suggested, err := model.Query[models.PriceRule]().With("category").OrderBy("id").Get(r)
+	if err != nil {
+		return nil, err
+	}
+
 	return inertia.Props{
 		"categories": categories,
 		"presets":    presets,
 		"last":       last,
 		"assistant":  services.From(r).Vision != nil,
+		"sizeGroups": models.SizeGroups,
+		"priceRules": suggested,
 	}, nil
 }
 
@@ -179,6 +190,9 @@ func Update(r *web.Request) *web.Response {
 	}
 	if price, sent := form.Price.Get(); sent {
 		values["price"] = price.Round(2)
+	}
+	if dozen, sent := form.DozenPrice.Get(); sent {
+		values["dozen_price"] = dozen.Round(2)
 	}
 
 	if err := model.Update(r, &draft, values); err != nil {

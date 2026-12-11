@@ -25,9 +25,13 @@ Falta: ciudad en el checkout como menú (no texto libre), una referencia o zona
 para encontrarse, y una página de entregas enlazada desde el pie, al lado de
 «Cómo pagas».
 
-- [ ] Ciudad obligatoria en el checkout de invitado
-- [ ] Zona o referencia de entrega, opcional
-- [ ] Página `/entregas` y su enlace en el pie
+- [x] Ciudad obligatoria en el checkout, validada contra `models.Cities`, y la
+      del formulario manda sobre la de la cuenta: el cliente puede estar de
+      viaje y recibir en otra ciudad
+- [x] La ciudad se muestra en la pantalla de pago y en la lista del backoffice,
+      para saber en qué viaje sale cada pedido
+- [x] Página `/entregas` y su enlace en el pie y en el home
+- [ ] Zona o referencia de entrega, opcional (pide migración)
 
 ## 2. Nadie avisa a la tienda de un pedido nuevo
 
@@ -36,7 +40,9 @@ para encontrarse, y una página de entregas enlazada desde el pie, al lado de
 checkout por teléfono eso se agrava: un invitado sin correo que paga con QR no
 genera ningún correo, y la venta solo se ve entrando al backoffice.
 
-- [ ] Aviso al `ADMIN_EMAIL` cuando un pedido queda pagado
+- [x] `mails.OrderSold` al `ADMIN_EMAIL` cuando un pedido queda pagado, con el
+      WhatsApp y la ciudad del cliente a la vista. Sin `ADMIN_EMAIL` no manda
+      nada y el pago sigue su curso
 
 ## 3. El cliente sin correo no tiene copia durable del pedido
 
@@ -56,9 +62,8 @@ Hoy la única llave es anotar a mano el código `PED-000123`, que es lo que pide
 
 ## 5. Textos que ya no coinciden con el producto
 
-- [ ] `index.astro`: el paso 01 pide «nombre y correo», cuando ahora es teléfono
-- [ ] `Base.astro`: el pie dice «Una tienda de prueba hecha con Laravel Go y
-      Astro», y eso está en producción
+- [x] `index.astro`: el paso 01 ya pide «nombre y tu WhatsApp»
+- [x] `Base.astro`: el pie ya no se anuncia como una tienda de prueba
 
 ## 6. WhatsApp casi invisible
 
@@ -67,8 +72,10 @@ producto ni el carrito, que es donde el cliente se tranca. Y
 `PUBLIC_STORE_WHATSAPP` sigue vacío, así que `whatsappLink()` devuelve `null` y
 hoy no se muestra ningún botón en producción.
 
-- [ ] Poner el número real en `PUBLIC_STORE_WHATSAPP`
-- [ ] Ofrecer WhatsApp también en el catálogo, el producto y el carrito
+- [x] WhatsApp en el pie, así que aparece en todas las páginas
+- [ ] Poner el número real en `PUBLIC_STORE_WHATSAPP`, que es lo único que falta
+      para que esos botones se vean en producción
+- [ ] Ofrecerlo también junto al botón de comprar, no solo en el pie
 
 ## 7. Las tallas no dicen medidas
 

@@ -175,6 +175,7 @@ export default function Payment({ id, order: initial, token = '' }: Props) {
                                 <p className="truncate font-semibold">{item.product_name}</p>
                                 <p className="text-xs text-ink-soft">
                                     Talla {item.size} · {item.quantity} × {money(item.unit_price)}
+                                    {item.pack_units !== null && ` · de una ${packLabel(item.pack_units)} surtida`}
                                 </p>
                             </div>
                             <p className="text-sm font-semibold tabular-nums">{money(item.subtotal)}</p>
@@ -383,4 +384,13 @@ export default function Payment({ id, order: initial, token = '' }: Props) {
             </section>
         </div>
     );
+}
+
+/** Cómo llama la tienda a un paquete de tantas unidades. */
+function packLabel(units: number): string {
+    if (units === 3) {
+        return 'cuarta';
+    }
+
+    return units === 6 ? 'media docena' : 'docena';
 }

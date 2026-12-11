@@ -13,9 +13,30 @@ export type CartLine = {
     quantity: number;
 };
 
+/**
+ * Un paquete surtido: la docena (o la cuarta, o la media) con las unidades
+ * repartidas entre las tallas. Se paga el precio del paquete, no la suma de
+ * las unidades, y solo los clientes con cuenta pueden llevarlo.
+ */
+export type CartPack = {
+    /** Clave local, para que dos docenas del mismo producto convivan. */
+    id: string;
+    productId: number;
+    slug: string;
+    name: string;
+    kind: string;
+    image: string | null;
+    units: number;
+    label: string;
+    price: string;
+    sizes: { variantId: number; size: string; quantity: number }[];
+};
+
+export type Contents = { lines: CartLine[]; packs: CartPack[] };
+
 const KEY = 'hilo.cart';
 
-let lines: CartLine[] | null = null;
+let contents: Contents | null = null;
 const listeners = new Set<() => void>();
 
 function isLine(value: unknown): value is CartLine {
@@ -24,29 +45,41 @@ function isLine(value: unknown): value is CartLine {
     return typeof line?.variantId === 'number' && typeof line?.quantity === 'number' && typeof line?.name === 'string';
 }
 
-function read(): CartLine[] {
-    if (lines !== null) {
-        return lines;
-    }
+function isPack(value: unknown): value is CartPack {
+    const pack = value as Partial<CartPack> | null;
 
-    lines = [];
-    if (typeof window !== 'undefined') {
-        try {
-            const saved: unknown = JSON.parse(window.localStorage.getItem(KEY) ?? '[]');
-
-            if (Array.isArray(saved)) {
-                lines = saved.filter(isLine).map((line) => ({ ...line, image: line.image ?? null }));
-            }
-        } catch {
-            lines = [];
-        }
-    }
-
-    return lines;
+    return typeof pack?.id === 'string' && typeof pack?.units === 'number' && Array.isArray(pack?.sizes);
 }
 
-function write(next: CartLine[]): void {
-    lines = next;
+function read(): Contents {
+    if (contents !== null) {
+        return contents;
+    }
+
+    contents = { lines: [], packs: [] };
+    if (typeof window === 'undefined') {
+        return contents;
+    }
+
+    try {
+        const saved: unknown = JSON.parse(window.localStorage.getItem(KEY) ?? 'null');
+        // Los carritos guardados antes del mayoreo son un arreglo de líneas.
+        const lines: unknown[] = Array.isArray(saved) ? saved : ((saved as Contents | null)?.lines ?? []);
+        const packs: unknown[] = Array.isArray(saved) ? [] : ((saved as Contents | null)?.packs ?? []);
+
+        contents = {
+            lines: lines.filter(isLine).map((line) => ({ ...line, image: line.image ?? null })),
+            packs: packs.filter(isPack).map((pack) => ({ ...pack, image: pack.image ?? null })),
+        };
+    } catch {
+        contents = { lines: [], packs: [] };
+    }
+
+    return contents;
+}
+
+function write(next: Contents): void {
+    contents = next;
 
     if (typeof window !== 'undefined') {
         window.localStorage.setItem(KEY, JSON.stringify(next));
@@ -58,7 +91,7 @@ function write(next: CartLine[]): void {
 
 /** The shopping cart, kept in this browser. The API re-checks stock and prices when the order is placed. */
 export const cart = {
-    get: (): CartLine[] => read(),
+    get: (): Contents => read(),
     subscribe(listener: () => void): () => void {
         listeners.add(listener);
 
@@ -66,33 +99,62 @@ export const cart = {
     },
     add(line: Omit<CartLine, 'quantity'>, quantity = 1): void {
         const current = read();
-        const known = current.find((item) => item.variantId === line.variantId);
+        const known = current.lines.find((item) => item.variantId === line.variantId);
 
-        write(
-            known
-                ? current.map((item) => (item === known ? { ...item, quantity: item.quantity + quantity } : item))
-                : [...current, { ...line, quantity }],
-        );
+        write({
+            ...current,
+            lines: known
+                ? current.lines.map((item) => (item === known ? { ...item, quantity: item.quantity + quantity } : item))
+                : [...current.lines, { ...line, quantity }],
+        });
     },
     setQuantity(variantId: number, quantity: number): void {
-        const next = read().filter((item) => item.variantId !== variantId || quantity > 0);
+        const current = read();
+        const kept = current.lines.filter((item) => item.variantId !== variantId || quantity > 0);
 
-        write(next.map((item) => (item.variantId === variantId ? { ...item, quantity } : item)));
+        write({ ...current, lines: kept.map((item) => (item.variantId === variantId ? { ...item, quantity } : item)) });
     },
     remove(variantId: number): void {
-        write(read().filter((item) => item.variantId !== variantId));
+        const current = read();
+
+        write({ ...current, lines: current.lines.filter((item) => item.variantId !== variantId) });
+    },
+    addPack(pack: Omit<CartPack, 'id'>): void {
+        const current = read();
+        const id = `${pack.productId}-${pack.units}-${Date.now()}`;
+
+        write({ ...current, packs: [...current.packs, { ...pack, id }] });
+    },
+    removePack(id: string): void {
+        const current = read();
+
+        write({ ...current, packs: current.packs.filter((pack) => pack.id !== id) });
     },
     clear(): void {
-        write([]);
+        write({ lines: [], packs: [] });
     },
 };
 
-const NO_LINES: CartLine[] = [];
+const NOTHING: Contents = { lines: [], packs: [] };
 
-export function useCart(): CartLine[] {
-    return useSyncExternalStore(cart.subscribe, cart.get, () => NO_LINES);
+export function useCart(): Contents {
+    return useSyncExternalStore(cart.subscribe, cart.get, () => NOTHING);
 }
 
-export function total(lines: CartLine[]): number {
-    return lines.reduce((sum, line) => sum + Number(line.price) * line.quantity, 0);
+export function total({ lines, packs }: Contents): number {
+    return (
+        lines.reduce((sum, line) => sum + Number(line.price) * line.quantity, 0) +
+        packs.reduce((sum, pack) => sum + Number(pack.price), 0)
+    );
+}
+
+/** Las prendas que el carrito lleva, sueltas y en paquetes. */
+export function units({ lines, packs }: Contents): number {
+    return (
+        lines.reduce((sum, line) => sum + line.quantity, 0) + packs.reduce((sum, pack) => sum + pack.units, 0)
+    );
+}
+
+export function isEmpty(contents: Contents): boolean {
+    return contents.lines.length === 0 && contents.packs.length === 0;
 }

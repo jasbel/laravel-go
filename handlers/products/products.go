@@ -220,7 +220,7 @@ func renderForm(r *web.Request, product *models.Product) *web.Response {
 		return web.Fail(err)
 	}
 
-	props := inertia.Props{"categories": categories}
+	props := inertia.Props{"categories": categories, "sizeGroups": models.SizeGroups}
 	if product != nil {
 		props["product"] = product
 	}

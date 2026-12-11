@@ -1,8 +1,8 @@
-import { useCart } from '../../lib/cart';
+import { units, useCart } from '../../lib/cart';
 
 /** The number of units in the cart, as a small bubble on the cart link. */
 export default function CartBadge() {
-    const count = useCart().reduce((sum, line) => sum + line.quantity, 0);
+    const count = units(useCart());
 
     if (count === 0) {
         return <span className="hidden sm:inline">Carrito</span>;

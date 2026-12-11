@@ -8,10 +8,13 @@ import (
 	"time"
 
 	"go.laravel.com/laraveltest"
+	"go.laravel.com/mail"
+	"go.laravel.com/mailtest"
 	"go.laravel.com/model"
 
 	"app/actions"
 	"app/database/factories"
+	"app/mails"
 	"app/models"
 	"app/services"
 	"app/tests"
@@ -205,6 +208,41 @@ func TestAReviewerVerifiesAPayment(t *testing.T) {
 	}
 
 	client.ActingAs(&reviewer).Post(verify, nil).AssertConflict()
+}
+
+// Casi ningún cliente tiene correo, así que este aviso es el único que alguien
+// recibe cuando entra una venta: sin él la tienda tendría que mirar el
+// backoffice para enterarse.
+func TestAPaidOrderTellsTheStore(t *testing.T) {
+	client := tests.New(t, laraveltest.FakeDisk("local"), laraveltest.Env(map[string]string{
+		"ADMIN_EMAIL": "tienda@example.com",
+	}))
+	emails := mailtest.New(client)
+	order := orderedShirt(t, client)
+	voucher := uploadVoucher(client, order, "Transferencia BNB 123456")
+	reviewer := admin(client)
+
+	client.ActingAs(&reviewer).Post(fmt.Sprintf("/payments/%d/verification", voucher.ID), nil).AssertRedirectToRoute("payments.show", "payment", voucher.ID)
+
+	emails.AssertQueued(func(m mails.OrderSold, email mail.QueuedEmail) bool {
+		return m.Order.ID == order.Order.ID && email.HasTo("tienda@example.com")
+	})
+}
+
+// Sin ADMIN_EMAIL no hay a dónde mandar el aviso, y eso no debe romper el pago.
+func TestAPaidOrderWithoutAnAdminEmailSendsNothing(t *testing.T) {
+	client := tests.New(t, laraveltest.FakeDisk("local"))
+	emails := mailtest.New(client)
+	order := orderedShirt(t, client)
+	voucher := uploadVoucher(client, order, "Transferencia BNB 123456")
+	reviewer := admin(client)
+
+	client.ActingAs(&reviewer).Post(fmt.Sprintf("/payments/%d/verification", voucher.ID), nil).AssertRedirectToRoute("payments.show", "payment", voucher.ID)
+
+	if stored := storedOrder(t, client, order.Order.ID); stored.Status != models.OrderPaid {
+		t.Errorf("the order is %s after the review", stored.Status)
+	}
+	emails.AssertQueuedTimes[mails.OrderSold](0)
 }
 
 func TestAReviewerRejectsAPayment(t *testing.T) {

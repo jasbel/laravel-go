@@ -60,12 +60,12 @@ func TestAnOrderNeedsItsItems(t *testing.T) {
 	client := tests.New(t)
 
 	client.PostJSON("/api/orders", map[string]any{
-		"customer": map[string]any{"name": "Ana", "phone": "70712345", "email": "ana@example.com"},
+		"customer": map[string]any{"name": "Ana", "phone": "70712345", "city": models.Cities[0], "email": "ana@example.com"},
 		"items":    []any{},
 	}).AssertUnprocessable().AssertInvalid("items")
 
 	client.PostJSON("/api/orders", map[string]any{
-		"customer": map[string]any{"name": "Ana", "phone": "70712345", "email": "no-es-un-correo"},
+		"customer": map[string]any{"name": "Ana", "phone": "70712345", "city": models.Cities[0], "email": "no-es-un-correo"},
 		"items":    []any{map[string]any{"variant_id": 1, "quantity": 1}},
 	}).AssertUnprocessable().AssertInvalid("customer.email")
 }
@@ -105,6 +105,52 @@ func TestACustomerBuysWithoutAnEmail(t *testing.T) {
 	}
 
 	emails.AssertQueuedTimes[mails.OrderPlaced](0)
+}
+
+// La ciudad decide en qué viaje se entrega el pedido, así que la pide a todos:
+// sin ella nadie sabe a dónde llevar las prendas.
+func TestAnOrderNeedsADeliveryCity(t *testing.T) {
+	client := tests.New(t)
+	variant := shirt(client)
+	items := []any{map[string]any{"variant_id": variant.ID, "quantity": 1}}
+
+	client.PostJSON("/api/orders", map[string]any{
+		"customer": map[string]any{"name": "Ana", "phone": "70712345"},
+		"items":    items,
+	}).AssertUnprocessable().AssertInvalid("customer.city")
+
+	client.PostJSON("/api/orders", map[string]any{
+		"customer": map[string]any{"name": "Ana", "phone": "70712345", "city": "Macondo"},
+		"items":    items,
+	}).AssertUnprocessable().AssertInvalid("customer.city")
+
+	placed := checkout(client, map[string]any{"name": "Rosa Quispe", "phone": "70712345", "city": "Potosí"},
+		actions.Line{VariantID: variant.ID, Quantity: 1})
+
+	order := storedOrder(t, client, placed.Order.ID)
+	if order.CustomerCity == nil || *order.CustomerCity != "Potosí" {
+		t.Errorf("got city %v, want Potosí", order.CustomerCity)
+	}
+}
+
+// El pedido se entrega donde dice el formulario, no donde vive la cuenta: el
+// cliente puede estar de viaje y recibirlo en otra ciudad.
+func TestTheFormCityWinsOverTheAccountCity(t *testing.T) {
+	client := tests.New(t)
+	// La cuenta vive en models.Cities[0], «La Paz», y este pedido se recibe en otra.
+	register(client, "ana@example.com")
+	variant := shirt(client)
+
+	placed := checkout(client, map[string]any{"name": "Ana", "phone": "70712345", "city": "Potosí"},
+		actions.Line{VariantID: variant.ID, Quantity: 1})
+
+	order := storedOrder(t, client, placed.Order.ID)
+	if order.UserID == nil {
+		t.Fatal("el pedido no quedó en la cuenta")
+	}
+	if order.CustomerCity == nil || *order.CustomerCity != "Potosí" {
+		t.Errorf("got city %v, want the one the form sent", order.CustomerCity)
+	}
 }
 
 func TestABuyerWithAnEmailStillGetsTheirOrder(t *testing.T) {

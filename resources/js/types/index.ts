@@ -35,6 +35,8 @@ export type Product = {
     slug: string;
     description: string | null;
     price: string;
+    /** Lo que cuesta la docena surtida. «0» significa que el producto no se vende por mayor. */
+    dozen_price: string;
     active: boolean;
     status: ProductStatus;
     created_at: string;
@@ -83,6 +85,8 @@ export type OrderItem = {
     unit_price: string;
     quantity: number;
     subtotal: string;
+    /** De qué paquete salió la línea: 12 en una docena surtida, vacío en una venta por unidad. */
+    pack_units: number | null;
     product?: Product;
 };
 
@@ -123,4 +127,33 @@ export type Order = {
     user?: User;
     items?: OrderItem[];
     payments?: Payment[];
+};
+
+/** Las tallas que la tienda maneja, en los grupos en los que las vende. */
+export type SizeGroup = {
+    name: string;
+    hint: string;
+    sizes: string[];
+};
+
+/** Un precio sugerido: lo que la captura propone según la categoría, una palabra del nombre y el rango de tallas. */
+export type PriceRule = {
+    id: number;
+    category_id: number | null;
+    keyword: string | null;
+    from_size: string | null;
+    to_size: string | null;
+    unit_price: string;
+    dozen_price: string;
+    category?: Category;
+};
+
+/** El precio de docena acordado con un cliente para un producto. */
+export type CustomerPrice = {
+    id: number;
+    user_id: number;
+    product_id: number;
+    dozen_price: string;
+    user?: User;
+    product?: Product;
 };

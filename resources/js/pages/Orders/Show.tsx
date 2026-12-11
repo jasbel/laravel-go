@@ -58,7 +58,14 @@ export default function Show({ order }: { order: Order }) {
                                         className="size-12"
                                     />
                                 </Cell>
-                                <Cell className="font-semibold">{item.product_name}</Cell>
+                                <Cell className="font-semibold">
+                                    {item.product_name}
+                                    {item.pack_units !== null && (
+                                        <span className="block text-xs font-normal text-ink-soft">
+                                            Parte de un paquete de {item.pack_units}
+                                        </span>
+                                    )}
+                                </Cell>
                                 <Cell>{item.size}</Cell>
                                 <Cell className="tabular-nums">{money(item.unit_price)}</Cell>
                                 <Cell className="tabular-nums">{item.quantity}</Cell>

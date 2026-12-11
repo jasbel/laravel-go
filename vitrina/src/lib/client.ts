@@ -1,5 +1,5 @@
 import { ApiError } from './errors';
-import type { Account, CheckoutInput, FoundOrder, Order, OrderCard, Payment, PlacedOrder, ProfileInput, RegisterInput } from './types';
+import type { Account, CheckoutInput, FoundOrder, Order, OrderCard, Pack, Payment, PlacedOrder, ProfileInput, RegisterInput } from './types';
 
 const base = import.meta.env.PUBLIC_API_BASE_URL ?? '';
 
@@ -41,6 +41,15 @@ async function call<T>(path: string, { method = 'GET', body, token }: Options = 
     }
 
     return payload as T;
+}
+
+/**
+ * packs pregunta cómo puede este navegador comprar un producto por mayor. La
+ * página del producto se arma en el servidor de la vitrina, que no tiene la
+ * sesión del cliente, así que el precio de su docena se pide desde aquí.
+ */
+export function packs(slug: string): Promise<{ packs: Pack[] }> {
+    return call<{ packs: Pack[] }>(`/api/catalog/${encodeURIComponent(slug)}/packs`);
 }
 
 export function placeOrder(input: CheckoutInput): Promise<PlacedOrder> {

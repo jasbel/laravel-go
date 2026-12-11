@@ -16,6 +16,7 @@ var All = []laravel.Seeder{
 	{Name: "admin", Run: admin},
 	{Name: "catalog", Run: catalog},
 	{Name: "presets", Run: presets},
+	{Name: "prices", Run: prices},
 }
 
 // admin creates the first user of the backoffice, whose password is "password".
@@ -49,15 +50,16 @@ func catalog(ctx context.Context) error {
 			category models.Category
 			name     string
 			price    string
+			dozen    string
 		}{
-			{shirts, "Camisa Oxford azul", "249.00"},
-			{shirts, "Camisa de lino blanco", "229.00"},
-			{shirts, "Camisa de cuadros tierra", "199.00"},
-			{polos, "Polera básica negra", "119.00"},
-			{polos, "Polera gráfica Andes", "149.00"},
-			{polos, "Polera cuello V blanco", "129.00"},
+			{shirts, "Camisa Nasdix celeste", "70.00", "500.00"},
+			{shirts, "Camisa Nasdix a cuadros", "70.00", "500.00"},
+			{shirts, "Camisa de lino blanco", "85.00", "0"},
+			{polos, "Polera básica negra", "55.00", "380.00"},
+			{polos, "Polera gráfica Andes", "60.00", "0"},
+			{polos, "Polera cuello V blanco", "55.00", "380.00"},
 		} {
-			if err := newProduct(ctx, product.category, product.name, product.price); err != nil {
+			if err := newProduct(ctx, product.category, product.name, product.price, product.dozen); err != nil {
 				return err
 			}
 		}
@@ -93,22 +95,69 @@ func presets(ctx context.Context) error {
 	return model.InsertMany(ctx, chips)
 }
 
+// prices deja los precios sugeridos con los que la tienda carga de verdad: la
+// camisa infantil de la 2 a la 8, y la juvenil que cuesta algo más.
+func prices(ctx context.Context) error {
+	exists, err := model.Query[models.PriceRule]().Exists(ctx)
+	if err != nil || exists {
+		return err
+	}
+
+	shirts, err := model.Query[models.Category]().WhereEq("name", "Camisas").First(ctx)
+	if err != nil {
+		return err
+	}
+
+	nasdix := "Nasdix"
+	infant, juvenile := "2", "8"
+	teenFrom, teenTo := "10", "14"
+
+	return model.InsertMany(ctx, []models.PriceRule{
+		{
+			CategoryID: &shirts.ID,
+			Keyword:    &nasdix,
+			FromSize:   &infant,
+			ToSize:     &juvenile,
+			UnitPrice:  numeric.MustParse("70.00"),
+			DozenPrice: numeric.MustParse("500.00"),
+		},
+		{
+			CategoryID: &shirts.ID,
+			FromSize:   &teenFrom,
+			ToSize:     &teenTo,
+			UnitPrice:  numeric.MustParse("85.00"),
+			DozenPrice: numeric.MustParse("620.00"),
+		},
+	})
+}
+
 func newCategory(ctx context.Context, name string) (models.Category, error) {
 	category := models.Category{Name: name}
 
 	return category, model.Create(ctx, &category)
 }
 
-func newProduct(ctx context.Context, category models.Category, name string, price string) error {
-	product := models.Product{CategoryID: category.ID, Name: name, Price: numeric.MustParse(price), Active: true}
+// newProduct carga el producto con stock en docenas, que es como la tienda compra.
+func newProduct(ctx context.Context, category models.Category, name, price, dozen string) error {
+	product := models.Product{
+		CategoryID: category.ID,
+		Name:       name,
+		Price:      numeric.MustParse(price),
+		DozenPrice: numeric.MustParse(dozen),
+		Active:     true,
+	}
 	if err := model.Create(ctx, &product); err != nil {
 		return err
 	}
 
 	return model.CreateManyRelated(ctx, &product, "variants", []models.ProductVariant{
-		{Size: "S", Stock: 8},
-		{Size: "M", Stock: 12},
-		{Size: "L", Stock: 10},
-		{Size: "XL", Stock: 5},
+		{Size: "Añero", Stock: 12},
+		{Size: "0", Stock: 12},
+		{Size: "2", Stock: 24},
+		{Size: "4", Stock: 24},
+		{Size: "6", Stock: 24},
+		{Size: "8", Stock: 12},
+		{Size: "10", Stock: 12},
+		{Size: "12", Stock: 12},
 	})
 }

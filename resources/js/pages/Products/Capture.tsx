@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Head, Link, router } from '@inertiajs/react';
 import {
     Camera as CameraIcon,
@@ -18,11 +18,14 @@ import Chips from '@/components/capture/Chips';
 import { destroy, patchJSON, postJSON, upload } from '@/lib/http';
 import { useAsset, dateTime } from '@/lib/format';
 import { shrink } from '@/lib/image';
-import type { Category, Product, ProductPhoto, ProductPreset, ProductSuggestion } from '@/types';
+import { suggest as suggestedPrice } from '@/lib/prices';
+import type { Category, PriceRule, Product, ProductPhoto, ProductPreset, ProductSuggestion, SizeGroup } from '@/types';
 
 type Props = {
     categories: Category[];
     presets: ProductPreset[];
+    sizeGroups: SizeGroup[];
+    priceRules: PriceRule[];
     last: Product | null;
     assistant: boolean;
     /** Products left halfway through, offered to be continued instead of started over. */
@@ -39,9 +42,15 @@ type Shot = {
     file?: File;
 };
 
-type Size = { size: string; stock: string };
+/** Una talla cargada: casi todo entra por docenas, y las sueltas son el resto. */
+type Size = { size: string; dozens: string; loose: string };
 
-const commonSizes = ['S', 'M', 'L', 'XL', 'XXL', 'Única'];
+const unitsOf = (row: Size) => (Number(row.dozens) || 0) * 12 + (Number(row.loose) || 0);
+
+const splitUnits = (stock: number): { dozens: string; loose: string } => ({
+    dozens: Math.floor(stock / 12) === 0 ? '' : String(Math.floor(stock / 12)),
+    loose: stock % 12 === 0 ? '' : String(stock % 12),
+});
 
 /** What each photo is in the product, in the order they are usually taken. */
 const profiles = ['Portada', 'Espalda', 'Detalle', 'Etiqueta', 'Foto 5', 'Foto 6'];
@@ -54,13 +63,26 @@ const defaults = {
 
 function savedSizes(): Size[] {
     try {
-        return JSON.parse(defaults.read('sizes') ?? '[]') as Size[];
+        const saved = JSON.parse(defaults.read('sizes') ?? '[]') as Partial<Size>[];
+
+        return saved
+            .filter((row): row is Size => typeof row.size === 'string')
+            .map((row) => ({ size: row.size, dozens: row.dozens ?? '', loose: row.loose ?? '' }));
     } catch {
         return [];
     }
 }
 
-export default function Capture({ categories, presets, last, assistant, drafts, draft }: Props) {
+export default function Capture({
+    categories,
+    presets,
+    sizeGroups,
+    priceRules,
+    last,
+    assistant,
+    drafts,
+    draft,
+}: Props) {
     const asset = useAsset();
     const [id, setId] = useState<number | null>(draft?.id ?? null);
     const [known, setKnown] = useState(presets);
@@ -79,9 +101,12 @@ export default function Capture({ categories, presets, last, assistant, drafts, 
     const [price, setPrice] = useState(() =>
         draft && Number(draft.price) > 0 ? String(Number(draft.price)) : (defaults.read('price') ?? ''),
     );
+    const [dozenPrice, setDozenPrice] = useState(() =>
+        draft && Number(draft.dozen_price) > 0 ? String(Number(draft.dozen_price)) : (defaults.read('dozen') ?? ''),
+    );
     const [sizes, setSizes] = useState<Size[]>(() =>
         draft && draft.variants.length > 0
-            ? draft.variants.map((variant) => ({ size: variant.size, stock: String(variant.stock) }))
+            ? draft.variants.map((variant) => ({ size: variant.size, ...splitUnits(variant.stock) }))
             : savedSizes(),
     );
     const [errors, setErrors] = useState<Record<string, string>>({});
@@ -104,6 +129,29 @@ export default function Capture({ categories, presets, last, assistant, drafts, 
     const ready = shots.filter((shot) => shot.photo);
     const sizeErrors = Object.entries(errors).filter(([key]) => key.startsWith('sizes'));
 
+    // El precio sugerido se recalcula solo: cambia con la categoría, el nombre y
+    // las tallas elegidas, y llena los campos vacíos una vez por regla, para que
+    // cargar un producto sea escribir lo menos posible.
+    const suggestion = useMemo(
+        () => suggestedPrice(priceRules, sizeGroups, { categoryId, name, sizes: sizes.map((row) => row.size) }),
+        [priceRules, sizeGroups, categoryId, name, sizes],
+    );
+    const filled = useRef('');
+
+    useEffect(() => {
+        if (suggestion === null || filled.current === suggestion.reason) {
+            return;
+        }
+
+        filled.current = suggestion.reason;
+        if (price === '') {
+            setPrice(suggestion.unit);
+        }
+        if (dozenPrice === '' && Number(suggestion.dozen) > 0) {
+            setDozenPrice(suggestion.dozen);
+        }
+    }, [suggestion, price, dozenPrice]);
+
     const previews = useRef<string[]>([]);
     useEffect(() => () => previews.current.forEach((url) => URL.revokeObjectURL(url)), []);
 
@@ -123,13 +171,16 @@ export default function Capture({ categories, presets, last, assistant, drafts, 
         if (price !== '') {
             typed.price = price;
         }
+        if (dozenPrice !== '') {
+            typed.dozen_price = dozenPrice;
+        }
 
         const saving = window.setTimeout(() => {
             void patchJSON(`/products/drafts/${id}`, typed).catch(() => undefined);
         }, 1200);
 
         return () => window.clearTimeout(saving);
-    }, [id, name, description, categoryId, price]);
+    }, [id, name, description, categoryId, price, dozenPrice]);
 
     async function ensureDraft(): Promise<number> {
         if (id !== null) {
@@ -271,12 +322,12 @@ export default function Capture({ categories, presets, last, assistant, drafts, 
         setSizes((current) =>
             current.some((row) => row.size === size)
                 ? current.filter((row) => row.size !== size)
-                : [...current, { size, stock: '1' }],
+                : [...current, { size, dozens: '1', loose: '' }],
         );
     }
 
-    function setStock(size: string, stock: string) {
-        setSizes((current) => current.map((row) => (row.size === size ? { ...row, stock } : row)));
+    function setStock(size: string, change: Partial<Size>) {
+        setSizes((current) => current.map((row) => (row.size === size ? { ...row, ...change } : row)));
     }
 
     function copyLast() {
@@ -288,7 +339,8 @@ export default function Capture({ categories, presets, last, assistant, drafts, 
         setDescription(last.description ?? '');
         setCategoryId(String(last.category_id));
         setPrice(last.price);
-        setSizes(last.variants.map((variant) => ({ size: variant.size, stock: String(variant.stock) })));
+        setDozenPrice(Number(last.dozen_price) > 0 ? String(Number(last.dozen_price)) : '');
+        setSizes(last.variants.map((variant) => ({ size: variant.size, ...splitUnits(variant.stock) })));
     }
 
     function publish() {
@@ -300,7 +352,8 @@ export default function Capture({ categories, presets, last, assistant, drafts, 
 
         defaults.write('category', String(categoryId));
         defaults.write('price', price);
-        defaults.write('sizes', JSON.stringify(sizes.map((row) => ({ size: row.size, stock: row.stock }))));
+        defaults.write('dozen', dozenPrice);
+        defaults.write('sizes', JSON.stringify(sizes));
 
         setPublishing(true);
         setErrors({});
@@ -311,8 +364,9 @@ export default function Capture({ categories, presets, last, assistant, drafts, 
                 category_id: Number(categoryId),
                 description: description === '' ? null : description,
                 price,
+                dozen_price: dozenPrice === '' ? '0' : dozenPrice,
                 active: true,
-                sizes: sizes.map((row) => ({ size: row.size, stock: Number(row.stock || 0) })),
+                sizes: sizes.map((row) => ({ size: row.size, stock: unitsOf(row) })),
             },
             {
                 onError: (failed) => setErrors(failed as Record<string, string>),
@@ -623,66 +677,144 @@ export default function Capture({ categories, presets, last, assistant, drafts, 
                                 ))}
                             </Select>
                         </Field>
-                        <Field label="Precio (Bs)" error={errors.price}>
+                        <Field
+                            label="Precio sugerido por unidad (Bs)"
+                            error={errors.price}
+                            hint="Es una sugerencia: cámbialo si este producto vale otra cosa."
+                        >
                             <Input
                                 value={price}
                                 onChange={(event) => setPrice(event.target.value)}
                                 type="text"
                                 inputMode="decimal"
-                                placeholder="149.90"
+                                placeholder="70.00"
+                                className="text-lg font-semibold"
+                            />
+                        </Field>
+                        <Field
+                            label="Precio por docena (Bs)"
+                            error={errors.dozen_price}
+                            hint="La docena surtida, solo para clientes con cuenta. Vacío: no se vende por docena."
+                            className="sm:col-span-2"
+                        >
+                            <Input
+                                value={dozenPrice}
+                                onChange={(event) => setDozenPrice(event.target.value)}
+                                type="text"
+                                inputMode="decimal"
+                                placeholder="500.00"
                             />
                         </Field>
                     </div>
+
+                    {suggestion && (
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setPrice(suggestion.unit);
+                                setDozenPrice(Number(suggestion.dozen) > 0 ? suggestion.dozen : '');
+                            }}
+                            className="mt-3 flex w-full items-center justify-between gap-3 border border-denim/40 bg-denim/10 px-3 py-2 text-left text-sm font-semibold text-denim-deep"
+                        >
+                            <span>
+                                Sugerido: {suggestion.unit} Bs la unidad
+                                {Number(suggestion.dozen) > 0 && ` · ${suggestion.dozen} Bs la docena`}
+                                <span className="block text-xs font-normal text-ink-soft">{suggestion.reason}</span>
+                            </span>
+                            <span className="shrink-0 underline underline-offset-4">Usar</span>
+                        </button>
+                    )}
                 </section>
 
                 <section className="border border-ink/15 bg-paper p-4">
-                    <h2 className="mb-3 font-display text-base font-semibold">4. Tallas y stock</h2>
-                    <div className="flex flex-wrap gap-2">
-                        {commonSizes.map((size) => {
-                            const chosen = sizes.some((row) => row.size === size);
+                    <h2 className="mb-3 font-display text-base font-semibold">4. Tallas y cantidad</h2>
+                    {sizeGroups.map((group) => (
+                        <div key={group.name} className="mb-4">
+                            <p className="mb-1.5 text-xs font-semibold tracking-wider text-ink-soft uppercase">
+                                {group.name}
+                            </p>
+                            <div className="flex flex-wrap gap-2">
+                                {group.sizes.map((size) => {
+                                    const chosen = sizes.some((row) => row.size === size);
 
-                            return (
-                                <button
-                                    key={size}
-                                    type="button"
-                                    onClick={() => toggleSize(size)}
-                                    aria-pressed={chosen}
-                                    className={`flex min-w-14 items-center justify-center gap-1 border px-3 py-2 text-sm font-semibold ${
-                                        chosen ? 'border-transparent bg-thread text-paper' : 'border-ink/20 text-ink'
-                                    }`}
-                                >
-                                    {chosen && <Check className="size-3.5" aria-hidden />}
-                                    {size}
-                                </button>
-                            );
-                        })}
-                    </div>
+                                    return (
+                                        <button
+                                            key={size}
+                                            type="button"
+                                            onClick={() => toggleSize(size)}
+                                            aria-pressed={chosen}
+                                            className={`flex min-w-14 items-center justify-center gap-1 border px-3 py-2 text-sm font-semibold ${
+                                                chosen
+                                                    ? 'border-transparent bg-thread text-paper'
+                                                    : 'border-ink/20 text-ink'
+                                            }`}
+                                        >
+                                            {chosen && <Check className="size-3.5" aria-hidden />}
+                                            {size}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                            {group.hint && <p className="mt-1.5 text-xs text-ink-soft">{group.hint}</p>}
+                        </div>
+                    ))}
 
                     {sizes.length > 0 && (
-                        <ul className="mt-3 space-y-2">
+                        <ul className="mt-1 divide-y divide-ink/10 border-t border-ink/10">
                             {sizes.map((row) => (
-                                <li key={row.size} className="grid grid-cols-[3rem_1fr_auto] items-center gap-3">
-                                    <span className="font-display text-base font-bold">{row.size}</span>
-                                    <Input
-                                        value={row.stock}
-                                        onChange={(event) => setStock(row.size, event.target.value)}
-                                        type="number"
-                                        min="0"
-                                        step="1"
-                                        inputMode="numeric"
-                                        aria-label={`Unidades de la talla ${row.size}`}
-                                    />
-                                    <Button
-                                        variant="ghost"
-                                        size="sm"
-                                        onClick={() => toggleSize(row.size)}
-                                        aria-label={`Quitar la talla ${row.size}`}
-                                    >
-                                        <Trash2 className="size-4" aria-hidden />
-                                    </Button>
+                                <li key={row.size} className="py-3">
+                                    <div className="flex items-center gap-2">
+                                        <span className="w-12 shrink-0 font-display text-base font-bold">
+                                            {row.size}
+                                        </span>
+                                        <label className="min-w-0 flex-1 text-[11px] font-semibold tracking-wider text-ink-soft uppercase">
+                                            Docenas
+                                            <Input
+                                                value={row.dozens}
+                                                onChange={(event) => setStock(row.size, { dozens: event.target.value })}
+                                                type="number"
+                                                min="0"
+                                                step="1"
+                                                inputMode="numeric"
+                                                placeholder="0"
+                                                aria-label={`Docenas de la talla ${row.size}`}
+                                            />
+                                        </label>
+                                        <label className="min-w-0 flex-1 text-[11px] font-semibold tracking-wider text-ink-soft uppercase">
+                                            Sueltas
+                                            <Input
+                                                value={row.loose}
+                                                onChange={(event) => setStock(row.size, { loose: event.target.value })}
+                                                type="number"
+                                                min="0"
+                                                step="1"
+                                                inputMode="numeric"
+                                                placeholder="0"
+                                                aria-label={`Unidades sueltas de la talla ${row.size}`}
+                                            />
+                                        </label>
+                                        <Button
+                                            variant="ghost"
+                                            size="sm"
+                                            onClick={() => toggleSize(row.size)}
+                                            aria-label={`Quitar la talla ${row.size}`}
+                                        >
+                                            <Trash2 className="size-4" aria-hidden />
+                                        </Button>
+                                    </div>
+                                    <p className="mt-1 pl-14 text-xs text-ink-soft" aria-live="polite">
+                                        {unitsOf(row)} {unitsOf(row) === 1 ? 'prenda' : 'prendas'} de la talla{' '}
+                                        {row.size}
+                                    </p>
                                 </li>
                             ))}
                         </ul>
+                    )}
+
+                    {sizes.length > 0 && (
+                        <p className="mt-3 font-display text-sm font-bold">
+                            {sizes.reduce((total, row) => total + unitsOf(row), 0)} prendas en total
+                        </p>
                     )}
                     {sizeErrors.length > 0 && (
                         <ul className="mt-2 space-y-1 text-xs font-semibold text-thread-dark">

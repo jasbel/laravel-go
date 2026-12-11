@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
 import { ArrowRight, ShoppingBag, Trash2 } from 'lucide-react';
-import { cart, total, useCart } from '../../lib/cart';
+import { cart, isEmpty, total, units, useCart } from '../../lib/cart';
 import Thumbnail from './Thumbnail';
 import { asset, money } from '../../lib/format';
 
 /** The cart page. It waits for the browser's storage before showing anything. */
 export default function Cart() {
-    const lines = useCart();
+    const contents = useCart();
+    const { lines, packs } = contents;
     const [mounted, setMounted] = useState(false);
 
     useEffect(() => setMounted(true), []);
@@ -15,7 +16,7 @@ export default function Cart() {
         return <p className="px-6 py-24 text-center text-ink-soft">Leyendo tu carrito…</p>;
     }
 
-    if (lines.length === 0) {
+    if (isEmpty(contents)) {
         return (
             <div className="mx-auto max-w-xl px-6 py-24 text-center">
                 <ShoppingBag className="mx-auto size-10 text-thread" aria-hidden />
@@ -33,6 +34,27 @@ export default function Cart() {
             <section>
                 <h1 className="font-display text-4xl font-extrabold tracking-tight">Tu carrito</h1>
                 <ul className="mt-6 divide-y divide-ink/15 border-y border-ink/15">
+                    {packs.map((pack) => (
+                        <li key={pack.id} className="flex gap-4 py-5">
+                            <Thumbnail image={asset(pack.image)} name={pack.name} kind={pack.kind} className="aspect-[3/4] w-24 shrink-0" />
+                            <div className="min-w-0 flex-1">
+                                <a href={`/productos/${pack.slug}`} className="font-display text-lg font-semibold underline-offset-4 hover:underline">
+                                    {pack.name}
+                                </a>
+                                <p className="text-sm font-semibold text-denim-deep">
+                                    {pack.label} surtida · {pack.units} prendas
+                                </p>
+                                <p className="text-sm text-ink-soft">
+                                    {pack.sizes.map((size) => `${size.quantity} de la ${size.size}`).join(' · ')}
+                                </p>
+                                <button type="button" onClick={() => cart.removePack(pack.id)} className="btn btn-ghost mt-3 px-2 py-1.5 text-xs">
+                                    <Trash2 className="size-4" aria-hidden />
+                                    Quitar
+                                </button>
+                            </div>
+                            <p className="shrink-0 font-semibold tabular-nums">{money(pack.price)}</p>
+                        </li>
+                    ))}
                     {lines.map((line) => (
                         <li key={line.variantId} className="flex gap-4 py-5">
                             <Thumbnail image={asset(line.image)} name={line.name} kind={line.kind} className="aspect-[3/4] w-24 shrink-0" />
@@ -71,11 +93,11 @@ export default function Cart() {
                 <dl className="mt-4 space-y-2 text-sm">
                     <div className="flex justify-between">
                         <dt className="text-ink-soft">Artículos</dt>
-                        <dd className="tabular-nums">{lines.reduce((sum, line) => sum + line.quantity, 0)}</dd>
+                        <dd className="tabular-nums">{units(contents)}</dd>
                     </div>
                     <div className="flex items-baseline justify-between border-t border-ink/15 pt-3">
                         <dt className="font-display text-lg font-bold">Total</dt>
-                        <dd className="font-display text-2xl font-extrabold tabular-nums">{money(total(lines))}</dd>
+                        <dd className="font-display text-2xl font-extrabold tabular-nums">{money(total(contents))}</dd>
                     </div>
                 </dl>
                 <a href="/checkout" className="btn btn-primary mt-6 w-full">

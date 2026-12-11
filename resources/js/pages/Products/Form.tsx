@@ -4,17 +4,19 @@ import { Camera, Plus, Trash2 } from 'lucide-react';
 import AppLayout from '@/layouts/AppLayout';
 import { Button, Card, Field, Input, PageHeader, Select, Textarea, Thumb } from '@/components/ui';
 import { useAsset } from '@/lib/format';
-import type { Category, Product } from '@/types';
+import { allSizes } from '@/lib/prices';
+import type { Category, Product, SizeGroup } from '@/types';
 
-type Props = { product?: Product; categories: Category[] };
+type Props = { product?: Product; categories: Category[]; sizeGroups: SizeGroup[] };
 
 type SizeRow = { id: number; size: string; stock: string };
 
 const emptyRow = (): SizeRow => ({ id: 0, size: '', stock: '' });
 
-export default function ProductForm({ product, categories }: Props) {
+export default function ProductForm({ product, categories, sizeGroups }: Props) {
     const asset = useAsset();
     const editing = product !== undefined;
+    const known = allSizes(sizeGroups);
     const [rows, setRows] = useState<SizeRow[]>(
         () =>
             product?.variants.map((variant) => ({
@@ -31,6 +33,10 @@ export default function ProductForm({ product, categories }: Props) {
 
     const updateRow = (index: number, change: Partial<SizeRow>) =>
         setRows((current) => current.map((row, i) => (i === index ? { ...row, ...change } : row)));
+
+    // Casi todo entra por docenas, así que el botón multiplica lo escrito por 12
+    // en lugar de obligar a sumar a mano.
+    const byDozen = (index: number, stock: string) => updateRow(index, { stock: String((Number(stock) || 1) * 12) });
 
     const removeRow = (index: number) =>
         setRows((current) => (current.length > 1 ? current.filter((_, i) => i !== index) : current));
@@ -91,7 +97,7 @@ export default function ProductForm({ product, categories }: Props) {
                                         </Select>
                                     </Field>
                                     <Field
-                                        label="Precio (Bs)"
+                                        label="Precio por unidad (Bs)"
                                         error={errors.price}
                                         hint="Hasta dos decimales, por ejemplo 149.90"
                                     >
@@ -102,6 +108,19 @@ export default function ProductForm({ product, categories }: Props) {
                                             defaultValue={product?.price}
                                             required
                                             placeholder="0.00"
+                                        />
+                                    </Field>
+                                    <Field
+                                        label="Precio por docena (Bs)"
+                                        error={errors.dozen_price}
+                                        hint="Solo lo ven los clientes con cuenta. En 0 no se vende por docena."
+                                    >
+                                        <Input
+                                            name="dozen_price"
+                                            type="text"
+                                            inputMode="decimal"
+                                            defaultValue={product?.dozen_price ?? '0'}
+                                            placeholder="500.00"
                                         />
                                     </Field>
                                     <Field
@@ -128,6 +147,11 @@ export default function ProductForm({ product, categories }: Props) {
                             </Card>
 
                             <Card title="Tallas y stock">
+                                <datalist id="tallas">
+                                    {known.map((size) => (
+                                        <option key={size} value={size} />
+                                    ))}
+                                </datalist>
                                 <div className="mb-3 hidden grid-cols-[1fr_1fr_auto] gap-3 text-xs font-semibold tracking-wider text-ink-soft uppercase sm:grid">
                                     <span>Talla</span>
                                     <span>Unidades</span>
@@ -141,23 +165,34 @@ export default function ProductForm({ product, categories }: Props) {
                                         >
                                             <Input
                                                 name={`variants[${index}][size]`}
+                                                list="tallas"
                                                 value={row.size}
-                                                onChange={(event) =>
-                                                    updateRow(index, { size: event.target.value.toUpperCase() })
-                                                }
-                                                placeholder="M"
+                                                onChange={(event) => updateRow(index, { size: event.target.value })}
+                                                placeholder="4"
                                                 required
                                             />
-                                            <Input
-                                                name={`variants[${index}][stock]`}
-                                                type="number"
-                                                min="0"
-                                                step="1"
-                                                value={row.stock}
-                                                onChange={(event) => updateRow(index, { stock: event.target.value })}
-                                                placeholder="0"
-                                                required
-                                            />
+                                            <div className="flex items-center gap-2">
+                                                <Input
+                                                    name={`variants[${index}][stock]`}
+                                                    type="number"
+                                                    min="0"
+                                                    step="1"
+                                                    value={row.stock}
+                                                    onChange={(event) =>
+                                                        updateRow(index, { stock: event.target.value })
+                                                    }
+                                                    placeholder="0"
+                                                    required
+                                                />
+                                                <Button
+                                                    size="sm"
+                                                    onClick={() => byDozen(index, row.stock)}
+                                                    title="Multiplicar por 12"
+                                                    aria-label={`Multiplicar por 12 las unidades de la talla ${row.size || index + 1}`}
+                                                >
+                                                    ×12
+                                                </Button>
+                                            </div>
                                             <Button
                                                 variant="ghost"
                                                 size="sm"
@@ -179,7 +214,7 @@ export default function ProductForm({ product, categories }: Props) {
                                         Agregar talla
                                     </Button>
                                     <span className="text-xs text-ink-soft">
-                                        Quitar una talla libera su stock del producto.
+                                        «×12» convierte lo escrito en docenas. Quitar una talla libera su stock.
                                     </span>
                                 </div>
                                 {(errors.variants ||

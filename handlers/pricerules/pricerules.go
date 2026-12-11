@@ -63,12 +63,12 @@ func Store(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	if err := backwards(form); err != nil {
+	if err := backwards(&form); err != nil {
 		return web.Fail(err)
 	}
 
 	price := models.PriceRule{}
-	fill(&price, form)
+	fill(&price, &form)
 	if err := model.Create(r, &price); err != nil {
 		return web.Fail(err)
 	}
@@ -88,11 +88,11 @@ func Update(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	if err := backwards(form); err != nil {
+	if err := backwards(&form); err != nil {
 		return web.Fail(err)
 	}
 
-	fill(&price, form)
+	fill(&price, &form)
 	if err := model.Save(r, &price); err != nil {
 		return web.Fail(err)
 	}

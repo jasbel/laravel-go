@@ -48,7 +48,7 @@ export default function Index({ orders, status }: { orders: Order[]; status: '' 
                 </div>
             ) : (
                 <div className="border border-ink/15 bg-paper">
-                    <Table head={['Pedido', 'Cliente', 'Total', 'Estado', 'Fecha', '']}>
+                    <Table head={['Pedido', 'Cliente', 'Entrega', 'Total', 'Estado', 'Fecha', '']}>
                         {orders.map((order) => (
                             <Row key={order.id}>
                                 <Cell>
@@ -67,6 +67,9 @@ export default function Index({ orders, status }: { orders: Order[]; status: '' 
                                         {order.customer_phone ?? order.customer_email}
                                     </span>
                                 </Cell>
+                                {/* La ciudad decide en qué viaje sale el pedido, así que
+                                    se lee de un vistazo en la lista. */}
+                                <Cell className="whitespace-nowrap">{order.customer_city ?? '—'}</Cell>
                                 <Cell className="tabular-nums">{money(order.total)}</Cell>
                                 <Cell>
                                     <Badge tone={orderStatus[order.status].tone}>

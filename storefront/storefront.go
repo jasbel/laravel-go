@@ -92,7 +92,6 @@ func NewProduct(ctx context.Context, product models.Product, dozen numeric.Decim
 		Description: product.Description,
 		Images:      []Image{},
 		Variants:    []Variant{},
-		Packs:       []Pack{},
 	}
 	for _, image := range product.Images {
 		page.Images = append(page.Images, Image{ID: image.ID, URL: services.Asset(ctx, image.Path)})
@@ -100,17 +99,28 @@ func NewProduct(ctx context.Context, product models.Product, dozen numeric.Decim
 	for _, variant := range product.Variants {
 		page.Variants = append(page.Variants, Variant{ID: variant.ID, Size: variant.Size, Stock: variant.Stock})
 	}
-	if dozen.Sign() > 0 {
-		for _, units := range models.PackUnits {
-			page.Packs = append(page.Packs, Pack{
-				Units: units,
-				Label: models.PackLabel(units),
-				Price: money(models.PackPrice(dozen, units)),
-			})
-		}
-	}
+	page.Packs = NewPacks(dozen)
 
 	return page
+}
+
+// NewPacks son las formas de comprar por mayor que dan un precio de docena, de
+// la más chica a la docena entera. Un precio en cero no da ninguna.
+func NewPacks(dozen numeric.Decimal) []Pack {
+	packs := []Pack{}
+	if dozen.Sign() <= 0 {
+		return packs
+	}
+
+	for _, units := range models.PackUnits {
+		packs = append(packs, Pack{
+			Units: units,
+			Label: models.PackLabel(units),
+			Price: money(models.PackPrice(dozen, units)),
+		})
+	}
+
+	return packs
 }
 
 type Customer struct {
