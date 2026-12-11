@@ -10,12 +10,22 @@ import (
 	"app/models"
 )
 
+// PaymentOption es una forma de pagar como la lee un correo, ya con la URL de
+// su QR: una plantilla no sabe en qué disco vive la imagen.
+type PaymentOption struct {
+	models.PaymentMethod
+	ImageURL string
+}
+
 // OrderPlaced confirms an order to its customer, with the link that pays it.
 // The link carries the order's secret token: the customer has no account, so
 // this email is the only durable copy of their key to the order.
 type OrderPlaced struct {
-	Order    models.Order
-	Token    string
+	Order models.Order
+	Token string
+	// Options son las cuentas y los QR a los que el cliente puede pagar por su
+	// cuenta. Van en el correo para que pueda transferir sin volver a la página.
+	Options  []PaymentOption
 	StoreURL string
 }
 

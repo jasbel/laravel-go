@@ -4,8 +4,8 @@
 <h1>¡Gracias, {{.Order.CustomerName}}!</h1>
 <p>
     Guardamos tu pedido <strong>{{.Order.Code}}</strong>. Reservamos el stock y te esperamos
-    con el pago: escanea el QR desde la app de tu banco y confirmamos tu pago con el banco
-    antes de preparar tu pedido.
+    con el pago de <strong>Bs {{.Order.Total}}</strong>: págalo desde la app de tu banco y
+    confirmamos tu pago antes de preparar tu pedido.
 </p>
 
 {{template "mail::panel" (render "summary" .)}}
@@ -14,10 +14,36 @@
     "Label" "Pagar mi pedido"
     "URL" (printf "%s/pago/%d?token=%s" .StoreURL .Order.ID .Token)
 )}}
+
+{{if .Options}}
+    <h2>O paga por tu cuenta</h2>
+    <p>
+        Transfiere o escanea el QR, paga <strong>Bs {{.Order.Total}}</strong> exactos y
+        envíanos la foto de tu comprobante desde el botón de arriba. Lo verificamos a mano.
+    </p>
+
+    {{range .Options}}
+        {{template "mail::panel" (render "option" .)}}
+    {{end}}
+{{end}}
 {{end}}
 
 {{define "summary"}}
 <strong>Total</strong>: Bs {{.Order.Total}} · Válido por 24 horas{{if .Order.CustomerPhone}} · Escribiremos al {{.Order.CustomerPhone}}{{end}}
+{{end}}
+
+{{define "option"}}
+{{if eq .Kind "qr"}}
+    <strong>QR de {{.Bank}}</strong><br />
+    {{if .ImageURL}}<img src="{{.ImageURL}}" alt="QR de {{.Bank}} para pagar" width="220" /><br />{{end}}
+    Escanéalo con la app de tu banco. Si no ves la imagen, ábrela desde «Pagar mi pedido».
+{{else}}
+    <strong>{{.Bank}}</strong><br />
+    <strong>Cuenta</strong>: {{.Account}}{{if .AccountKind}} ({{.AccountKind}}){{end}}<br />
+    <strong>Titular</strong>: {{.Holder}}{{if .Document}}<br />
+    <strong>NIT o CI</strong>: {{.Document}}{{end}}
+{{end}}
+{{if .Note}}<br />{{.Note}}{{end}}
 {{end}}
 
 {{define "subcopy"}}

@@ -25,10 +25,33 @@ func notifyOrderPlaced(ctx context.Context, order *models.Order, token string) {
 	if err := mail.Queue(ctx, mails.OrderPlaced{
 		Order:    *order,
 		Token:    token,
+		Options:  paymentOptions(ctx),
 		StoreURL: services.From(ctx).StorefrontURL,
 	}); err != nil {
 		slog.ErrorContext(ctx, "The order confirmation could not be queued.", "order_id", order.ID, "error", err)
 	}
+}
+
+// paymentOptions son las formas de pago que la tienda ofrece hoy. Un correo sin
+// ellas sigue sirviendo —el enlace del pedido las muestra—, así que un fallo al
+// leerlas se registra y no detiene el aviso.
+func paymentOptions(ctx context.Context) []mails.PaymentOption {
+	methods, err := model.Query[models.PaymentMethod]().WhereEq("active", true).OrderBy("id").Get(ctx)
+	if err != nil {
+		slog.ErrorContext(ctx, "The payment options of an email could not be read.", "error", err)
+
+		return nil
+	}
+
+	options := make([]mails.PaymentOption, len(methods))
+	for i, method := range methods {
+		options[i] = mails.PaymentOption{PaymentMethod: method}
+		if method.ImagePath != nil {
+			options[i].ImageURL = services.Asset(ctx, *method.ImagePath)
+		}
+	}
+
+	return options
 }
 
 // notifyOrderReceived avisa a la tienda del pedido recién hecho, que todavía

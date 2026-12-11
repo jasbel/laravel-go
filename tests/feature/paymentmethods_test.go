@@ -7,9 +7,13 @@ import (
 	"testing"
 
 	"go.laravel.com/laraveltest"
+	"go.laravel.com/mail"
+	"go.laravel.com/mailtest"
 	"go.laravel.com/model"
 	"go.laravel.com/webtest"
 
+	"app/actions"
+	"app/mails"
 	"app/models"
 	"app/tests"
 )
@@ -184,6 +188,65 @@ func TestAVoucherWithoutAPaymentMethodStillArrives(t *testing.T) {
 	}
 	if payment := latestPayment(t, client, order.Order.ID); payment.PaymentMethodID != nil {
 		t.Errorf("el pago inventó una forma de pago: %+v", payment.PaymentMethodID)
+	}
+}
+
+// Casi ningún cliente vuelve a la página: el correo de confirmación es donde
+// tiene los datos de la cuenta a la mano cuando se sienta a transferir.
+func TestTheConfirmationEmailCarriesTheAccountsToPayTo(t *testing.T) {
+	client := tests.New(t, laraveltest.FakeDisk("public"))
+	emails := mailtest.New(client)
+	staff := admin(client)
+	bankAccount(client, staff, "Banco Nacional", "1234567890")
+	variant := shirt(client)
+
+	placeOrder(client, actions.Line{VariantID: variant.ID, Quantity: 1})
+
+	var placed mails.OrderPlaced
+	emails.AssertQueued(func(m mails.OrderPlaced, email mail.QueuedEmail) bool {
+		placed = m
+
+		return email.HasTo("ana@example.com")
+	})
+
+	// mailtest atrapa el correo antes de armarlo, así que la plantilla se
+	// renderiza aquí: un error en ella solo saldría en producción.
+	rendered, err := mail.Render(client.Context(), placed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"Banco Nacional", "1234567890", "Caja de ahorro", "Hilo SRL", "1234567 LP"} {
+		if !strings.Contains(rendered.HTML, want) {
+			t.Errorf("el correo de confirmación no menciona %q", want)
+		}
+	}
+}
+
+// Sin formas de pago cargadas el correo sigue saliendo: el enlace del pedido es
+// lo que no puede faltar.
+func TestTheConfirmationEmailWithoutAccountsStillSends(t *testing.T) {
+	client := tests.New(t)
+	emails := mailtest.New(client)
+	variant := shirt(client)
+
+	placeOrder(client, actions.Line{VariantID: variant.ID, Quantity: 1})
+
+	var placed mails.OrderPlaced
+	emails.AssertQueued(func(m mails.OrderPlaced, email mail.QueuedEmail) bool {
+		placed = m
+
+		return email.HasTo("ana@example.com")
+	})
+	if len(placed.Options) != 0 {
+		t.Fatalf("el correo trae %d formas de pago", len(placed.Options))
+	}
+
+	rendered, err := mail.Render(client.Context(), placed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(rendered.HTML, "Pagar mi pedido") {
+		t.Error("el correo perdió el enlace del pedido")
 	}
 }
 
