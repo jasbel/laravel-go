@@ -25,6 +25,11 @@ export default defineConfig({
                 '/api': process.env.API_PROXY_TARGET ?? 'http://127.0.0.1:8000',
                 '/storage': process.env.API_PROXY_TARGET ?? 'http://127.0.0.1:8000',
             },
+            // Vite solo admite por omisión las direcciones numéricas y localhost,
+            // y a cualquier otro nombre le contesta «Blocked request». El punto
+            // de delante abre todo el dominio: así el celular entra por el nombre
+            // mDNS de la máquina (asbelmac.local) y no por la IP del día.
+            allowedHosts: ['.local'],
         },
     },
 });

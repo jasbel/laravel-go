@@ -92,6 +92,9 @@ que hay que mirar, no Caddy.
 del dominio que se le añade al Worker después; un registro escrito antes de que
 el Worker exista deja el nombre resolviendo a nada.
 
+La misma zona tiene cuatro registros más que no sirven ninguna página y que son
+los que hacen que el correo llegue: están en [El correo](#el-correo).
+
 ## Preparar el servidor
 
 Una sola vez:
@@ -144,8 +147,11 @@ R2_BACKUPS_BUCKET=...
 
 QR_PROVIDER=baneco
 QR_WEBHOOK_SECRET=...    # algo largo y aleatorio
+# "log" acá apaga todo el correo en silencio. Ver «El correo».
 MAIL_MAILER=resend
 RESEND_API_KEY=...
+MAIL_FROM_ADDRESS=send@asbel.dev   # tiene que ser del dominio verificado en Resend
+MAIL_FROM_NAME=Hilo
 ADMIN_EMAIL=...
 ```
 
@@ -301,6 +307,153 @@ Esa URL va registrada con el banco. El barrido del planificador es la red de
 seguridad si un aviso se pierde, no el camino principal: si el webhook no está
 bien configurado los pagos igual se confirman, pero con minutos de retraso.
 
+## El correo
+
+Casi ningún cliente de La Paz o Potosí tiene correo, pero el que lo deja recibe
+en ese correo **la única copia durable de su enlace al pedido**: el token va en
+el enlace, no hay cuenta ni contraseña. Y `ADMIN_EMAIL` es el único canal que
+avisa de una venta sin entrar al backoffice. Por eso el correo no es un adorno.
+
+### La cadena, de punta a punta
+
+```
+handler/acción  →  mail.Queue  →  tabla jobs  →  hilo-worker  →  Resend  →  Gmail
+```
+
+Cuatro eslabones que se rompen por separado, y cada uno falla distinto:
+
+| Eslabón | Qué lo controla | Síntoma si falla |
+| --- | --- | --- |
+| Se encola | `mail.Queue` en `actions/notify.go` | nada en la tabla `jobs` |
+| Se procesa | `hilo-worker` | la fila se queda en `jobs`, creciendo |
+| Se manda | `MAIL_MAILER` + `RESEND_API_KEY` | con `log`, se escribe al journal y **nadie lo recibe** |
+| Se entrega | DNS de `asbel.dev` | Resend lo acepta pero Gmail lo manda a spam o lo rechaza |
+
+El tercero fue el que nos tuvo apagados hasta el 2026-12-12: el código, la clave
+y el DNS estaban listos, y `/srv/hilo/.env` decía `MAIL_MAILER=log`. El mailer
+`log` no es un error, es un destino: escribe el correo entero en el journal y
+contesta que todo salió bien. No hay fila fallida, no hay excepción, no hay nada
+que mirar. **Un correo que no llega y una cola sin errores apunta siempre acá.**
+
+### Lo que hay puesto
+
+En `/srv/hilo/.env` (el original es `.env.produccion`):
+
+```sh
+MAIL_MAILER=resend              # "log" apaga todo el correo en silencio
+RESEND_API_KEY=re_...
+MAIL_FROM_ADDRESS=send@asbel.dev
+MAIL_FROM_NAME=Hilo
+ADMIN_EMAIL=asbel.elmec@gmail.com
+```
+
+En Resend: el dominio `asbel.dev` **verificado**, región `sa-east-1`. Un dominio
+sin verificar hace que cada envío devuelva 403, así que eso se ve en la cola como
+fila fallida, no en silencio.
+
+En el DNS de Cloudflare, cuatro registros que sostienen la entrega. Los tres
+primeros los pidió Resend al verificar el dominio; el cuarto lo pusimos nosotros:
+
+| Registro | Valor | Para qué |
+| --- | --- | --- |
+| TXT `resend._domainkey` | la clave pública | **DKIM**: firma cada correo. Es lo que prueba que salió de nosotros. |
+| CNAME `send` | `send.forge.rmta.net` | el camino de vuelta del sobre, y de ahí sale el **SPF** del remitente real |
+| MX + TXT de la raíz | Cloudflare Email Routing | el correo **entrante** de `asbel.dev`. No tiene nada que ver con el saliente. |
+| TXT `_dmarc` | `v=DMARC1; p=none; rua=mailto:asbel.elmec@gmail.com; fo=1; adkim=r; aspf=r` | **DMARC**: le dice a Gmail qué hacer con un correo que dice venir de nosotros y no está firmado |
+
+Lo que hay que entender de esos cuatro, porque es la parte que confunde:
+
+- El SPF de la **raíz** (`include:_spf.mx.cloudflare.net`) es del correo entrante
+  y no nombra a Resend. **No hace falta que lo nombre.** DMARC no mira ese
+  registro: mira el dominio del sobre, que es `send.asbel.dev`, y ese sí trae el
+  SPF correcto siguiendo el CNAME.
+- `adkim=r; aspf=r` dicen «alineación relajada», y son obligatorios acá: el
+  sobre sale de `send.asbel.dev` y el `From:` dice `asbel.dev`. Con alineación
+  estricta no coincidirían y DMARC fallaría aunque todo lo demás esté bien.
+- `p=none` significa **solo observa**: Gmail reporta pero no bloquea nada. Es el
+  modo seguro para empezar, y el que no puede romper una venta.
+
+### Subir de `p=none` cuando los reportes lo confirmen
+
+`rua=` manda un XML diario de Google y Microsoft con todo el que manda correo en
+nombre de `asbel.dev`. Cuando un par de semanas de reportes muestren que solo
+Resend aparece, conviene pasar a `p=quarantine` y después a `p=reject`. Eso es lo
+que impide que alguien falsifique un correo de la tienda con un enlace de pago
+suyo — el fraude obvio contra este negocio. Hasta entonces, `p=none` no protege
+de nada: solo informa.
+
+### Probar que el correo sale de verdad
+
+Pedir un enlace de recuperación es el disparador más barato: no cambia nada en la
+base (el token caduca) y recorre la cadena entera.
+
+```sh
+curl -sS -X POST https://api-tienda.asbel.dev/api/account/password/forgot \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"asbel.elmec@gmail.com"}'
+```
+
+La respuesta es la misma exista o no la cuenta —a propósito, para que nadie
+averigüe quién compra acá—, así que **la respuesta no prueba nada**. Lo que
+prueba es lo de abajo:
+
+```sh
+# 1. ¿Lo procesó el worker? Se ve "laravel.mail.deliver" con su duración.
+ssh ubuntu@TU_IP 'sudo journalctl -u hilo-worker --since "5 minutes ago" --no-pager | tail'
+
+# 2. ¿Quedó algo trabado o fallido? (db:info cuenta jobs y failed_jobs)
+ssh ubuntu@TU_IP 'sudo -u hilo env -C /srv/hilo /srv/hilo/app db:info'
+
+# 3. ¿Lo entregó Resend? Mirar "last_event": "delivered".
+curl -sS -H "Authorization: Bearer $RESEND_API_KEY" 'https://api.resend.com/emails?limit=5'
+```
+
+Si el paso 1 no dice nada, el worker está caído o `mail.Queue` nunca corrió. Si
+dice `deliver` y el paso 3 no muestra el correo, el mailer es `log`. Si Resend
+lo muestra con `last_event` distinto de `delivered`, el problema ya es del buzón
+del destinatario (rebote, spam) y se lee en el panel de Resend.
+
+### No preguntarle a la base adivinando su ruta
+
+La base de producción **no está** en `/srv/hilo/storage/`, donde la pondría un
+Laravel nuevo: vive en `/var/lib/hilo/database.sqlite`, fuera de `/srv/hilo`, para
+que un despliegue que reemplaza el código no pueda tocarla. Lo nombra
+`DATABASE_URL`.
+
+Y acá está la trampa, que ya nos costó un susto de verdad:
+
+```sh
+sqlite3 /srv/hilo/storage/database.sqlite "select count(*) from orders;"
+# Error: no such table: orders        ← y además acaba de CREAR ese archivo
+```
+
+**`sqlite3` crea el archivo que no encuentra.** No avisa, no falla: abre una base
+nueva y vacía, de cero bytes, y a partir de ahí toda consulta contesta `no such
+table`. La tienda está entera y uno está leyendo un archivo que él mismo fabricó
+hace un segundo. Es el falso negativo más caro que tiene este montaje: parece
+pérdida total de datos y es un error de tipeo.
+
+Dos defensas, y la primera alcanza casi siempre:
+
+```sh
+# 1. Preguntarle a la aplicación, que no puede equivocarse de archivo.
+sudo -u hilo env -C /srv/hilo /srv/hilo/app db:info
+
+# 2. Si hay que usar sqlite3, SIEMPRE con -readonly: se niega a crear nada.
+sudo sqlite3 -readonly /var/lib/hilo/database.sqlite "select count(*) from orders;"
+```
+
+`db:info` saca la ruta de `pragma database_list` sobre la conexión que la
+aplicación tiene abierta —no del entorno, ni de lo que uno recuerde—, y con ella
+el tamaño del archivo, el `journal_mode` y las filas de `users`, `products`,
+`orders`, `jobs` y `failed_jobs`. Si eso dice `0.0 MiB` y «la tabla no existe»,
+entonces sí hay un problema real. Lo vigilan dos pruebas en
+`tests/feature/db_info_test.go`.
+
+Lo que **no** puede pasar, por si tranquiliza: un `DATABASE_URL` vacío no hace que
+la aplicación se caiga a una base vacía, la deja sin arrancar con `laravel: the
+application has no database`. El riesgo es solo de quien consulta a mano.
+
 ## Los respaldos
 
 Son dos capas, y las dos hacen falta:
@@ -328,8 +481,12 @@ justo el día en que uno necesita restaurar. Hay que cargarlo a mano:
 ```sh
 sudo bash -c 'set -a; . /etc/default/litestream; set +a
 litestream restore -o /tmp/prueba.sqlite /var/lib/hilo/database.sqlite'
-sqlite3 /tmp/prueba.sqlite 'pragma integrity_check; select count(*) from orders;'
+sqlite3 -readonly /tmp/prueba.sqlite 'pragma integrity_check; select count(*) from orders;'
 ```
+
+El `-readonly` no es adorno: sin él, un `restore` que no escribió nada deja que
+`sqlite3` cree el archivo de cero bytes, y `integrity_check` contesta `ok` sobre
+una base vacía. Un ensayo de restauración que miente es peor que no hacerlo.
 
 La ruta que se le pasa es la de la base **local**, la misma que nombra
 `/etc/litestream.yml`; de ahí saca a qué réplica ir. Si eso devuelve `ok` y una
@@ -385,3 +542,11 @@ solo se vería entrando al backoffice.
   entra, y en la siguiente página ya no está dentro.
 - **Las vistas de los correos van embebidas** en el binario con `go:embed`, así
   que `resources/views` no se sube. `public/` sí, porque esa la sirve del disco.
+- **`sqlite3` crea la base que no encuentra.** Una ruta mal escrita no da error:
+  abre un archivo nuevo de cero bytes y después todo contesta `no such table`,
+  que se lee igual que haber perdido la tienda entera. `db:info` o `-readonly`,
+  nunca una ruta a pulso. Está contado en
+  [No preguntarle a la base adivinando su ruta](#no-preguntarle-a-la-base-adivinando-su-ruta).
+- **`MAIL_MAILER=log` apaga el correo sin que nada falle.** No es un error: es un
+  destino que escribe el correo en el journal y contesta que salió bien. Cola sin
+  fallas, cliente sin su enlace al pedido. Está contado en [El correo](#el-correo).
