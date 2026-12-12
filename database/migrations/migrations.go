@@ -21,6 +21,7 @@ var All = []db.Migration{
 	{Name: "2026_12_11_140000_create_payment_methods_table", Run: createPaymentMethodsTable},
 	{Name: "2026_12_11_160000_add_delivery_to_orders_table", Run: addDeliveryToOrdersTable},
 	{Name: "2026_12_12_100000_reprice_suggested_prices", Run: repriceSuggestedPrices},
+	{Name: "2026_12_12_110000_merge_anero_into_size_zero", Run: mergeAneroIntoSizeZero},
 	{Name: "2026_12_12_140000_add_delivery_note_to_orders_table", Run: addDeliveryNoteToOrdersTable},
 	{Name: "2026_12_12_140001_add_on_order_to_products_table", Run: addOnOrderToProductsTable},
 }
