@@ -64,8 +64,8 @@ export default function Show({ order }: { order: Order }) {
                 )}
             </div>
 
-            <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-                <Card title="Productos">
+            <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+                <Card title="Productos" className="min-w-0">
                     <div className="-mx-4 -mt-4 md:m-0">
                         <List items={items} columns={lines(asset)} itemKey={(item) => item.id} />
                     </div>
@@ -75,7 +75,7 @@ export default function Show({ order }: { order: Order }) {
                     </div>
                 </Card>
 
-                <div className="space-y-6">
+                <div className="min-w-0 space-y-6">
                     <Card title="Entrega">
                         <p className="text-sm text-ink-soft">{deliveryNote(order)}</p>
                         {order.delivery_option_name && (
@@ -129,36 +129,42 @@ export default function Show({ order }: { order: Order }) {
                     <Card title="Cliente">
                         <dl className="space-y-2 text-sm">
                             <div className="flex justify-between gap-4">
-                                <dt className="text-ink-soft">Nombre</dt>
-                                <dd className="font-semibold">{order.customer_name}</dd>
+                                <dt className="shrink-0 text-ink-soft">Nombre</dt>
+                                <dd className="min-w-0 text-right font-semibold [overflow-wrap:anywhere]">
+                                    {order.customer_name}
+                                </dd>
                             </div>
                             {order.customer_phone && (
                                 <div className="flex justify-between gap-4">
-                                    <dt className="text-ink-soft">Teléfono</dt>
-                                    <dd className="font-semibold">{order.customer_phone}</dd>
+                                    <dt className="shrink-0 text-ink-soft">Teléfono</dt>
+                                    <dd className="min-w-0 text-right font-semibold">{order.customer_phone}</dd>
                                 </div>
                             )}
                             {order.customer_email && (
                                 <div className="flex justify-between gap-4">
-                                    <dt className="text-ink-soft">Correo</dt>
-                                    <dd className="font-semibold">{order.customer_email}</dd>
+                                    <dt className="shrink-0 text-ink-soft">Correo</dt>
+                                    <dd className="min-w-0 text-right font-semibold [overflow-wrap:anywhere]">
+                                        {order.customer_email}
+                                    </dd>
                                 </div>
                             )}
                             {order.customer_ci && (
                                 <div className="flex justify-between gap-4">
-                                    <dt className="text-ink-soft">CI</dt>
-                                    <dd className="font-semibold">{order.customer_ci}</dd>
+                                    <dt className="shrink-0 text-ink-soft">CI</dt>
+                                    <dd className="min-w-0 text-right font-semibold">{order.customer_ci}</dd>
                                 </div>
                             )}
                             {order.customer_city && (
                                 <div className="flex justify-between gap-4">
-                                    <dt className="text-ink-soft">Ciudad</dt>
-                                    <dd className="font-semibold">{order.customer_city}</dd>
+                                    <dt className="shrink-0 text-ink-soft">Ciudad</dt>
+                                    <dd className="min-w-0 text-right font-semibold">{order.customer_city}</dd>
                                 </div>
                             )}
                             <div className="flex justify-between gap-4">
-                                <dt className="text-ink-soft">Cuenta</dt>
-                                <dd className="font-semibold">{order.user_id ? 'Con cuenta' : 'Sin cuenta'}</dd>
+                                <dt className="shrink-0 text-ink-soft">Cuenta</dt>
+                                <dd className="min-w-0 text-right font-semibold">
+                                    {order.user_id ? 'Con cuenta' : 'Sin cuenta'}
+                                </dd>
                             </div>
                         </dl>
                     </Card>
