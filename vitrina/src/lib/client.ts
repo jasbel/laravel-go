@@ -2,6 +2,7 @@ import { ApiError } from './errors';
 import type {
     Account,
     CheckoutInput,
+    DeliveryOption,
     FoundOrder,
     Order,
     OrderCard,
@@ -80,6 +81,13 @@ export function findOrder(phone: string, code: string): Promise<FoundOrder> {
 /** Las formas de pago que la tienda atiende a mano. Son públicas: nada aquí es un secreto. */
 export function paymentMethods(): Promise<{ methods: PaymentInstruction[] }> {
     return call<{ methods: PaymentInstruction[] }>('/api/payment-methods');
+}
+
+/** Opciones fijas de entrega activas para el checkout. */
+export function deliveryOptions(city?: string): Promise<{ options: DeliveryOption[] }> {
+    const query = city ? `?city=${encodeURIComponent(city)}` : '';
+
+    return call<{ options: DeliveryOption[] }>(`/api/delivery-options${query}`);
 }
 
 export function orderStatus(id: number, token: string): Promise<Order> {

@@ -21,20 +21,23 @@ const (
 )
 
 type Order struct {
-	ID            int64           `json:"id"`
-	Status        OrderStatus     `json:"status"`
-	UserID        *int64          `json:"user_id"`
-	CustomerName  string          `json:"customer_name"`
-	CustomerEmail string          `json:"customer_email"`
-	CustomerPhone *string         `json:"customer_phone"`
-	CustomerCI    *string         `json:"customer_ci" db:"customer_ci"`
-	CustomerCity  *string         `json:"customer_city"`
-	DeliveryNote  *string         `json:"delivery_note"`
-	Total         numeric.Decimal `json:"total"`
-	Currency      string          `json:"currency"`
-	TokenHash     string          `json:"-"`
-	PaidAt        *time.Time      `json:"paid_at"`
-	CancelledAt   *time.Time      `json:"cancelled_at"`
+	ID                   int64           `json:"id"`
+	Status               OrderStatus     `json:"status"`
+	UserID               *int64          `json:"user_id"`
+	CustomerName         string          `json:"customer_name"`
+	CustomerEmail        string          `json:"customer_email"`
+	CustomerPhone        *string         `json:"customer_phone"`
+	CustomerCI           *string         `json:"customer_ci" db:"customer_ci"`
+	CustomerCity         *string         `json:"customer_city"`
+	DeliveryOptionID     *int64          `json:"delivery_option_id"`
+	DeliveryOptionName   *string         `json:"delivery_option_name"`
+	DeliveryOptionDetail *string         `json:"delivery_option_detail"`
+	DeliveryNote         *string         `json:"delivery_note"`
+	Total                numeric.Decimal `json:"total"`
+	Currency             string          `json:"currency"`
+	TokenHash            string          `json:"-"`
+	PaidAt               *time.Time      `json:"paid_at"`
+	CancelledAt          *time.Time      `json:"cancelled_at"`
 	// DeliveredAt es cuándo el pedido llegó a las manos del cliente. La entrega
 	// es en persona, así que un pedido pagado sigue pendiente hasta que alguien
 	// la marca aquí.
@@ -42,9 +45,10 @@ type Order struct {
 	CreatedAt   time.Time  `json:"created_at"`
 	UpdatedAt   time.Time  `json:"updated_at"`
 
-	User     *User       `json:"user,omitzero" model:"belongs_to"`
-	Items    []OrderItem `json:"items,omitzero" model:"has_many"`
-	Payments []Payment   `json:"payments,omitzero" model:"has_many"`
+	User           *User           `json:"user,omitzero" model:"belongs_to"`
+	DeliveryOption *DeliveryOption `json:"delivery_option,omitzero" model:"belongs_to"`
+	Items          []OrderItem     `json:"items,omitzero" model:"has_many"`
+	Payments       []Payment       `json:"payments,omitzero" model:"has_many"`
 }
 
 // BelongsTo reports whether the order was placed by the account of user.

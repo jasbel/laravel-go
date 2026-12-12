@@ -1,11 +1,11 @@
 ---
 import Base from '../layouts/Base.astro';
 import Checkout from '../components/react/Checkout';
-import { cities } from '../lib/api';
+import { cities, deliveryOptions } from '../lib/api';
 
-const offered = await cities();
+const [offered, options] = await Promise.all([cities(), deliveryOptions()]);
 ---
 
 <Base title="Finalizar compra">
-    <Checkout cities={offered} client:load />
+    <Checkout cities={offered} deliveryOptions={options} client:load />
 </Base>

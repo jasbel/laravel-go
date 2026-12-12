@@ -27,11 +27,11 @@ const socials = socialLinks();
     </head>
     <body class="grain flex min-h-screen flex-col">
         <Header categories={categories} />
-        <main class="relative z-10 flex-1">
+        <main class="relative z-10 min-w-0 flex-1">
             <slot />
         </main>
         <footer class="relative z-10 mt-20 border-t border-ink/15 bg-linen/60 pb-20 md:pb-0">
-            <div class="mx-auto grid max-w-7xl gap-10 px-6 py-12 md:grid-cols-3">
+            <div class="mx-auto grid max-w-7xl grid-cols-1 gap-10 px-6 py-12 md:grid-cols-3">
                 <div>
                     <p class="font-display text-3xl font-extrabold tracking-tight">{storeName}<span class="text-thread">.</span></p>
                     <p class="mt-2 max-w-xs text-sm text-ink-soft">Camisas y poleras de tela buena, cortadas para durar más que una temporada.</p>
@@ -79,7 +79,7 @@ const socials = socialLinks();
                 </div>
             </div>
             <p class="border-t border-ink/10 px-6 py-4 text-center text-xs text-ink-soft">
-                {storeName} · Camisas y poleras, con entrega en persona en La Paz y Potosí.
+                {storeName} · Camisas y poleras, con entregas en Cochabamba, La Paz, Potosí y envíos a todo el país.
             </p>
         </footer>
         <BottomNav />

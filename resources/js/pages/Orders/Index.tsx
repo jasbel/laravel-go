@@ -42,15 +42,24 @@ const columns: Column<Order>[] = [
         ),
     },
     {
-        // La ciudad decide en qué viaje sale el pedido, y la fecha dice cuánto
-        // lleva esperando: en el celular van juntas en una línea.
+        // La ciudad y la modalidad dicen cómo sale el pedido, y la fecha cuánto
+        // lleva esperando: en el celular van juntas en líneas compactas.
         label: 'Entrega',
-        className: 'whitespace-nowrap',
         cell: (order) => (
             <>
-                <span className="hidden md:inline">{order.customer_city ?? '—'}</span>
-                <span className="md:hidden">
-                    {[order.customer_city, dateTime(order.created_at)].filter(Boolean).join(' · ')}
+                <span className="hidden md:block">
+                    <span className="block font-semibold text-ink">{order.customer_city ?? '—'}</span>
+                    {order.delivery_option_name && (
+                        <span className="block text-xs text-ink-soft">{order.delivery_option_name}</span>
+                    )}
+                </span>
+                <span className="block md:hidden">
+                    <span className="block">
+                        {[order.customer_city, dateTime(order.created_at)].filter(Boolean).join(' · ')}
+                    </span>
+                    {order.delivery_option_name && (
+                        <span className="block text-xs text-ink-soft">{order.delivery_option_name}</span>
+                    )}
                 </span>
             </>
         ),

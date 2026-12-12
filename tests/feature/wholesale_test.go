@@ -33,8 +33,9 @@ func byDozen(t *testing.T, client *laraveltest.Client, dozen string, stock int64
 // buyPack goes through the checkout with one surtido pack, as the storefront sends it.
 func buyPack(client *laraveltest.Client, shirts models.Product, units int64, split ...map[string]any) *webtest.Response {
 	return client.PostJSON("/api/orders", map[string]any{
-		"customer": map[string]any{"name": "Ana Pérez", "phone": "70712345", "city": models.Cities[0]},
-		"packs":    []any{map[string]any{"product_id": shirts.ID, "units": units, "sizes": split}},
+		"customer":           map[string]any{"name": "Ana Pérez", "phone": "70712345", "city": models.Cities[0]},
+		"packs":              []any{map[string]any{"product_id": shirts.ID, "units": units, "sizes": split}},
+		"delivery_option_id": deliveryOptionFor(client, models.Cities[0]).ID,
 	})
 }
 

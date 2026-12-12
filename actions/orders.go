@@ -19,13 +19,16 @@ import (
 // empty for the many customers who don't have one, and UserID, CI and City are
 // empty for the visitors who buy without an account, which the store allows.
 type Customer struct {
-	Name         string
-	Phone        string
-	Email        string
-	UserID       *int64
-	CI           *string
-	City         *string
-	DeliveryNote *string
+	Name                 string
+	Phone                string
+	Email                string
+	UserID               *int64
+	CI                   *string
+	City                 *string
+	DeliveryOptionID     *int64
+	DeliveryOptionName   *string
+	DeliveryOptionDetail *string
+	DeliveryNote         *string
 }
 
 // Line is one size of a product and how many the customer wants.
@@ -58,16 +61,19 @@ func PlaceOrder(ctx context.Context, customer Customer, basket Basket) (models.O
 	// doesn't depend on how the customer typed it that day.
 	phone := models.NormalizePhone(customer.Phone)
 	order := models.Order{
-		Status:        models.OrderPending,
-		UserID:        customer.UserID,
-		CustomerName:  customer.Name,
-		CustomerEmail: customer.Email,
-		CustomerPhone: &phone,
-		CustomerCI:    customer.CI,
-		CustomerCity:  customer.City,
-		DeliveryNote:  customer.DeliveryNote,
-		Currency:      "BOB",
-		TokenHash:     tokenHash,
+		Status:               models.OrderPending,
+		UserID:               customer.UserID,
+		CustomerName:         customer.Name,
+		CustomerEmail:        customer.Email,
+		CustomerPhone:        &phone,
+		CustomerCI:           customer.CI,
+		CustomerCity:         customer.City,
+		DeliveryOptionID:     customer.DeliveryOptionID,
+		DeliveryOptionName:   customer.DeliveryOptionName,
+		DeliveryOptionDetail: customer.DeliveryOptionDetail,
+		DeliveryNote:         customer.DeliveryNote,
+		Currency:             "BOB",
+		TokenHash:            tokenHash,
 	}
 
 	err := db.Transaction(ctx, func(ctx context.Context) error {

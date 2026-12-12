@@ -217,8 +217,9 @@ func TestStockLimitsAnOrder(t *testing.T) {
 	shirt, variants := product(client, category, "100.00", 1, "M")
 
 	res := client.PostJSON("/api/orders", map[string]any{
-		"customer": map[string]any{"name": "Ana", "phone": "70712345", "city": models.Cities[0], "email": "ana@example.com"},
-		"items":    []any{map[string]any{"variant_id": variants[0].ID, "quantity": 2}},
+		"customer":           map[string]any{"name": "Ana", "phone": "70712345", "city": models.Cities[0], "email": "ana@example.com"},
+		"items":              []any{map[string]any{"variant_id": variants[0].ID, "quantity": 2}},
+		"delivery_option_id": deliveryOptionFor(client, models.Cities[0]).ID,
 	}).AssertUnprocessable()
 
 	res.AssertInvalid("items.0.quantity")
@@ -270,8 +271,9 @@ func TestPricesComeFromTheStoreNotTheCustomer(t *testing.T) {
 
 	// A customer may send prices of their own; the order still costs what the store says.
 	placed := client.PostJSON("/api/orders", map[string]any{
-		"customer": map[string]any{"name": "Ana", "phone": "70712345", "city": models.Cities[0], "email": "ana@example.com"},
-		"items":    []any{map[string]any{"variant_id": variants[0].ID, "quantity": 1, "unit_price": "1.00", "price": "0"}},
+		"customer":           map[string]any{"name": "Ana", "phone": "70712345", "city": models.Cities[0], "email": "ana@example.com"},
+		"items":              []any{map[string]any{"variant_id": variants[0].ID, "quantity": 1, "unit_price": "1.00", "price": "0"}},
+		"delivery_option_id": deliveryOptionFor(client, models.Cities[0]).ID,
 	}).AssertCreated().JSON[placedOrder]()
 
 	if total := storedOrder(t, client, placed.Order.ID).Total; !total.Equal(numeric.MustParse("100.00")) {
@@ -283,23 +285,27 @@ func TestAnOrderCanCarryAnOptionalDeliveryNote(t *testing.T) {
 	client := tests.New(t, laraveltest.Env(map[string]string{"ADMIN_EMAIL": "tienda@example.com"}))
 	emails := mailtest.New(client)
 	variant := shirt(client)
+	potosiOption := deliveryOptionFor(client, "Potosí")
 
 	client.PostJSON("/api/orders", map[string]any{
-		"customer":      map[string]any{"name": "Ana", "phone": "70712345", "city": models.Cities[0]},
-		"items":         []any{map[string]any{"variant_id": variant.ID, "quantity": 1}},
-		"delivery_note": strings.Repeat("a", 501),
+		"customer":           map[string]any{"name": "Ana", "phone": "70712345", "city": models.Cities[0]},
+		"items":              []any{map[string]any{"variant_id": variant.ID, "quantity": 1}},
+		"delivery_option_id": deliveryOptionFor(client, models.Cities[0]).ID,
+		"delivery_note":      strings.Repeat("a", 501),
 	}).AssertUnprocessable().AssertInvalid("delivery_note")
 
 	placed := client.PostJSON("/api/orders", map[string]any{
-		"customer":      map[string]any{"name": "Rosa Quispe", "phone": "70712345", "city": "Potosí"},
-		"items":         []any{map[string]any{"variant_id": variant.ID, "quantity": 1}},
-		"delivery_note": "Plaza 10 de Noviembre, por la tarde",
+		"customer":           map[string]any{"name": "Rosa Quispe", "phone": "70712345", "city": "Potosí"},
+		"items":              []any{map[string]any{"variant_id": variant.ID, "quantity": 1}},
+		"delivery_option_id": potosiOption.ID,
+		"delivery_note":      "Disponible por la tarde",
 	}).AssertCreated().
-		AssertJSONPath("order.delivery_note", "Plaza 10 de Noviembre, por la tarde").
+		AssertJSONPath("order.delivery_option_name", potosiOption.Name).
+		AssertJSONPath("order.delivery_note", "Disponible por la tarde").
 		JSON[placedOrder]()
 
 	order := storedOrder(t, client, placed.Order.ID)
-	if order.DeliveryNote == nil || *order.DeliveryNote != "Plaza 10 de Noviembre, por la tarde" {
+	if order.DeliveryNote == nil || *order.DeliveryNote != "Disponible por la tarde" {
 		t.Fatalf("got delivery_note %v, want saved note", order.DeliveryNote)
 	}
 
@@ -312,7 +318,7 @@ func TestAnOrderCanCarryAnOptionalDeliveryNote(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(rendered.HTML, "Plaza 10 de Noviembre, por la tarde") {
-		t.Errorf("el correo de pedido nuevo no incluye la referencia de entrega")
+	if !strings.Contains(rendered.HTML, "Disponible por la tarde") || !strings.Contains(rendered.HTML, potosiOption.Name) {
+		t.Errorf("el correo de pedido nuevo no incluye la modalidad ni la aclaración de entrega")
 	}
 }

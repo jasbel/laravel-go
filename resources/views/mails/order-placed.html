@@ -29,7 +29,8 @@
 {{end}}
 
 {{define "summary"}}
-<strong>Total</strong>: Bs {{.Order.Total}} · Válido por 24 horas{{if .Order.CustomerPhone}} · Escribiremos al {{.Order.CustomerPhone}}{{end}}
+<strong>Total</strong>: Bs {{.Order.Total}} · Válido por 24 horas{{if .Order.CustomerPhone}} · Escribiremos al {{.Order.CustomerPhone}}{{end}}{{if .Order.CustomerCity}}<br />
+<strong>Entrega</strong>: {{.Order.CustomerCity}}{{if .Order.DeliveryOptionName}} — {{.Order.DeliveryOptionName}}{{end}}{{end}}
 {{end}}
 
 {{define "option"}}

@@ -79,6 +79,13 @@ export type Payment = {
     rejection_reason: string | null;
 };
 
+export type DeliveryOption = {
+    id: number;
+    city: string | null;
+    name: string;
+    description: string | null;
+};
+
 export type Order = {
     id: number;
     code: string;
@@ -102,7 +109,10 @@ export type Order = {
     can_request_qr: boolean;
     can_upload_voucher: boolean;
     placed_at: string;
-    /** Zona o referencia opcional que el cliente dejó para coordinar la entrega. */
+    /** Modalidad o punto fijo de entrega elegido al comprar. */
+    delivery_option_name: string | null;
+    delivery_option_detail: string | null;
+    /** Aclaración u horario opcional que el cliente dejó para coordinar la entrega. */
     delivery_note: string | null;
     /** Cuándo la tienda entregó el pedido en mano, o null si todavía viene. */
     delivered_at: string | null;
@@ -116,6 +126,7 @@ export type CheckoutInput = {
     items: { variant_id: number; quantity: number }[];
     /** Los paquetes surtidos: el precio lo pone la API con la cuenta del comprador. */
     packs: { product_id: number; units: number; sizes: { variant_id: number; quantity: number }[] }[];
+    delivery_option_id?: number;
     delivery_note?: string;
 };
 

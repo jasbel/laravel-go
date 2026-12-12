@@ -14,6 +14,7 @@ import (
 	"app/handlers/customerpasswords"
 	"app/handlers/customerprices"
 	"app/handlers/dashboard"
+	"app/handlers/deliveryoptions"
 	"app/handlers/emailverifications"
 	"app/handlers/ordercancellations"
 	"app/handlers/orderdeliveries"
@@ -112,6 +113,15 @@ func Web(route *routing.Router, cfg *config.Config) {
 		Update:    paymentmethods.Update,
 		Destroy:   paymentmethods.Destroy,
 		Parameter: "paymentmethod",
+	})
+
+	// Las opciones fijas de entrega por ciudad que la vitrina ofrece en el checkout.
+	staff.Resource("deliveryoptions", routing.Resource{
+		Index:     deliveryoptions.Index,
+		Store:     deliveryoptions.Store,
+		Update:    deliveryoptions.Update,
+		Destroy:   deliveryoptions.Destroy,
+		Parameter: "deliveryoption",
 	})
 
 	staff.Get("/orders", orders.Index).Name("orders.index")

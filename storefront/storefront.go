@@ -162,6 +162,24 @@ func NewPaymentInstruction(ctx context.Context, method models.PaymentMethod) Pay
 	return instruction
 }
 
+// DeliveryOption es una opción fija de entrega que la tienda ofrece en el
+// checkout. Cuando City es nil, aplica a todas las ciudades.
+type DeliveryOption struct {
+	ID          int64   `json:"id"`
+	City        *string `json:"city"`
+	Name        string  `json:"name"`
+	Description *string `json:"description"`
+}
+
+func NewDeliveryOption(option models.DeliveryOption) DeliveryOption {
+	return DeliveryOption{
+		ID:          option.ID,
+		City:        option.City,
+		Name:        option.Name,
+		Description: option.Description,
+	}
+}
+
 type Customer struct {
 	Name  string `json:"name"`
 	Phone string `json:"phone"`
@@ -196,18 +214,20 @@ type Payment struct {
 }
 
 type Order struct {
-	ID               int64              `json:"id"`
-	Code             string             `json:"code"`
-	Status           models.OrderStatus `json:"status"`
-	Total            numeric.Decimal    `json:"total"`
-	Currency         string             `json:"currency"`
-	Customer         Customer           `json:"customer"`
-	Items            []Item             `json:"items"`
-	Payment          *Payment           `json:"payment"`
-	CanRequestQR     bool               `json:"can_request_qr"`
-	CanUploadVoucher bool               `json:"can_upload_voucher"`
-	PlacedAt         time.Time          `json:"placed_at"`
-	// DeliveryNote es la zona o referencia opcional que el cliente dejó para el encuentro.
+	ID                   int64              `json:"id"`
+	Code                 string             `json:"code"`
+	Status               models.OrderStatus `json:"status"`
+	Total                numeric.Decimal    `json:"total"`
+	Currency             string             `json:"currency"`
+	Customer             Customer           `json:"customer"`
+	Items                []Item             `json:"items"`
+	Payment              *Payment           `json:"payment"`
+	CanRequestQR         bool               `json:"can_request_qr"`
+	CanUploadVoucher     bool               `json:"can_upload_voucher"`
+	PlacedAt             time.Time          `json:"placed_at"`
+	DeliveryOptionName   *string            `json:"delivery_option_name"`
+	DeliveryOptionDetail *string            `json:"delivery_option_detail"`
+	// DeliveryNote es una aclaración u horario opcional que el cliente dejó para la entrega.
 	DeliveryNote *string `json:"delivery_note"`
 	// DeliveredAt le dice al cliente que su pedido ya está en sus manos, que es
 	// lo último que le pasa: la entrega es en persona y la marca la tienda.
@@ -225,16 +245,18 @@ func NewOrder(ctx context.Context, order models.Order) Order {
 	}
 
 	page := Order{
-		ID:           order.ID,
-		Code:         order.Code(),
-		Status:       order.Status,
-		Total:        money(order.Total),
-		Currency:     order.Currency,
-		Customer:     customer,
-		Items:        []Item{},
-		PlacedAt:     order.CreatedAt,
-		DeliveryNote: order.DeliveryNote,
-		DeliveredAt:  order.DeliveredAt,
+		ID:                   order.ID,
+		Code:                 order.Code(),
+		Status:               order.Status,
+		Total:                money(order.Total),
+		Currency:             order.Currency,
+		Customer:             customer,
+		Items:                []Item{},
+		PlacedAt:             order.CreatedAt,
+		DeliveryOptionName:   order.DeliveryOptionName,
+		DeliveryOptionDetail: order.DeliveryOptionDetail,
+		DeliveryNote:         order.DeliveryNote,
+		DeliveredAt:          order.DeliveredAt,
 	}
 
 	for _, item := range order.Items {

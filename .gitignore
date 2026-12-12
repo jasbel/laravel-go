@@ -20,7 +20,7 @@
 
 .deploy/
 /vitrina/.wrangler
-
+*.sqlite
 # Claves privadas. La del servidor vive en ~/.ssh, nunca acá.
 *.pem
 secret.md

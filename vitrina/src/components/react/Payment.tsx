@@ -9,6 +9,7 @@ import {
     Copy,
     FileText,
     LoaderCircle,
+    MapPin,
     MessageCircle,
     QrCode,
     ShieldCheck,
@@ -172,12 +173,12 @@ export default function Payment({ id, order: initial, token = '' }: Props) {
 
     if (lost) {
         return (
-            <div className="mx-auto max-w-xl px-6 py-24 text-center">
-                <h1 className="font-display text-4xl font-extrabold tracking-tight">No encontramos este pedido</h1>
+            <div className="mx-auto max-w-xl px-4 py-20 text-center sm:px-6 sm:py-24">
+                <h1 className="font-display text-3xl font-extrabold tracking-tight sm:text-4xl">No encontramos este pedido</h1>
                 <p className="mt-3 text-ink-soft">
                     {signedIn ? 'Este pedido no está en tu cuenta.' : 'Búscalo con tu número de WhatsApp y el código del pedido.'}
                 </p>
-                <a href={signedIn ? '/pedidos' : '/pedidos/buscar'} className="btn btn-primary mt-8">
+                <a href={signedIn ? '/pedidos' : '/pedidos/buscar'} className="btn btn-primary mt-8 w-full sm:w-auto">
                     {signedIn ? 'Ver mis pedidos' : 'Buscar mi pedido'}
                 </a>
             </div>
@@ -204,309 +205,367 @@ export default function Payment({ id, order: initial, token = '' }: Props) {
     const lapsed = clock !== null && expires > 0 && left === 0;
 
     return (
-        <div className="mx-auto grid max-w-6xl gap-10 px-6 py-12 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-            <aside>
-                <p className="text-xs font-semibold tracking-wider text-ink-soft uppercase">{order.code}</p>
-                <h1 className="font-display text-4xl font-extrabold tracking-tight">{money(order.total)}</h1>
-                <ul className="mt-6 divide-y divide-ink/10 border-y border-ink/15">
-                    {order.items.map((item, index) => (
-                        <li key={index} className="flex items-center gap-3 py-3">
-                            <Thumbnail image={asset(item.image)} name={item.product_name} kind={item.kind} className="aspect-[3/4] w-12 shrink-0" />
-                            <div className="min-w-0 flex-1">
-                                <p className="truncate font-semibold">{item.product_name}</p>
-                                <p className="text-xs text-ink-soft">
-                                    Talla {item.size} · {item.quantity} × {money(item.unit_price)}
-                                    {item.pack_units !== null && ` · de una ${packLabel(item.pack_units)} surtida`}
-                                </p>
-                            </div>
-                            <p className="text-sm font-semibold tabular-nums">{money(item.subtotal)}</p>
-                        </li>
-                    ))}
-                </ul>
-                <p className="mt-4 text-sm text-ink-soft">
-                    Para {order.customer.name}
-                    {order.customer.phone && ` · ${order.customer.phone}`}
-                    {order.customer.email && ` · ${order.customer.email}`}
-                </p>
+        <div className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 sm:py-12">
+            {/* En celular, el total y la entrega se ven al entrar, sin tener que
+                bajar por todo el detalle antes de pagar. */}
+            <div className="mb-6 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-ink/15 pb-4 lg:hidden">
+                <div className="min-w-0">
+                    <p className="text-xs font-semibold tracking-wider text-ink-soft uppercase">{order.code}</p>
+                    <h1 className="font-display text-3xl font-extrabold tracking-tight tabular-nums">{money(order.total)}</h1>
+                </div>
                 {order.customer.city && (
-                    <p className="mt-1 text-sm text-ink-soft">
-                        Entrega en <strong className="text-ink">{order.customer.city}</strong>. Te escribimos por WhatsApp para acordar el lugar.
+                    <p className="min-w-0 text-xs font-semibold text-ink-soft">
+                        {order.customer.city}
+                        {order.delivery_option_name ? ` · ${order.delivery_option_name}` : ''}
                     </p>
                 )}
-                {order.delivery_note && (
-                    <p className="mt-1 text-sm text-ink-soft">
-                        Referencia: <span className="text-ink">{order.delivery_note}</span>
-                    </p>
-                )}
+            </div>
 
-                {keep && (
-                    <>
-                        <a href={keep} target="_blank" rel="noreferrer" className="btn btn-secondary mt-5 w-full">
-                            <BookmarkCheck className="size-5" aria-hidden />
-                            Guardar mi pedido en WhatsApp
-                        </a>
-                        <p className="mt-1.5 text-xs text-ink-soft">Queda en tu chat con la tienda. Desde ese mensaje abres tu pedido cuando quieras.</p>
-                    </>
-                )}
-
-                {help && (
-                    <a href={help} target="_blank" rel="noreferrer" className="btn btn-secondary mt-3 w-full">
-                        <MessageCircle className="size-5" aria-hidden />
-                        Escríbenos por WhatsApp
-                    </a>
-                )}
-            </aside>
-
-            <section>
-                {problem && (
-                    <p role="alert" className="seam mb-6 bg-thread/8 px-4 py-3 text-sm font-semibold text-thread-dark">
-                        {problem}
-                    </p>
-                )}
-
-                {order.status === 'paid' && (
-                    <div className="animate-rise border border-moss/40 bg-moss/8 p-10 text-center">
-                        <BadgeCheck className="mx-auto size-14 text-moss" aria-hidden />
-                        <h2 className="mt-4 font-display text-5xl font-extrabold tracking-tight">
-                            {order.delivered_at ? '¡Pedido entregado!' : '¡Pago verificado!'}
-                        </h2>
-                        <p className="mx-auto mt-3 max-w-md text-ink-soft">
-                            Confirmamos tu pago de {money(order.total)}. Tu pedido <strong className="text-ink">{order.code}</strong>{' '}
-                            {order.delivered_at ? 'está en tus manos.' : 'ya está en preparación.'}
-                        </p>
-                        {order.delivered_at ? (
-                            <p className="mx-auto mt-3 max-w-md text-ink-soft">
-                                Te lo entregamos el <strong className="text-ink">{day(order.delivered_at)}</strong>. Si algo no está como esperabas,
-                                escríbenos por WhatsApp.
-                            </p>
-                        ) : (
-                            <p className="mx-auto mt-3 max-w-md text-ink-soft">
-                                Te escribimos al <strong className="text-ink">{order.customer.phone}</strong> por WhatsApp para acordar dónde y cuándo te lo
-                                entregamos{order.customer.city && ` en ${order.customer.city}`}. No tienes que hacer nada más.
-                            </p>
-                        )}
-                        <a href="/productos" className="btn btn-primary mt-8">
-                            Seguir comprando
-                            <ArrowRight className="size-4" aria-hidden />
-                        </a>
+            <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:gap-10">
+                <aside className="order-2 min-w-0 border-t border-ink/15 pt-8 lg:order-1 lg:border-t-0 lg:pt-0">
+                    <div className="hidden lg:block">
+                        <p className="text-xs font-semibold tracking-wider text-ink-soft uppercase">{order.code}</p>
+                        <h1 className="font-display text-4xl font-extrabold tracking-tight tabular-nums">{money(order.total)}</h1>
                     </div>
-                )}
+                    <h2 className="font-display text-xl font-bold lg:hidden">Resumen del pedido</h2>
 
-                {order.status === 'paid' && !signedIn && (
-                    <div className="seam mt-6 bg-denim/8 px-5 py-4">
-                        <h3 className="font-display text-lg font-bold">Para volver a ver este pedido</h3>
-                        <p className="mt-1 text-sm text-ink-soft">
-                            {keep && 'Usa el botón «Guardar mi pedido en WhatsApp», o '}
-                            {keep ? 'anota' : 'Anota'} su código, <strong className="text-ink">{order.code}</strong>. Con él y tu número de WhatsApp lo
-                            encuentras desde{' '}
-                            <a href="/pedidos/buscar" className="font-semibold underline underline-offset-4 hover:text-thread-dark">
-                                Buscar mi pedido
-                            </a>
-                            .
-                        </p>
-                        {order.customer.email && (
-                            <a
-                                href={`/cuenta/registro?correo=${encodeURIComponent(order.customer.email)}`}
-                                className="mt-2 inline-block text-sm font-semibold underline underline-offset-4 hover:text-thread-dark"
-                            >
-                                O crea tu cuenta y lo guardamos ahí
-                            </a>
-                        )}
-                    </div>
-                )}
-
-                {order.status === 'cancelled' && (
-                    <div className="border border-ink/20 bg-linen p-10 text-center">
-                        <XCircle className="mx-auto size-12 text-ink-soft" aria-hidden />
-                        <h2 className="mt-4 font-display text-4xl font-extrabold tracking-tight">Pedido cancelado</h2>
-                        <p className="mx-auto mt-3 max-w-md text-ink-soft">
-                            Pasó mucho tiempo sin pago y liberamos las prendas. Puedes hacer un pedido nuevo cuando quieras.
-                        </p>
-                    </div>
-                )}
-
-                {order.status === 'pending' && payment?.status === 'review' && (
-                    <div className="border border-ochre/40 bg-ochre/8 p-8">
-                        <Clock3 className="size-10 text-ochre" aria-hidden />
-                        <h2 className="mt-4 font-display text-3xl font-extrabold tracking-tight">Estamos revisando tu pago</h2>
-                        <p className="mt-2 text-ink-soft">
-                            {payment.review_reason} Lo revisamos a mano y esta página se actualiza sola cuando lo resolvamos.
-                        </p>
-                        {/* The image is fetched by the browser itself, which can only
-                            prove the order with the token in the URL. */}
-                        {payment.voucher_url && token !== '' && (
-                            <img
-                                src={`${asset(payment.voucher_url)}?token=${encodeURIComponent(token)}`}
-                                alt="El comprobante que enviaste"
-                                className="mt-6 max-h-80 border border-ink/20 bg-linen object-contain"
-                            />
-                        )}
-                    </div>
-                )}
-
-                {order.status === 'pending' && (payment?.status === 'rejected' || payment?.status === 'expired') && (
-                    <p className="mb-6 border border-ink/20 bg-linen px-4 py-3 text-sm">
-                        {payment.status === 'rejected'
-                            ? `Tu pago fue rechazado${payment.rejection_reason ? `: ${payment.rejection_reason}` : '.'}`
-                            : 'El QR anterior venció sin pago.'}{' '}
-                        Puedes intentar de nuevo.
-                    </p>
-                )}
-
-                {order.status === 'pending' && !waiting && payment?.status !== 'review' && chosen !== null && (
-                    <Instructions
-                        method={chosen}
-                        amount={order.total}
-                        code={order.code}
-                        onBack={() => {
-                            setChosen(null);
-                            setShowVoucher(false);
-                        }}
-                        onPaid={() => setShowVoucher(true)}
-                    />
-                )}
-
-                {order.status === 'pending' && !waiting && payment?.status !== 'review' && chosen === null && (
-                    <>
-                        <h2 className="font-display text-4xl font-extrabold tracking-tight">Elige cómo pagar</h2>
-                        <p className="mt-2 text-ink-soft">
-                            Todos los caminos terminan igual: pagas {money(order.total)} y confirmamos tu pago antes de preparar el pedido.
-                        </p>
-
-                        <div className="mt-8 grid gap-5 md:grid-cols-2">
-                            {order.can_request_qr && (
-                                <div className="flex flex-col border border-ink/15 bg-paper p-6">
-                                    <QrCode className="size-8 text-thread" aria-hidden />
-                                    <h3 className="mt-3 font-display text-xl font-bold">QR del banco</h3>
-                                    <p className="mt-1 flex-1 text-sm text-ink-soft">
-                                        Escaneas con la app de tu banco, pagas el monto exacto y lo confirmamos con el banco en segundos.
+                    <ul className="mt-4 divide-y divide-ink/10 border-y border-ink/15 lg:mt-6">
+                        {order.items.map((item, index) => (
+                            <li key={index} className="flex items-center gap-3 py-3">
+                                <Thumbnail image={asset(item.image)} name={item.product_name} kind={item.kind} className="aspect-[3/4] w-12 shrink-0" />
+                                <div className="min-w-0 flex-1">
+                                    <p className="truncate font-semibold">{item.product_name}</p>
+                                    <p className="text-xs text-ink-soft break-words">
+                                        Talla {item.size} · {item.quantity} × {money(item.unit_price)}
+                                        {item.pack_units !== null && ` · de una ${packLabel(item.pack_units)} surtida`}
                                     </p>
-                                    <button type="button" onClick={() => void askQr()} disabled={busy !== null} className="btn btn-primary mt-5">
-                                        {busy === 'qr' ? (
-                                            <>
-                                                <LoaderCircle className="size-4 animate-spin" aria-hidden />
-                                                Generando…
-                                            </>
-                                        ) : (
-                                            'Generar mi QR'
-                                        )}
-                                    </button>
                                 </div>
-                            )}
+                                <p className="shrink-0 text-sm font-semibold whitespace-nowrap tabular-nums">{money(item.subtotal)}</p>
+                            </li>
+                        ))}
+                    </ul>
 
-                            {methods.map((method) => (
-                                <div key={method.id} className="flex flex-col border border-ink/15 bg-paper p-6">
-                                    {method.kind === 'qr' ? (
-                                        <QrCode className="size-8 text-thread" aria-hidden />
-                                    ) : (
-                                        <Banknote className="size-8 text-denim" aria-hidden />
+                    <p className="mt-4 text-sm text-ink-soft [overflow-wrap:anywhere]">
+                        Para <strong className="font-semibold text-ink">{order.customer.name}</strong>
+                        {order.customer.phone && ` · ${order.customer.phone}`}
+                        {order.customer.email && ` · ${order.customer.email}`}
+                    </p>
+
+                    {(order.customer.city || order.delivery_option_name || order.delivery_note) && (
+                        <div className="mt-4 border border-ink/15 bg-linen/50 p-3.5 text-sm">
+                            <p className="flex items-center gap-1.5 text-xs font-semibold tracking-wider text-ink-soft uppercase">
+                                <MapPin className="size-3.5 shrink-0 text-thread" aria-hidden />
+                                Entrega{order.customer.city ? ` · ${order.customer.city}` : ''}
+                            </p>
+                            {order.delivery_option_name ? (
+                                <>
+                                    <p className="mt-1 font-semibold text-ink break-words">{order.delivery_option_name}</p>
+                                    {order.delivery_option_detail && (
+                                        <p className="mt-0.5 text-xs text-ink-soft break-words">{order.delivery_option_detail}</p>
                                     )}
-                                    <h3 className="mt-3 font-display text-xl font-bold">
-                                        {method.kind === 'qr' ? `Escanear el QR de ${method.bank}` : `Transferir a ${method.bank}`}
-                                    </h3>
+                                </>
+                            ) : (
+                                <p className="mt-1 text-ink-soft">Te escribimos por WhatsApp para coordinar la entrega.</p>
+                            )}
+                            {order.delivery_note && (
+                                <p className="mt-2 border-t border-ink/10 pt-2 text-xs text-ink-soft [overflow-wrap:anywhere]">
+                                    Aclaración: <span className="text-ink">{order.delivery_note}</span>
+                                </p>
+                            )}
+                        </div>
+                    )}
+
+                    {keep && (
+                        <>
+                            <a href={keep} target="_blank" rel="noreferrer" className="btn btn-secondary mt-5 w-full">
+                                <BookmarkCheck className="size-5 shrink-0" aria-hidden />
+                                Guardar mi pedido en WhatsApp
+                            </a>
+                            <p className="mt-1.5 text-xs text-ink-soft">Queda en tu chat con la tienda. Desde ese mensaje abres tu pedido cuando quieras.</p>
+                        </>
+                    )}
+
+                    {help && (
+                        <a href={help} target="_blank" rel="noreferrer" className="btn btn-secondary mt-3 w-full">
+                            <MessageCircle className="size-5 shrink-0" aria-hidden />
+                            Escríbenos por WhatsApp
+                        </a>
+                    )}
+                </aside>
+
+                <section className="order-1 min-w-0 lg:order-2">
+                    {problem && (
+                        <p role="alert" className="seam mb-6 bg-thread/8 px-4 py-3 text-sm font-semibold text-thread-dark break-words">
+                            {problem}
+                        </p>
+                    )}
+
+                    {order.status === 'paid' && (
+                        <div className="animate-rise border border-moss/40 bg-moss/8 p-6 text-center sm:p-10">
+                            <BadgeCheck className="mx-auto size-12 text-moss sm:size-14" aria-hidden />
+                            <h2 className="mt-4 font-display text-3xl font-extrabold tracking-tight break-words sm:text-5xl">
+                                {order.delivered_at ? '¡Pedido entregado!' : '¡Pago verificado!'}
+                            </h2>
+                            <p className="mx-auto mt-3 max-w-md text-ink-soft">
+                                Confirmamos tu pago de {money(order.total)}. Tu pedido <strong className="text-ink">{order.code}</strong>{' '}
+                                {order.delivered_at ? 'está en tus manos.' : 'ya está en preparación.'}
+                            </p>
+                            {order.delivered_at ? (
+                                <p className="mx-auto mt-3 max-w-md text-ink-soft">
+                                    Te lo entregamos el <strong className="text-ink">{day(order.delivered_at)}</strong>. Si algo no está como esperabas,
+                                    escríbenos por WhatsApp.
+                                </p>
+                            ) : (
+                                <p className="mx-auto mt-3 max-w-md text-ink-soft">
+                                    Te escribimos al <strong className="text-ink">{order.customer.phone}</strong> por WhatsApp para coordinar tu entrega
+                                    {order.customer.city && ` en ${order.customer.city}`}
+                                    {order.delivery_option_name && ` (${order.delivery_option_name})`}. No tienes que hacer nada más.
+                                </p>
+                            )}
+                            <a href="/productos" className="btn btn-primary mt-8 w-full sm:w-auto">
+                                Seguir comprando
+                                <ArrowRight className="size-4 shrink-0" aria-hidden />
+                            </a>
+                        </div>
+                    )}
+
+                    {order.status === 'paid' && !signedIn && (
+                        <div className="seam mt-6 bg-denim/8 px-4 py-4 sm:px-5">
+                            <h3 className="font-display text-lg font-bold">Para volver a ver este pedido</h3>
+                            <p className="mt-1 text-sm text-ink-soft">
+                                {keep && 'Usa el botón «Guardar mi pedido en WhatsApp», o '}
+                                {keep ? 'anota' : 'Anota'} su código, <strong className="text-ink">{order.code}</strong>. Con él y tu número de WhatsApp lo
+                                encuentras desde{' '}
+                                <a href="/pedidos/buscar" className="font-semibold underline underline-offset-4 hover:text-thread-dark">
+                                    Buscar mi pedido
+                                </a>
+                                .
+                            </p>
+                            {order.customer.email && (
+                                <a
+                                    href={`/cuenta/registro?correo=${encodeURIComponent(order.customer.email)}`}
+                                    className="mt-2 inline-block text-sm font-semibold underline underline-offset-4 hover:text-thread-dark"
+                                >
+                                    O crea tu cuenta y lo guardamos ahí
+                                </a>
+                            )}
+                        </div>
+                    )}
+
+                    {order.status === 'cancelled' && (
+                        <div className="border border-ink/20 bg-linen p-6 text-center sm:p-10">
+                            <XCircle className="mx-auto size-12 text-ink-soft" aria-hidden />
+                            <h2 className="mt-4 font-display text-3xl font-extrabold tracking-tight sm:text-4xl">Pedido cancelado</h2>
+                            <p className="mx-auto mt-3 max-w-md text-ink-soft">
+                                Pasó mucho tiempo sin pago y liberamos las prendas. Puedes hacer un pedido nuevo cuando quieras.
+                            </p>
+                        </div>
+                    )}
+
+                    {order.status === 'pending' && payment?.status === 'review' && (
+                        <div className="border border-ochre/40 bg-ochre/8 p-5 sm:p-8">
+                            <Clock3 className="size-10 text-ochre" aria-hidden />
+                            <h2 className="mt-4 font-display text-2xl font-extrabold tracking-tight sm:text-3xl">Estamos revisando tu pago</h2>
+                            <p className="mt-2 text-ink-soft break-words">
+                                {payment.review_reason} Lo revisamos a mano y esta página se actualiza sola cuando lo resolvamos.
+                            </p>
+                            {/* The image is fetched by the browser itself, which can only
+                                prove the order with the token in the URL. */}
+                            {payment.voucher_url && token !== '' && (
+                                <img
+                                    src={`${asset(payment.voucher_url)}?token=${encodeURIComponent(token)}`}
+                                    alt="El comprobante que enviaste"
+                                    className="mt-6 max-h-80 w-full max-w-full border border-ink/20 bg-linen object-contain"
+                                />
+                            )}
+                        </div>
+                    )}
+
+                    {order.status === 'pending' && (payment?.status === 'rejected' || payment?.status === 'expired') && (
+                        <p className="mb-6 border border-ink/20 bg-linen px-4 py-3 text-sm break-words">
+                            {payment.status === 'rejected'
+                                ? `Tu pago fue rechazado${payment.rejection_reason ? `: ${payment.rejection_reason}` : '.'}`
+                                : 'El QR anterior venció sin pago.'}{' '}
+                            Puedes intentar de nuevo.
+                        </p>
+                    )}
+
+                    {order.status === 'pending' && !waiting && payment?.status !== 'review' && chosen !== null && (
+                        <Instructions
+                            method={chosen}
+                            amount={order.total}
+                            code={order.code}
+                            onBack={() => {
+                                setChosen(null);
+                                setShowVoucher(false);
+                            }}
+                            onPaid={() => setShowVoucher(true)}
+                        />
+                    )}
+
+                    {order.status === 'pending' && !waiting && payment?.status !== 'review' && chosen === null && (
+                        <>
+                            <h2 className="font-display text-3xl font-extrabold tracking-tight sm:text-4xl">Elige cómo pagar</h2>
+                            <p className="mt-2 text-ink-soft">
+                                Todos los caminos terminan igual: pagas {money(order.total)} y confirmamos tu pago antes de preparar el pedido.
+                            </p>
+
+                            <div className="mt-6 grid grid-cols-1 gap-4 sm:mt-8 sm:gap-5 md:grid-cols-2">
+                                {order.can_request_qr && (
+                                    <div className="flex min-w-0 flex-col border border-ink/15 bg-paper p-5 sm:p-6">
+                                        <QrCode className="size-8 text-thread" aria-hidden />
+                                        <h3 className="mt-3 font-display text-xl font-bold">QR del banco</h3>
+                                        <p className="mt-1 flex-1 text-sm text-ink-soft">
+                                            Escaneas con la app de tu banco, pagas el monto exacto y lo confirmamos con el banco en segundos.
+                                        </p>
+                                        <button type="button" onClick={() => void askQr()} disabled={busy !== null} className="btn btn-primary mt-5 w-full">
+                                            {busy === 'qr' ? (
+                                                <>
+                                                    <LoaderCircle className="size-4 shrink-0 animate-spin" aria-hidden />
+                                                    Generando…
+                                                </>
+                                            ) : (
+                                                'Generar mi QR'
+                                            )}
+                                        </button>
+                                    </div>
+                                )}
+
+                                {methods.map((method) => (
+                                    <div key={method.id} className="flex min-w-0 flex-col border border-ink/15 bg-paper p-5 sm:p-6">
+                                        {method.kind === 'qr' ? (
+                                            <QrCode className="size-8 text-thread" aria-hidden />
+                                        ) : (
+                                            <Banknote className="size-8 text-denim" aria-hidden />
+                                        )}
+                                        <h3 className="mt-3 font-display text-xl font-bold break-words">
+                                            {method.kind === 'qr' ? `Escanear el QR de ${method.bank}` : `Transferir a ${method.bank}`}
+                                        </h3>
+                                        <p className="mt-1 flex-1 text-sm text-ink-soft">
+                                            {method.kind === 'qr'
+                                                ? 'Te mostramos el QR de la tienda. Pagas desde tu banco y nos envías la foto del comprobante.'
+                                                : 'Te damos los datos de la cuenta para transferir desde tu banco, y después nos envías la foto del comprobante.'}
+                                        </p>
+                                        <button
+                                            type="button"
+                                            onClick={() => setChosen(method)}
+                                            disabled={!order.can_upload_voucher}
+                                            className="btn btn-primary mt-5 w-full"
+                                        >
+                                            {method.kind === 'qr' ? 'Ver el QR' : 'Ver los datos'}
+                                        </button>
+                                    </div>
+                                ))}
+
+                                <div className="flex min-w-0 flex-col border border-ink/15 bg-paper p-5 sm:p-6">
+                                    <FileText className="size-8 text-denim" aria-hidden />
+                                    <h3 className="mt-3 font-display text-xl font-bold">Ya hice la transferencia</h3>
                                     <p className="mt-1 flex-1 text-sm text-ink-soft">
-                                        {method.kind === 'qr'
-                                            ? 'Te mostramos el QR de la tienda. Pagas desde tu banco y nos envías la foto del comprobante.'
-                                            : 'Te damos los datos de la cuenta para transferir desde tu banco, y después nos envías la foto del comprobante.'}
+                                        Si ya pagaste por otro QR o transferencia, envíanos la foto de tu comprobante y lo verificamos a mano.
                                     </p>
-                                    <button type="button" onClick={() => setChosen(method)} disabled={!order.can_upload_voucher} className="btn btn-primary mt-5">
-                                        {method.kind === 'qr' ? 'Ver el QR' : 'Ver los datos'}
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowVoucher((shown) => !shown)}
+                                        disabled={!order.can_upload_voucher}
+                                        className="btn btn-secondary mt-5 w-full"
+                                    >
+                                        {showVoucher ? 'Ocultar formulario' : 'Enviar comprobante'}
                                     </button>
                                 </div>
-                            ))}
+                            </div>
+                        </>
+                    )}
 
-                            <div className="flex flex-col border border-ink/15 bg-paper p-6">
-                                <FileText className="size-8 text-denim" aria-hidden />
-                                <h3 className="mt-3 font-display text-xl font-bold">Ya hice la transferencia</h3>
-                                <p className="mt-1 flex-1 text-sm text-ink-soft">
-                                    Si ya pagaste por otro QR o transferencia, envíanos la foto de tu comprobante y lo verificamos a mano.
+                    {order.status === 'pending' && waiting && (
+                        <div className="grid grid-cols-1 gap-6 md:grid-cols-[auto_minmax(0,1fr)] md:items-center md:gap-8">
+                            <div className="mx-auto w-full max-w-64 border-4 border-paper bg-paper p-2 shadow-xl shadow-ink/15 md:w-80 md:max-w-80">
+                                <img src={qr} alt={`QR de pago por ${money(payment.amount)}`} width={420} height={420} className="aspect-square w-full" />
+                            </div>
+                            <div className="min-w-0">
+                                <p className="tag text-thread-dark">Escanea con la app de tu banco</p>
+                                <h2 className="mt-3 font-display text-3xl font-extrabold tracking-tight sm:text-4xl">
+                                    Paga <span className="text-thread">{money(payment.amount)}</span>
+                                </h2>
+                                <p className="mt-3 flex items-center gap-2 font-semibold">
+                                    <span className="size-2.5 shrink-0 animate-breathe rounded-full bg-thread" aria-hidden />
+                                    Esperando el pago…
                                 </p>
-                                <button type="button" onClick={() => setShowVoucher((shown) => !shown)} disabled={!order.can_upload_voucher} className="btn btn-secondary mt-5">
-                                    {showVoucher ? 'Ocultar formulario' : 'Enviar comprobante'}
+                                <p className="mt-1 text-sm text-ink-soft">
+                                    {lapsed ? 'El QR venció. Pide otro si todavía no pagaste.' : `El QR vence en ${minutes}:${seconds}.`}
+                                </p>
+                                <p className="mt-4 flex items-start gap-2 text-sm text-ink-soft">
+                                    <ShieldCheck className="mt-0.5 size-4 shrink-0 text-moss" aria-hidden />
+                                    <span>Consultamos al banco para confirmar; no necesitas avisar. Si en un minuto sigue esperando, envía tu comprobante.</span>
+                                </p>
+                                <button type="button" onClick={() => setShowVoucher(true)} className="btn btn-secondary mt-5 w-full sm:w-auto">
+                                    Ya pagué: enviar mi comprobante
                                 </button>
                             </div>
                         </div>
-                    </>
-                )}
+                    )}
 
-                {order.status === 'pending' && waiting && (
-                    <div className="grid gap-8 md:grid-cols-[auto_minmax(0,1fr)] md:items-center">
-                        <div className="mx-auto w-64 max-w-full border-4 border-paper bg-paper p-2 shadow-xl shadow-ink/15 md:w-80">
-                            <img src={qr} alt={`QR de pago por ${money(payment.amount)}`} width={420} height={420} className="aspect-square w-full" />
-                        </div>
-                        <div>
-                            <p className="tag text-thread-dark">Escanea con la app de tu banco</p>
-                            <h2 className="mt-3 font-display text-4xl font-extrabold tracking-tight">
-                                Paga <span className="text-thread">{money(payment.amount)}</span>
-                            </h2>
-                            <p className="mt-3 flex items-center gap-2 font-semibold">
-                                <span className="size-2.5 animate-breathe rounded-full bg-thread" aria-hidden />
-                                Esperando el pago…
-                            </p>
-                            <p className="mt-1 text-sm text-ink-soft">
-                                {lapsed ? 'El QR venció. Pide otro si todavía no pagaste.' : `El QR vence en ${minutes}:${seconds}.`}
-                            </p>
-                            <p className="mt-4 flex items-start gap-2 text-sm text-ink-soft">
-                                <ShieldCheck className="mt-0.5 size-4 shrink-0 text-moss" aria-hidden />
-                                <span>Consultamos al banco para confirmar; no necesitas avisar. Si en un minuto sigue esperando, envía tu comprobante.</span>
-                            </p>
-                            <button type="button" onClick={() => setShowVoucher(true)} className="btn btn-secondary mt-5">
-                                Ya pagué: enviar mi comprobante
-                            </button>
-                        </div>
-                    </div>
-                )}
-
-                {order.status === 'pending' && showVoucher && payment?.status !== 'review' && (
-                    <form ref={voucherForm} onSubmit={(event) => void (event.preventDefault(), sendVoucher())} className="seam mt-8 grid gap-5 pt-8 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
-                        <div>
-                            <h3 className="font-display text-xl font-bold">Tu comprobante</h3>
-                            <p className="mt-1 text-sm text-ink-soft">Una foto o captura en la que se vea el monto y el número de operación.</p>
-                        </div>
-                        <div className="space-y-4">
-                            <label className="block">
-                                <span className="mb-1.5 block text-sm font-semibold">Imagen del comprobante</span>
-                                <input className="input file:mr-3 file:border-0 file:bg-linen file:px-3 file:py-1 file:font-semibold" type="file" name="voucher" accept="image/*" capture="environment" required />
-                            </label>
-                            {/* Saber a dónde pagó el cliente es lo que le dice a la
-                                tienda en qué cuenta buscar el dinero. */}
-                            {chosen !== null ? (
-                                <input type="hidden" name="payment_method_id" value={chosen.id} />
-                            ) : (
-                                methods.length > 0 && (
-                                    <label className="block">
-                                        <span className="mb-1.5 block text-sm font-semibold">¿A dónde pagaste?</span>
-                                        <select className="input" name="payment_method_id" defaultValue="">
-                                            <option value="">Otro banco o otro QR</option>
-                                            {methods.map((method) => (
-                                                <option key={method.id} value={method.id}>
-                                                    {method.label}
-                                                </option>
-                                            ))}
-                                        </select>
-                                    </label>
-                                )
-                            )}
-                            <label className="block">
-                                <span className="mb-1.5 block text-sm font-semibold">
-                                    Número de operación <span className="font-normal text-ink-soft">(opcional)</span>
-                                </span>
-                                <input className="input" name="note" maxLength={200} placeholder="Banco y número de la transferencia" />
-                            </label>
-                            <button type="submit" disabled={busy !== null} className="btn btn-primary">
-                                {busy === 'voucher' ? (
-                                    <>
-                                        <LoaderCircle className="size-4 animate-spin" aria-hidden />
-                                        Enviando…
-                                    </>
+                    {order.status === 'pending' && showVoucher && payment?.status !== 'review' && (
+                        <form
+                            ref={voucherForm}
+                            onSubmit={(event) => void (event.preventDefault(), sendVoucher())}
+                            className="seam mt-8 grid grid-cols-1 gap-5 pt-8 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]"
+                        >
+                            <div className="min-w-0">
+                                <h3 className="font-display text-xl font-bold">Tu comprobante</h3>
+                                <p className="mt-1 text-sm text-ink-soft">Una foto o captura en la que se vea el monto y el número de operación.</p>
+                            </div>
+                            <div className="min-w-0 space-y-4">
+                                <label className="block min-w-0">
+                                    <span className="mb-1.5 block text-sm font-semibold">Imagen del comprobante</span>
+                                    <input
+                                        className="input overflow-hidden text-sm file:mr-2.5 file:border-0 file:bg-linen file:px-2.5 file:py-1 file:text-xs file:font-semibold sm:text-base sm:file:mr-3 sm:file:px-3 sm:file:text-sm"
+                                        type="file"
+                                        name="voucher"
+                                        accept="image/*"
+                                        capture="environment"
+                                        required
+                                    />
+                                </label>
+                                {/* Saber a dónde pagó el cliente es lo que le dice a la
+                                    tienda en qué cuenta buscar el dinero. */}
+                                {chosen !== null ? (
+                                    <input type="hidden" name="payment_method_id" value={chosen.id} />
                                 ) : (
-                                    'Enviar para revisión'
+                                    methods.length > 0 && (
+                                        <label className="block min-w-0">
+                                            <span className="mb-1.5 block text-sm font-semibold">¿A dónde pagaste?</span>
+                                            <select className="input" name="payment_method_id" defaultValue="">
+                                                <option value="">Otro banco o otro QR</option>
+                                                {methods.map((method) => (
+                                                    <option key={method.id} value={method.id}>
+                                                        {method.label}
+                                                    </option>
+                                                ))}
+                                            </select>
+                                        </label>
+                                    )
                                 )}
-                            </button>
-                        </div>
-                    </form>
-                )}
-            </section>
+                                <label className="block min-w-0">
+                                    <span className="mb-1.5 block text-sm font-semibold">
+                                        Número de operación <span className="font-normal text-ink-soft">(opcional)</span>
+                                    </span>
+                                    <input className="input" name="note" maxLength={200} placeholder="Banco y número de la transferencia" />
+                                </label>
+                                <button type="submit" disabled={busy !== null} className="btn btn-primary w-full sm:w-auto">
+                                    {busy === 'voucher' ? (
+                                        <>
+                                            <LoaderCircle className="size-4 shrink-0 animate-spin" aria-hidden />
+                                            Enviando…
+                                        </>
+                                    ) : (
+                                        'Enviar para revisión'
+                                    )}
+                                </button>
+                            </div>
+                        </form>
+                    )}
+                </section>
+            </div>
         </div>
     );
 }
@@ -540,12 +599,12 @@ function Instructions({
     ].filter((row): row is { label: string; value: string; copy: boolean } => row !== null);
 
     return (
-        <div>
+        <div className="min-w-0">
             <button type="button" onClick={onBack} className="text-sm font-semibold text-ink-soft underline underline-offset-4 hover:text-thread-dark">
                 ← Elegir otra forma de pago
             </button>
 
-            <h2 className="mt-4 font-display text-4xl font-extrabold tracking-tight">
+            <h2 className="mt-4 font-display text-3xl font-extrabold tracking-tight break-words sm:text-4xl">
                 {method.kind === 'qr' ? `Escanea el QR de ${method.bank}` : `Transfiere a ${method.bank}`}
             </h2>
             <p className="mt-2 text-ink-soft">
@@ -554,22 +613,26 @@ function Instructions({
             </p>
 
             {method.kind === 'qr' && method.image_url && (
-                <div className="mx-auto mt-6 w-64 max-w-full border-4 border-paper bg-paper p-2 shadow-xl shadow-ink/15 md:w-80">
+                <div className="mx-auto mt-6 w-full max-w-64 border-4 border-paper bg-paper p-2 shadow-xl shadow-ink/15 md:w-80 md:max-w-80">
                     <img src={method.image_url} alt={`QR de ${method.bank} para pagar`} className="w-full" />
                 </div>
             )}
 
             <dl className="mt-6 divide-y divide-ink/10 border-y border-ink/15">
                 {rows.map((row) => (
-                    <div key={row.label} className="flex items-center gap-3 py-3">
-                        <dt className="w-32 shrink-0 text-xs font-semibold tracking-wider text-ink-soft uppercase">{row.label}</dt>
-                        <dd className="min-w-0 flex-1 font-semibold break-words">{row.label === 'Monto exacto' ? money(row.value) : row.value}</dd>
+                    <div key={row.label} className="flex items-center justify-between gap-3 py-3">
+                        <div className="min-w-0 flex-1 sm:flex sm:items-center sm:gap-3">
+                            <dt className="text-xs font-semibold tracking-wider text-ink-soft uppercase sm:w-32 sm:shrink-0">{row.label}</dt>
+                            <dd className="mt-0.5 min-w-0 flex-1 font-semibold [overflow-wrap:anywhere] sm:mt-0">
+                                {row.label === 'Monto exacto' ? money(row.value) : row.value}
+                            </dd>
+                        </div>
                         {row.copy && <CopyButton value={row.value} label={row.label} />}
                     </div>
                 ))}
             </dl>
 
-            {method.note && <p className="mt-4 border border-ochre/40 bg-ochre/8 px-4 py-3 text-sm">{method.note}</p>}
+            {method.note && <p className="mt-4 border border-ochre/40 bg-ochre/8 px-4 py-3 text-sm break-words">{method.note}</p>}
 
             <p className="mt-4 flex items-start gap-2 text-sm text-ink-soft">
                 <ShieldCheck className="mt-0.5 size-4 shrink-0 text-moss" aria-hidden />

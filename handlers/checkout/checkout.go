@@ -1,7 +1,9 @@
 package checkout
 
 import (
+	"context"
 	"log/slog"
+	"strings"
 
 	"go.laravel.com/model"
 	"go.laravel.com/validation"
@@ -65,17 +67,18 @@ func (p *Pack) Rules() validation.Rules {
 }
 
 type PlaceOrder struct {
-	Customer     Customer `json:"customer"`
-	Items        []Item   `json:"items"`
-	Packs        []Pack   `json:"packs"`
-	DeliveryNote *string  `json:"delivery_note"`
+	Customer         Customer `json:"customer"`
+	Items            []Item   `json:"items"`
+	Packs            []Pack   `json:"packs"`
+	DeliveryOptionID *int64   `json:"delivery_option_id"`
+	DeliveryNote     *string  `json:"delivery_note"`
 }
 
 func (f *PlaceOrder) Rules() validation.Rules {
 	return validation.For(f,
 		rule.Field(&f.Items, rule.Max(50)).Label("los productos"),
 		rule.Field(&f.Packs, rule.Max(20)).Label("los paquetes"),
-		rule.Field(&f.DeliveryNote, rules.MaxChars(500)).Label("la referencia de entrega"),
+		rule.Field(&f.DeliveryNote, rules.MaxChars(500)).Label("la aclaración de entrega"),
 	)
 }
 
@@ -101,11 +104,21 @@ func Store(r *web.Request) *web.Response {
 		basket.Packs = append(basket.Packs, actions.Pack{ProductID: pack.ProductID, Units: pack.Units, Sizes: sizes})
 	}
 
+	option, err := resolveDeliveryOption(r, form.Customer.City, form.DeliveryOptionID)
+	if err != nil {
+		return web.Fail(err)
+	}
+
 	customer := actions.Customer{
 		Name:         form.Customer.Name,
 		Phone:        form.Customer.Phone,
 		City:         &form.Customer.City,
-		DeliveryNote: form.DeliveryNote,
+		DeliveryNote: trimmed(form.DeliveryNote),
+	}
+	if option != nil {
+		customer.DeliveryOptionID = &option.ID
+		customer.DeliveryOptionName = &option.Name
+		customer.DeliveryOptionDetail = option.Description
 	}
 	if form.Customer.Email != nil {
 		customer.Email = *form.Customer.Email
@@ -169,4 +182,37 @@ func loadOrder(r *web.Request, order *models.Order) error {
 	}
 
 	return model.Load(r, order, "payments")
+}
+
+func resolveDeliveryOption(ctx context.Context, city string, optionID *int64) (*models.DeliveryOption, error) {
+	available, err := models.DeliveryOptionsForCity(ctx, city)
+	if err != nil {
+		return nil, err
+	}
+	if optionID == nil {
+		if len(available) > 0 {
+			return nil, rules.Fail("delivery_option_id", "Debes elegir una opción de entrega.")
+		}
+
+		return nil, nil
+	}
+
+	for i := range available {
+		if available[i].ID == *optionID {
+			return &available[i], nil
+		}
+	}
+
+	return nil, rules.Fail("delivery_option_id", "Esa opción de entrega no está disponible para la ciudad elegida.")
+}
+
+func trimmed(value *string) *string {
+	if value == nil {
+		return nil
+	}
+	if clean := strings.TrimSpace(*value); clean != "" {
+		return &clean
+	}
+
+	return nil
 }

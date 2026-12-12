@@ -5,6 +5,7 @@ import {
     Coins,
     LayoutDashboard,
     LogOut,
+    MapPin,
     MoreHorizontal,
     Package,
     QrCode,
@@ -32,6 +33,7 @@ const setup: Destination[] = [
     { href: '/categories', label: 'Categorías', icon: Tag },
     { href: '/pricerules', label: 'Precios', icon: Coins },
     { href: '/customerprices', label: 'Mayoristas', icon: Users },
+    { href: '/deliveryoptions', label: 'Entregas', icon: MapPin },
     { href: '/paymentmethods', label: 'Formas de pago', icon: QrCode },
 ];
 

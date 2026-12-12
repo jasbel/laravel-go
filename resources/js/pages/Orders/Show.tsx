@@ -78,10 +78,23 @@ export default function Show({ order }: { order: Order }) {
                 <div className="space-y-6">
                     <Card title="Entrega">
                         <p className="text-sm text-ink-soft">{deliveryNote(order)}</p>
+                        {order.delivery_option_name && (
+                            <div className="mt-3 border-l-2 border-denim bg-denim/6 px-3 py-2 text-sm text-ink">
+                                <span className="block text-xs font-semibold tracking-wider text-ink-soft uppercase">
+                                    Opción elegida
+                                </span>
+                                <span className="block font-semibold">{order.delivery_option_name}</span>
+                                {order.delivery_option_detail && (
+                                    <span className="mt-0.5 block text-xs text-ink-soft">
+                                        {order.delivery_option_detail}
+                                    </span>
+                                )}
+                            </div>
+                        )}
                         {order.delivery_note && (
                             <p className="mt-3 border-l-2 border-thread bg-linen/70 px-3 py-2 text-sm text-ink">
                                 <span className="block text-xs font-semibold tracking-wider text-ink-soft uppercase">
-                                    Referencia del cliente
+                                    Aclaración del cliente
                                 </span>
                                 {order.delivery_note}
                             </p>
@@ -246,7 +259,7 @@ function deliveryNote(order: Order): string {
         return `Entregado el ${dateTime(order.delivered_at)}.`;
     }
     if (order.status === 'paid') {
-        return `Pagado y pendiente de entrega${where(order)}. Escríbele para acordar dónde y cuándo.`;
+        return `Pagado y pendiente de entrega${where(order)}. Escríbele para coordinar el horario.`;
     }
 
     return 'Falta el pago. El stock sigue reservado hasta que el pedido caduque.';
@@ -260,6 +273,10 @@ function chatMessage(order: Order, storefront: string): string {
         return `Hola ${order.customer_name}, gracias por tu compra ${code}. ¿Te quedó bien todo?`;
     }
     if (order.status === 'paid') {
+        if (order.delivery_option_name) {
+            return `Hola ${order.customer_name}, recibimos el pago de tu pedido ${code}. Coordinamos tu entrega${where(order)} (${order.delivery_option_name}). ¿Qué día y horario te queda bien?`;
+        }
+
         return `Hola ${order.customer_name}, recibimos el pago de tu pedido ${code}. ¿Cuándo y dónde te lo entregamos${where(order)}?`;
     }
 

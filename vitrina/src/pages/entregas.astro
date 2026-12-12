@@ -1,43 +1,96 @@
 ---
 import Base from '../layouts/Base.astro';
+import { deliveryOptions } from '../lib/api';
 import { whatsappLink } from '../lib/format';
+import type { DeliveryOption } from '../lib/types';
 
-const help = whatsappLink('Hola, quiero saber cuándo entregan en mi ciudad.');
+const help = whatsappLink('Hola, quiero consultar las opciones de entrega en mi ciudad.');
+const options = await deliveryOptions();
+
+const byCity = new Map<string, DeliveryOption[]>();
+const general: DeliveryOption[] = [];
+
+for (const option of options) {
+    if (option.city) {
+        const list = byCity.get(option.city) ?? [];
+        list.push(option);
+        byCity.set(option.city, list);
+    } else {
+        general.push(option);
+    }
+}
+
+const cityGroups = Array.from(byCity.entries());
 ---
 
-<Base title="Cómo recibes tu pedido" description="Entregamos en persona en La Paz y Potosí. Te escribimos por WhatsApp para coordinar el lugar y la hora.">
-    <div class="mx-auto max-w-2xl px-6 py-12">
-        <h1 class="font-display text-4xl font-extrabold tracking-tight">Cómo recibes tu pedido</h1>
-        <p class="mt-3 text-lg text-ink-soft">Te lo entregamos en la mano. No hay courier ni costo de envío.</p>
+<Base
+    title="Cómo recibes tu pedido"
+    description="Opciones fijas de entrega en Cochabamba, viajes a La Paz y Potosí, y envíos por correo o encomienda a todo Bolivia."
+>
+    <div class="mx-auto max-w-2xl px-4 py-10 sm:px-6 sm:py-12">
+        <h1 class="font-display text-3xl font-extrabold tracking-tight sm:text-4xl">Cómo recibes tu pedido</h1>
+        <p class="mt-3 text-lg text-ink-soft">
+            Eliges tu ciudad y la opción fija de entrega al comprar. Después coordinamos el horario o te pasamos tu comprobante por WhatsApp.
+        </p>
 
         <ol class="mt-10 space-y-5">
-            <li class="border border-ink/15 bg-paper p-6">
+            <li class="border border-ink/15 bg-paper p-5 sm:p-6">
                 <span class="font-display text-4xl font-extrabold text-thread">01</span>
-                <h2 class="mt-2 font-display text-xl font-bold">Pagas tu pedido</h2>
-                <p class="mt-1 text-ink-soft">Con el QR de tu banco. Apartamos tus prendas en cuanto el pago queda confirmado.</p>
+                <h2 class="mt-2 font-display text-xl font-bold">Eliges ciudad y entrega</h2>
+                <p class="mt-1 text-ink-soft">En el checkout ves los puntos y modalidades disponibles para tu ciudad, sin escribir direcciones complicadas.</p>
             </li>
-            <li class="border border-ink/15 bg-paper p-6">
+            <li class="border border-ink/15 bg-paper p-5 sm:p-6">
                 <span class="font-display text-4xl font-extrabold text-thread">02</span>
-                <h2 class="mt-2 font-display text-xl font-bold">Te escribimos por WhatsApp</h2>
-                <p class="mt-1 text-ink-soft">
-                    Al número que dejaste al comprar. Ahí acordamos el día, la hora y el lugar donde nos encontramos.
-                </p>
+                <h2 class="mt-2 font-display text-xl font-bold">Pagas tu pedido</h2>
+                <p class="mt-1 text-ink-soft">Con el QR de tu banco o transferencia. Apartamos tus prendas en cuanto el pago queda confirmado.</p>
             </li>
-            <li class="border border-ink/15 bg-paper p-6">
+            <li class="border border-ink/15 bg-paper p-5 sm:p-6">
                 <span class="font-display text-4xl font-extrabold text-thread">03</span>
-                <h2 class="mt-2 font-display text-xl font-bold">Recibes tus prendas</h2>
+                <h2 class="mt-2 font-display text-xl font-bold">Coordinamos por WhatsApp</h2>
                 <p class="mt-1 text-ink-soft">
-                    Te las llevamos al lugar que acordamos. Las revisas ahí mismo: si la talla no te queda, nos lo dices en ese momento.
+                    Te escribimos al número que dejaste para acordar el horario en el punto elegido o enviarte el comprobante de tu envío.
                 </p>
             </li>
         </ol>
 
-        <h2 class="mt-12 font-display text-2xl font-bold">Dónde entregamos</h2>
-        <p class="mt-2 text-ink-soft">
-            Viajamos a <strong class="text-ink">La Paz</strong> y <strong class="text-ink">Potosí</strong>. Cada ciudad tiene sus fechas
-            de viaje, así que al coordinar por WhatsApp te decimos la más cercana. Si estás en otra ciudad, escríbenos antes de
-            comprar y vemos cómo hacerlo.
-        </p>
+        <h2 class="mt-12 font-display text-2xl font-bold">Opciones disponibles</h2>
+        {
+            options.length > 0 ? (
+                <div class="mt-5 space-y-6">
+                    {cityGroups.map(([city, list]) => (
+                        <section class="border border-ink/15 bg-paper p-5 sm:p-6">
+                            <h3 class="font-display text-xl font-bold">{city}</h3>
+                            <ul class="mt-3 divide-y divide-ink/10">
+                                {list.map((option) => (
+                                    <li class="py-3 first:pt-0 last:pb-0">
+                                        <p class="font-semibold text-ink">{option.name}</p>
+                                        {option.description && <p class="mt-0.5 text-sm text-ink-soft">{option.description}</p>}
+                                    </li>
+                                ))}
+                            </ul>
+                        </section>
+                    ))}
+                    {general.length > 0 && (
+                        <section class="border border-ink/15 bg-linen/50 p-5 sm:p-6">
+                            <h3 class="font-display text-xl font-bold">Todo el país</h3>
+                            <ul class="mt-3 divide-y divide-ink/10">
+                                {general.map((option) => (
+                                    <li class="py-3 first:pt-0 last:pb-0">
+                                        <p class="font-semibold text-ink">{option.name}</p>
+                                        {option.description && <p class="mt-0.5 text-sm text-ink-soft">{option.description}</p>}
+                                    </li>
+                                ))}
+                            </ul>
+                        </section>
+                    )}
+                </div>
+            ) : (
+                <p class="mt-2 text-ink-soft">
+                    Tenemos puntos fijos de entrega en <strong class="text-ink">Cochabamba</strong>, entregas personales en viajes a{' '}
+                    <strong class="text-ink">La Paz</strong> y <strong class="text-ink">Potosí</strong>, y envíos por correo o encomienda al resto del país.
+                </p>
+            )
+        }
 
         <div class="seam mt-12 pt-8">
             <h2 class="font-display text-2xl font-bold">¿Te quedó una duda?</h2>

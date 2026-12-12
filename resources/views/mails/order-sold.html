@@ -16,7 +16,8 @@
 
 {{define "who"}}
 <strong>Entrega en</strong>: {{if .Order.CustomerCity}}{{.Order.CustomerCity}}{{else}}no eligió ciudad{{end}}<br />
-{{if .Order.DeliveryNote}}<strong>Referencia</strong>: {{.Order.DeliveryNote}}<br />{{end}}
+{{if .Order.DeliveryOptionName}}<strong>Modalidad</strong>: {{.Order.DeliveryOptionName}}{{if .Order.DeliveryOptionDetail}} — {{.Order.DeliveryOptionDetail}}{{end}}<br />{{end}}
+{{if .Order.DeliveryNote}}<strong>Aclaración</strong>: {{.Order.DeliveryNote}}<br />{{end}}
 <strong>WhatsApp</strong>: {{if .Order.CustomerPhone}}{{.Order.CustomerPhone}}{{else}}no dejó número{{end}}<br />
 <strong>Correo</strong>: {{if .Order.CustomerEmail}}{{.Order.CustomerEmail}}{{else}}no tiene{{end}}
 {{end}}

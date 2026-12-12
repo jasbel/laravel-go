@@ -72,6 +72,19 @@ func placeOrderFor(client *laraveltest.Client, email string, lines ...actions.Li
 	return checkout(client, map[string]any{"name": "Ana Pérez", "phone": "70712345", "email": email}, lines...)
 }
 
+// deliveryOptionFor devuelve la primera opción de entrega activa para la ciudad dada.
+func deliveryOptionFor(client *laraveltest.Client, city string) models.DeliveryOption {
+	options, err := models.DeliveryOptionsForCity(client.Context(), city)
+	if err != nil {
+		panic(err)
+	}
+	if len(options) == 0 {
+		panic("no delivery option for " + city)
+	}
+
+	return options[0]
+}
+
 // checkout posts the checkout form as the storefront sends it.
 func checkout(client *laraveltest.Client, customer map[string]any, lines ...actions.Line) placedOrder {
 	items := make([]map[string]any, len(lines))
@@ -79,15 +92,18 @@ func checkout(client *laraveltest.Client, customer map[string]any, lines ...acti
 		items[i] = map[string]any{"variant_id": line.VariantID, "quantity": line.Quantity}
 	}
 
-	// La ciudad de entrega se le pide a todo el que compra, así que un test al
-	// que no le importa igual tiene que mandar una.
+	// La ciudad y la opción de entrega se le piden a todo el que compra, así que
+	// un test al que no le importan igual manda valores válidos.
 	if _, chosen := customer["city"]; !chosen {
 		customer["city"] = models.Cities[0]
 	}
+	city, _ := customer["city"].(string)
+	option := deliveryOptionFor(client, city)
 
 	return client.PostJSON("/api/orders", map[string]any{
-		"customer": customer,
-		"items":    items,
+		"customer":           customer,
+		"items":              items,
+		"delivery_option_id": option.ID,
 	}).AssertCreated().JSON[placedOrder]()
 }
 

@@ -142,6 +142,9 @@ export type Order = {
     customer_phone: string | null;
     customer_ci: string | null;
     customer_city: string | null;
+    delivery_option_id: number | null;
+    delivery_option_name: string | null;
+    delivery_option_detail: string | null;
     delivery_note: string | null;
     total: string;
     currency: string;
@@ -152,6 +155,16 @@ export type Order = {
     user?: User;
     items?: OrderItem[];
     payments?: Payment[];
+};
+
+/** Una opción fija de entrega que la tienda ofrece por ciudad o para todo el país. */
+export type DeliveryOption = {
+    id: number;
+    city: string | null;
+    name: string;
+    description: string | null;
+    position: number;
+    active: boolean;
 };
 
 /** Las tallas que la tienda maneja, en los grupos en los que las vende. */

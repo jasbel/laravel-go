@@ -1,4 +1,5 @@
 import { ApiError } from './errors';
+import type { DeliveryOption } from './types';
 
 // Baked in when the storefront is built, because a Cloudflare Worker has no
 // environment to read at runtime. Empty means development, where the API answers
@@ -31,6 +32,15 @@ export async function api<T>(path: string): Promise<T> {
 export async function cities(): Promise<string[]> {
     try {
         return (await api<{ cities: string[] }>('/api/cities')).cities;
+    } catch {
+        return [];
+    }
+}
+
+/** Opciones activas de entrega configuradas en el backoffice. */
+export async function deliveryOptions(): Promise<DeliveryOption[]> {
+    try {
+        return (await api<{ options: DeliveryOption[] }>('/api/delivery-options')).options;
     } catch {
         return [];
     }

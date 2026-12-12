@@ -17,6 +17,7 @@ import (
 	"app/handlers/customerorders"
 	"app/handlers/customerpasswords"
 	"app/handlers/customersessions"
+	"app/handlers/deliverychoices"
 	"app/handlers/emailverifications"
 	"app/handlers/orderlookup"
 	"app/handlers/paymentinstructions"
@@ -30,6 +31,7 @@ import (
 func API(route *routing.Router, cfg *config.Config) {
 	route.Get("/version", version)
 	route.Get("/cities", cities.Index)
+	route.Get("/delivery-options", deliverychoices.Index)
 	route.Get("/catalog", catalog.Index)
 	route.Get("/catalog/{product:slug}", catalog.Show)
 	route.Get("/catalog/{product:slug}/packs", productpacks.Index)
