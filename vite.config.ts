@@ -25,6 +25,10 @@ export default defineConfig({
         react(),
         tailwindcss(),
     ]),
+    // El recortador de fondos ya viene empaquetado y carga su propio `.wasm` y su
+    // worker. Pasarlo por el optimizador de dependencias lo reescribe a medias y
+    // en desarrollo aborta la primera vez que se usa.
+    optimizeDeps: { exclude: ['onnxruntime-web'] },
     server: {
         host: 'localhost',
         watch: { ignored: ['**/storage/**'] },

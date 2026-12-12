@@ -8,6 +8,7 @@ import {
     ImagePlus,
     Loader,
     RotateCcw,
+    Scissors,
     Sparkles,
     Star,
     Trash2,
@@ -20,6 +21,7 @@ import { destroy, patchJSON, postJSON, upload } from '@/lib/http';
 import { useAsset, dateTime } from '@/lib/format';
 import { shrink } from '@/lib/image';
 import { suggest as suggestedPrice } from '@/lib/prices';
+import type { Stage } from '@/lib/cutout';
 import type {
     Category,
     PriceRule,
@@ -50,6 +52,8 @@ type Shot = {
     photo?: ProductPhoto;
     failed?: boolean;
     file?: File;
+    /** Si el fondo se le está quitando en este momento. */
+    cutting?: boolean;
 };
 
 /** Una talla cargada: casi todo entra por docenas, y las sueltas son el resto. */
@@ -165,6 +169,20 @@ function savedSizes(catalog: string[]): Size[] {
 /** What each photo is in the product, in the order they are usually taken. */
 const profiles = ['Portada', 'Espalda', 'Detalle', 'Etiqueta', 'Foto 5', 'Foto 6'];
 
+/** Lo que el recortador de fondos está haciendo, dicho para quien espera. */
+function progressOf(stage: Stage): string {
+    switch (stage.step) {
+        case 'downloading':
+            return `Bajando el recortador de fondos… ${Math.round(stage.ratio * 100)}%`;
+        case 'starting':
+            return 'Preparando el recortador de fondos…';
+        case 'working':
+            return 'Quitando el fondo de la foto…';
+        case 'done':
+            return '';
+    }
+}
+
 /** What the last product this phone loaded used, so the next one starts filled in. */
 const defaults = {
     read: (key: string) => (typeof window === 'undefined' ? null : window.localStorage.getItem(`capture.${key}`)),
@@ -220,6 +238,10 @@ export default function Capture({
     const [reading, setReading] = useState<{ busy: boolean; message: string }>({ busy: false, message: '' });
     const [publishing, setPublishing] = useState(false);
     const [camera, setCamera] = useState(false);
+    // Quitar el fondo se queda prendido entre productos: quien lo usa lo usa
+    // para todo el lote que está cargando.
+    const [cutBackground, setCutBackground] = useState(() => defaults.read('cutout') === '1');
+    const [cutting, setCutting] = useState('');
     const gallery = useRef<HTMLInputElement>(null);
 
     // The first photo is read by the assistant, which fills in what it recognizes.
@@ -327,9 +349,73 @@ export default function Capture({
         }
     }
 
+    /**
+     * Prende o apaga el recorte de fondo. Prenderlo baja el modelo en ese
+     * momento, mientras el administrador encuadra la foto, para que el primer
+     * recorte no sea el que lo hace esperar.
+     */
+    function toggleCutout(on: boolean) {
+        setCutBackground(on);
+        defaults.write('cutout', on ? '1' : '');
+        if (!on) {
+            return;
+        }
+
+        void (async () => {
+            try {
+                const tool = await import('@/lib/cutout');
+                if (!tool.supported()) {
+                    setCutBackground(false);
+                    defaults.write('cutout', '');
+                    setNotice('Este navegador no puede quitar el fondo. Las fotos se suben tal como salen.');
+
+                    return;
+                }
+
+                await tool.warmUp((stage) => setCutting(progressOf(stage)));
+            } catch {
+                setNotice('No se pudo preparar el recortador de fondos. Revisa tu señal e intenta de nuevo.');
+            } finally {
+                setCutting('');
+            }
+        })();
+    }
+
+    /**
+     * La foto con el fondo quitado, o la original si no se pudo. Un recorte
+     * fallido no puede costarle la foto a quien la acaba de sacar.
+     */
+    async function withoutBackground(shot: Shot, file: File): Promise<File> {
+        setShots((current) => current.map((one) => (one.key === shot.key ? { ...one, cutting: true } : one)));
+
+        try {
+            const { cutout } = await import('@/lib/cutout');
+            const cut = await cutout(file, (stage) => setCutting(progressOf(stage)));
+
+            // La miniatura pasa a ser el recorte, que es lo que se va a publicar.
+            const preview = URL.createObjectURL(cut);
+            previews.current.push(preview);
+            setShots((current) => current.map((one) => (one.key === shot.key ? { ...one, preview } : one)));
+
+            return cut;
+        } catch {
+            setNotice('No se pudo quitar el fondo de una foto. La subimos tal como está.');
+
+            return file;
+        } finally {
+            setCutting('');
+            setShots((current) => current.map((one) => (one.key === shot.key ? { ...one, cutting: false } : one)));
+        }
+    }
+
     async function sendShot(draftID: number, shot: Shot): Promise<boolean> {
+        let file = shot.file ?? new File([], 'foto');
+        if (cutBackground && shot.file) {
+            file = await withoutBackground(shot, shot.file);
+        }
+
         const form = new FormData();
-        form.append('photo', await shrink(shot.file ?? new File([], 'foto')));
+        form.append('photo', await shrink(file));
 
         try {
             const photo = await upload<ProductPhoto>(`/products/${draftID}/images`, form);
@@ -550,6 +636,17 @@ export default function Capture({
                     </p>
                 )}
 
+                {cutting && (
+                    <p
+                        role="status"
+                        aria-live="polite"
+                        className="flex items-start gap-2 border border-ink/20 bg-linen px-3 py-2 text-sm font-semibold text-ink"
+                    >
+                        <Loader className="mt-0.5 size-4 shrink-0 animate-spin" aria-hidden />
+                        {cutting}
+                    </p>
+                )}
+
                 {draft && (
                     <p className="border border-ochre/40 bg-ochre/10 px-3 py-2 text-sm text-ink">
                         Sigues con un producto que dejaste a medias.{' '}
@@ -612,6 +709,25 @@ export default function Capture({
                 <section className="border border-ink/15 bg-paper p-4">
                     <h2 className="mb-3 font-display text-base font-semibold">1. Fotos</h2>
 
+                    <label className="mb-3 flex items-start gap-3 border border-ink/15 bg-linen px-3 py-2.5">
+                        <input
+                            type="checkbox"
+                            checked={cutBackground}
+                            onChange={(event) => toggleCutout(event.target.checked)}
+                            className="mt-0.5 size-5 shrink-0 accent-thread"
+                        />
+                        <span className="min-w-0 flex-1 text-sm">
+                            <span className="flex items-center gap-1.5 font-semibold">
+                                <Scissors className="size-4 shrink-0" aria-hidden />
+                                Quitar el fondo
+                            </span>
+                            <span className="mt-0.5 block text-xs text-ink-soft">
+                                La prenda queda sola, sin la pared ni la mesa. Pasa dentro del teléfono y la primera vez
+                                baja 4,5 MB.
+                            </span>
+                        </span>
+                    </label>
+
                     {shots.length === 0 ? (
                         <>
                             <button
@@ -645,7 +761,13 @@ export default function Capture({
                                         <span className="absolute top-0 left-0 bg-ink/70 px-1.5 py-0.5 text-[10px] font-semibold text-paper uppercase">
                                             {profiles[index] ?? `Foto ${index + 1}`}
                                         </span>
-                                        {!shot.photo && !shot.failed && (
+                                        {shot.cutting && (
+                                            <span className="absolute inset-0 flex flex-col items-center justify-center gap-1 bg-ink/60 px-1 text-center text-[10px] font-semibold text-paper">
+                                                <Scissors className="size-5 animate-pulse" aria-hidden />
+                                                Quitando el fondo
+                                            </span>
+                                        )}
+                                        {!shot.photo && !shot.failed && !shot.cutting && (
                                             <span className="absolute inset-0 flex items-center justify-center bg-ink/40 text-paper">
                                                 <Loader className="size-5 animate-spin" aria-label="Subiendo" />
                                             </span>

@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Form, Link } from '@inertiajs/react';
-import { Camera, Plus, Trash2 } from 'lucide-react';
+import { Camera, Check, Plus, Scissors, Trash2 } from 'lucide-react';
 import AppLayout from '@/layouts/AppLayout';
+import Cutout from '@/components/Cutout';
 import { Button, Card, Field, Input, PageHeader, Select, Textarea, Thumb } from '@/components/ui';
 import { useAsset } from '@/lib/format';
 import { allSizes } from '@/lib/prices';
@@ -27,9 +28,32 @@ export default function ProductForm({ product, categories, sizeGroups }: Props) 
     );
     const [removed, setRemoved] = useState<number[]>([]);
     const [chosen, setChosen] = useState<File[]>([]);
+    // Cuál de las fotos elegidas está abierta en el recortador, si alguna.
+    const [cutting, setCutting] = useState<number | null>(null);
+    // Las que ya pasaron por el recortador, para no ofrecerlo dos veces.
+    const [cut, setCut] = useState<string[]>([]);
+    const picker = useRef<HTMLInputElement>(null);
 
     const previews = useMemo(() => chosen.map((file) => URL.createObjectURL(file)), [chosen]);
     useEffect(() => () => previews.forEach((url) => URL.revokeObjectURL(url)), [previews]);
+
+    /**
+     * Cambia una de las fotos elegidas por su recorte. El formulario sube lo que
+     * tenga el input, así que hay que reemplazarlo ahí también.
+     */
+    function replace(index: number, file: File) {
+        const files = chosen.map((one, at) => (at === index ? file : one));
+
+        const box = new DataTransfer();
+        files.forEach((one) => box.items.add(one));
+        if (picker.current) {
+            picker.current.files = box.files;
+        }
+
+        setChosen(files);
+        setCut((current) => [...current, file.name]);
+        setCutting(null);
+    }
 
     const updateRow = (index: number, change: Partial<SizeRow>) =>
         setRows((current) => current.map((row, i) => (i === index ? { ...row, ...change } : row)));
@@ -244,30 +268,47 @@ export default function ProductForm({ product, categories, sizeGroups }: Props) 
                                             />
                                         ))}
                                     {previews.map((url, index) => (
-                                        <Thumb
-                                            key={url}
-                                            src={url}
-                                            alt={chosen[index].name}
-                                            className="aspect-[3/4] w-full"
-                                        />
+                                        <div key={url} className="relative">
+                                            <Thumb src={url} alt={chosen[index].name} className="aspect-[3/4] w-full" />
+                                            {cut.includes(chosen[index].name) ? (
+                                                <span className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-1 bg-thread/90 py-1 text-[10px] font-semibold text-paper">
+                                                    <Check className="size-3" aria-hidden />
+                                                    Sin fondo
+                                                </span>
+                                            ) : (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setCutting(index)}
+                                                    className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-1 bg-ink/80 py-1 text-[10px] font-semibold text-paper"
+                                                >
+                                                    <Scissors className="size-3" aria-hidden />
+                                                    Quitar fondo
+                                                </button>
+                                            )}
+                                        </div>
                                     ))}
                                 </div>
                                 <label className="mt-4 flex cursor-pointer items-center justify-center gap-2 border border-dashed border-ink/30 px-3 py-4 text-sm font-semibold text-ink-soft transition-colors hover:border-thread hover:text-thread-dark">
                                     <Camera className="size-4" aria-hidden />
                                     {chosen.length > 0
-                                        ? `${chosen.length} foto${chosen.length > 1 ? 's' : ''} lista para subir`
+                                        ? `${chosen.length} ${chosen.length > 1 ? 'fotos listas' : 'foto lista'} para subir`
                                         : 'Elegir fotos'}
                                     <input
+                                        ref={picker}
                                         type="file"
                                         name="images"
                                         accept="image/jpeg,image/png,image/webp"
                                         multiple
                                         className="sr-only"
-                                        onChange={(event) => setChosen(Array.from(event.target.files ?? []))}
+                                        onChange={(event) => {
+                                            setChosen(Array.from(event.target.files ?? []));
+                                            setCut([]);
+                                        }}
                                     />
                                 </label>
                                 <p className="mt-2 text-xs text-ink-soft">
-                                    JPG, PNG o WebP de hasta 4 MB. La primera foto es la portada.
+                                    JPG, PNG o WebP de hasta 4 MB. La primera foto es la portada. Toca «Quitar fondo» en
+                                    una foto para dejar la prenda sola; verás el recorte antes de aceptarlo.
                                 </p>
                                 {errors.images && (
                                     <p className="mt-2 text-xs font-semibold text-thread-dark">{errors.images}</p>
@@ -341,6 +382,14 @@ export default function ProductForm({ product, categories, sizeGroups }: Props) 
                     </div>
                 )}
             </Form>
+
+            {cutting !== null && chosen[cutting] && (
+                <Cutout
+                    file={chosen[cutting]}
+                    onAccept={(file) => replace(cutting, file)}
+                    onClose={() => setCutting(null)}
+                />
+            )}
         </AppLayout>
     );
 }

@@ -3,6 +3,9 @@
 /.vite
 /public/build
 /public/hot
+# El motor que corre el modelo que quita el fondo: 15 MB que se copian de
+# node_modules con `npm run ort:copy`, no hay por qué guardarlos acá.
+/public/ort
 /bootstrap/ssr
 .env
 # Cualquier variante del entorno, porque .env a secas no cubre a .env.produccion,
