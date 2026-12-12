@@ -278,3 +278,41 @@ func TestPricesComeFromTheStoreNotTheCustomer(t *testing.T) {
 		t.Errorf("got total %s, want 100.00", total)
 	}
 }
+
+func TestAnOrderCanCarryAnOptionalDeliveryNote(t *testing.T) {
+	client := tests.New(t, laraveltest.Env(map[string]string{"ADMIN_EMAIL": "tienda@example.com"}))
+	emails := mailtest.New(client)
+	variant := shirt(client)
+
+	client.PostJSON("/api/orders", map[string]any{
+		"customer":      map[string]any{"name": "Ana", "phone": "70712345", "city": models.Cities[0]},
+		"items":         []any{map[string]any{"variant_id": variant.ID, "quantity": 1}},
+		"delivery_note": strings.Repeat("a", 501),
+	}).AssertUnprocessable().AssertInvalid("delivery_note")
+
+	placed := client.PostJSON("/api/orders", map[string]any{
+		"customer":      map[string]any{"name": "Rosa Quispe", "phone": "70712345", "city": "Potosí"},
+		"items":         []any{map[string]any{"variant_id": variant.ID, "quantity": 1}},
+		"delivery_note": "Plaza 10 de Noviembre, por la tarde",
+	}).AssertCreated().
+		AssertJSONPath("order.delivery_note", "Plaza 10 de Noviembre, por la tarde").
+		JSON[placedOrder]()
+
+	order := storedOrder(t, client, placed.Order.ID)
+	if order.DeliveryNote == nil || *order.DeliveryNote != "Plaza 10 de Noviembre, por la tarde" {
+		t.Fatalf("got delivery_note %v, want saved note", order.DeliveryNote)
+	}
+
+	var received mails.OrderReceived
+	emails.AssertQueued(func(m mails.OrderReceived, _ mail.QueuedEmail) bool {
+		received = m
+		return m.Order.ID == placed.Order.ID
+	})
+	rendered, err := mail.Render(client.Context(), received)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(rendered.HTML, "Plaza 10 de Noviembre, por la tarde") {
+		t.Errorf("el correo de pedido nuevo no incluye la referencia de entrega")
+	}
+}

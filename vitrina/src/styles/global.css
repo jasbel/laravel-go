@@ -56,6 +56,13 @@
     border-top: 1px dashed var(--color-thread);
 }
 
+@utility no-scrollbar {
+    scrollbar-width: none;
+    &::-webkit-scrollbar {
+        display: none;
+    }
+}
+
 @layer components {
     .grain::before {
         content: '';
@@ -120,6 +127,13 @@
     .btn-denim:hover {
         background-color: var(--color-denim-deep);
     }
+    .btn-whatsapp {
+        background-color: var(--color-moss);
+        color: var(--color-paper);
+    }
+    .btn-whatsapp:hover {
+        background-color: color-mix(in srgb, var(--color-moss) 82%, black);
+    }
     .btn-secondary {
         border-color: color-mix(in srgb, var(--color-ink) 28%, transparent);
         color: var(--color-ink);
@@ -134,6 +148,137 @@
     .btn-ghost:hover {
         background-color: var(--color-linen);
         color: var(--color-ink);
+    }
+
+    /* El botón del sitio anterior, con la paleta del taller: un degradado y dos
+       círculos que crecen desde las esquinas al pasar el cursor. Los círculos
+       van detrás con z-index negativo, que dentro de un contexto de apilado se
+       pinta sobre el fondo del propio botón y debajo de su texto. */
+    .cbutton {
+        position: relative;
+        z-index: 0;
+        display: inline-flex;
+        min-height: 3rem;
+        cursor: pointer;
+        align-items: center;
+        justify-content: center;
+        gap: 0.5rem;
+        overflow: hidden;
+        border: 1px solid transparent;
+        padding: 0.75rem 1.5rem;
+        font-size: 0.8125rem;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        line-height: 1.25;
+        text-transform: uppercase;
+        color: var(--color-paper);
+        background-image: linear-gradient(100deg, var(--color-thread), var(--color-denim));
+        transition:
+            transform 0.3s,
+            box-shadow 0.3s,
+            color 0.3s,
+            border-color 0.3s;
+    }
+    .cbutton::before,
+    .cbutton::after {
+        content: '';
+        position: absolute;
+        z-index: -1;
+        height: 70px;
+        width: 70px;
+        border-radius: 9999px;
+        background-image: linear-gradient(10deg, var(--color-thread-dark), var(--color-moss));
+        transform: translate(-50%, -50%);
+        transition:
+            height 1s ease-in-out,
+            width 1s ease-in-out;
+    }
+    .cbutton::before {
+        top: -1em;
+        left: -1em;
+    }
+    .cbutton::after {
+        top: calc(100% + 1em);
+        left: calc(100% + 1em);
+    }
+    .cbutton:hover {
+        transform: translateY(-1px);
+        box-shadow: 0 10px 25px -10px color-mix(in srgb, var(--color-denim) 60%, transparent);
+    }
+    .cbutton:hover::before,
+    .cbutton:hover::after {
+        height: 410px;
+        width: 410px;
+    }
+    .cbutton:active {
+        filter: brightness(0.9);
+    }
+
+    /* El mismo botón sin relleno, para la acción que acompaña a la principal:
+       los círculos lo van tiñendo al pasar el cursor. */
+    .cbutton-ghost {
+        background-image: none;
+        border-color: color-mix(in srgb, var(--color-ink) 28%, transparent);
+        color: var(--color-ink);
+    }
+    .cbutton-ghost:hover {
+        border-color: transparent;
+        color: var(--color-paper);
+    }
+
+    /* El título con degradado del sitio anterior. */
+    .ctitle {
+        background-image: linear-gradient(120deg, var(--color-thread), var(--color-denim));
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+    }
+
+    /* Las manchas de color desenfocadas que el sitio anterior ponía detrás del
+       contenido. La página las coloca, les da tamaño y elige sus dos tonos. */
+    .blob {
+        position: absolute;
+        z-index: -1;
+        pointer-events: none;
+        border-radius: 6rem;
+        background-image: linear-gradient(30deg, var(--blob-from, var(--color-thread)), var(--blob-to, var(--color-denim)));
+        filter: blur(4rem);
+        opacity: 0.3;
+        transform: rotate(60deg) skewX(-12deg);
+    }
+
+    /* La tarjeta del sitio anterior: esquinas redondas, sombra que crece y un
+       borde que se tiñe cuando el cursor entra en la tarjeta o en su enlace. */
+    .card-soft {
+        border: 1px solid color-mix(in srgb, var(--color-ink) 10%, transparent);
+        border-radius: 1.5rem;
+        background-color: var(--color-paper);
+        box-shadow: 0 10px 15px -3px color-mix(in srgb, var(--color-ink) 12%, transparent);
+        transition:
+            box-shadow 0.5s,
+            border-color 0.5s;
+    }
+    .card-soft:hover,
+    .group:hover .card-soft {
+        border-color: color-mix(in srgb, var(--color-thread) 45%, transparent);
+        box-shadow: 0 25px 50px -12px color-mix(in srgb, var(--color-ink) 25%, transparent);
+    }
+
+    /* El cuadro degradado donde el sitio anterior metía el icono de cada paso. */
+    .step-icon {
+        display: inline-flex;
+        height: 4rem;
+        width: 4rem;
+        align-items: center;
+        justify-content: center;
+        border-radius: 1rem;
+        color: var(--color-paper);
+        background-image: linear-gradient(135deg, var(--step-from, var(--color-thread)), var(--step-to, var(--color-denim)));
+        box-shadow: 0 10px 15px -3px color-mix(in srgb, var(--color-ink) 20%, transparent);
+        transition: transform 0.3s;
+    }
+    .group:hover .step-icon {
+        transform: scale(1.1);
     }
 
     .input {

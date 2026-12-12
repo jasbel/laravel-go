@@ -1,9 +1,48 @@
 import { Link } from '@inertiajs/react';
 import { Camera, ChevronRight } from 'lucide-react';
 import AppLayout from '@/layouts/AppLayout';
-import { Badge, Card, EmptyState, PageHeader, Stat, Table, Row, Cell, Thumb } from '@/components/ui';
+import { Badge, Card, EmptyState, List, PageHeader, Stat, Thumb, type Column } from '@/components/ui';
 import { useAsset, dateTime, money, orderCode, orderStatus, paymentStatus } from '@/lib/format';
 import type { Order, Payment } from '@/types';
+
+const recent: Column<Order>[] = [
+    {
+        label: 'Pedido',
+        slot: 'title',
+        cell: (order) => (
+            <Link
+                href={`/orders/${order.id}`}
+                className="font-semibold text-thread-dark underline-offset-4 hover:underline"
+            >
+                {orderCode(order.id)}
+            </Link>
+        ),
+    },
+    {
+        label: 'Cliente',
+        cell: (order) => (
+            <>
+                <span className="block font-semibold text-ink">{order.customer_name}</span>
+                <span className="block text-xs text-ink-soft">
+                    {order.customer_phone ?? order.customer_email}
+                    <span className="md:hidden"> · {dateTime(order.created_at)}</span>
+                </span>
+            </>
+        ),
+    },
+    { label: 'Total', slot: 'amount', className: 'tabular-nums', cell: (order) => money(order.total) },
+    {
+        label: 'Estado',
+        slot: 'badge',
+        cell: (order) => <Badge tone={orderStatus[order.status].tone}>{orderStatus[order.status].label}</Badge>,
+    },
+    {
+        label: 'Fecha',
+        slot: 'none',
+        className: 'whitespace-nowrap text-ink-soft',
+        cell: (order) => dateTime(order.created_at),
+    },
+];
 
 type Props = {
     pendingOrders: number;
@@ -45,7 +84,7 @@ export default function Dashboard({
                 <ChevronRight className="ml-auto size-5 shrink-0 text-thread-dark" aria-hidden />
             </Link>
 
-            <div className="mb-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="mb-8 grid grid-cols-2 gap-x-4 gap-y-5 sm:gap-6 lg:grid-cols-4">
                 <Stat label="Pedidos pendientes" value={pendingOrders} to="/orders?status=pending" />
                 <Stat label="Por verificar" value={awaitingReview} to="/payments?status=review" />
                 <Stat label="Pedidos pagados" value={paidOrders} to="/orders?status=paid" />
@@ -60,33 +99,9 @@ export default function Dashboard({
                             hint="Cuando alguien compre en la tienda, el pedido aparecerá aquí."
                         />
                     ) : (
-                        <Table head={['Pedido', 'Cliente', 'Total', 'Estado', 'Fecha']}>
-                            {recentOrders.map((order) => (
-                                <Row key={order.id}>
-                                    <Cell>
-                                        <Link
-                                            href={`/orders/${order.id}`}
-                                            className="font-semibold text-thread-dark underline-offset-4 hover:underline"
-                                        >
-                                            {orderCode(order.id)}
-                                        </Link>
-                                    </Cell>
-                                    <Cell>
-                                        <span className="block font-semibold">{order.customer_name}</span>
-                                        <span className="block text-xs text-ink-soft">{order.customer_email}</span>
-                                    </Cell>
-                                    <Cell className="tabular-nums">{money(order.total)}</Cell>
-                                    <Cell>
-                                        <Badge tone={orderStatus[order.status].tone}>
-                                            {orderStatus[order.status].label}
-                                        </Badge>
-                                    </Cell>
-                                    <Cell className="whitespace-nowrap text-ink-soft">
-                                        {dateTime(order.created_at)}
-                                    </Cell>
-                                </Row>
-                            ))}
-                        </Table>
+                        <div className="-m-4 md:m-0">
+                            <List items={recentOrders} columns={recent} itemKey={(order) => order.id} />
+                        </div>
                     )}
                 </Card>
 

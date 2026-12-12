@@ -89,6 +89,18 @@ function write(next: Contents): void {
     }
 }
 
+if (typeof window !== 'undefined') {
+    window.addEventListener('storage', (event) => {
+        if (event.key !== KEY) {
+            return;
+        }
+        contents = null;
+        for (const listener of listeners) {
+            listener();
+        }
+    });
+}
+
 /** The shopping cart, kept in this browser. The API re-checks stock and prices when the order is placed. */
 export const cart = {
     get: (): Contents => read(),

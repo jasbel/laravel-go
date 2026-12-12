@@ -28,6 +28,14 @@
     border-top: 1px dashed var(--color-thread);
 }
 
+/* Una fila que se desliza con el dedo no necesita mostrar su barra. */
+@utility no-scrollbar {
+    scrollbar-width: none;
+    &::-webkit-scrollbar {
+        display: none;
+    }
+}
+
 @layer components {
     .grain::before {
         content: '';

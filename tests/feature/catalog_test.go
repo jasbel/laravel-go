@@ -4,6 +4,8 @@ import (
 	"strconv"
 	"testing"
 
+	"go.laravel.com/numeric"
+
 	"app/database/factories"
 	"app/models"
 	"app/tests"
@@ -75,4 +77,71 @@ func TestAnInactiveProductHasNoPage(t *testing.T) {
 
 	client.GetJSON("/api/catalog/" + hidden.Slug).AssertNotFound()
 	client.GetJSON("/api/catalog/" + strconv.FormatInt(hidden.ID, 10)).AssertNotFound()
+}
+
+func TestTheCatalogFiltersByAvailabilityDescriptionAndPriceSort(t *testing.T) {
+	client := tests.New(t)
+	shirts := client.Create(factories.Category, func(c *models.Category) { c.Name = "Camisas" })
+
+	desc := "Tela lino boliviano fresco"
+	cheap := client.Create(factories.Product.For("category", shirts), func(p *models.Product) {
+		p.Name = "Camisa básica"
+		p.Description = &desc
+		p.Price = numeric.MustParse("95.00")
+		p.OnOrder = false
+	})
+	client.Create(factories.ProductVariant, func(v *models.ProductVariant) {
+		v.ProductID = cheap.ID
+		v.Size = "M"
+		v.Stock = 3
+	})
+
+	mid := client.Create(factories.Product.For("category", shirts), func(p *models.Product) {
+		p.Name = "Camisa bordada"
+		p.Price = numeric.MustParse("149.00")
+		p.OnOrder = true
+	})
+	client.Create(factories.ProductVariant, func(v *models.ProductVariant) {
+		v.ProductID = mid.ID
+		v.Size = "L"
+		v.Stock = 0
+	})
+
+	pricey := client.Create(factories.Product.For("category", shirts), func(p *models.Product) {
+		p.Name = "Camisa de gala"
+		p.Price = numeric.MustParse("250.00")
+		p.OnOrder = false
+	})
+	client.Create(factories.ProductVariant, func(v *models.ProductVariant) {
+		v.ProductID = pricey.ID
+		v.Size = "S"
+		v.Stock = 2
+	})
+
+	// Busca también en la descripción, no solo en el nombre.
+	client.GetJSON("/api/catalog?q=boliviano").AssertOK().
+		AssertJSONCount("products", 1).
+		AssertJSONPath("products.0.slug", cheap.Slug)
+
+	// Solo con stock excluye la prenda en 0 aunque sea por encargo.
+	client.GetJSON("/api/catalog?available=stock").AssertOK().
+		AssertJSONCount("products", 2)
+
+	// Solo por encargo devuelve únicamente las marcadas como on_order.
+	client.GetJSON("/api/catalog?available=order").AssertOK().
+		AssertJSONCount("products", 1).
+		AssertJSONPath("products.0.slug", mid.Slug).
+		AssertJSONPath("products.0.in_stock", false).
+		AssertJSONPath("products.0.on_order", true)
+
+	// Orden numérico por precio (95 < 149 < 250, no orden lexicográfico de texto).
+	client.GetJSON("/api/catalog?sort=price_asc").AssertOK().
+		AssertJSONPath("products.0.slug", cheap.Slug).
+		AssertJSONPath("products.1.slug", mid.Slug).
+		AssertJSONPath("products.2.slug", pricey.Slug)
+
+	client.GetJSON("/api/catalog?sort=price_desc").AssertOK().
+		AssertJSONPath("products.0.slug", pricey.Slug).
+		AssertJSONPath("products.1.slug", mid.Slug).
+		AssertJSONPath("products.2.slug", cheap.Slug)
 }

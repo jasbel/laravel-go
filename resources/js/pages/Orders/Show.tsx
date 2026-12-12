@@ -1,8 +1,8 @@
 import { Form, Link, usePage } from '@inertiajs/react';
 import AppLayout from '@/layouts/AppLayout';
-import { Badge, Button, Card, Cell, PageHeader, Row, Table, Thumb, useConfirm } from '@/components/ui';
-import { useAsset, dateTime, money, orderCode, orderStatus, paymentStatus, whatsapp } from '@/lib/format';
-import type { Order } from '@/types';
+import { Badge, Button, Card, List, PageHeader, Thumb, useConfirm, type Column } from '@/components/ui';
+import { useAsset, dateTime, money, orderCode, orderStatus, paymentStatus, whatsapp, type Asset } from '@/lib/format';
+import type { Order, OrderItem } from '@/types';
 
 export default function Show({ order }: { order: Order }) {
     const asset = useAsset();
@@ -66,32 +66,11 @@ export default function Show({ order }: { order: Order }) {
 
             <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
                 <Card title="Productos">
-                    <Table head={['', 'Producto', 'Talla', 'Precio', 'Cant.', 'Subtotal']}>
-                        {items.map((item) => (
-                            <Row key={item.id}>
-                                <Cell className="w-14">
-                                    <Thumb
-                                        src={asset(item.product?.images?.[0]?.path)}
-                                        alt={item.product_name}
-                                        className="size-12"
-                                    />
-                                </Cell>
-                                <Cell className="font-semibold">
-                                    {item.product_name}
-                                    {item.pack_units !== null && (
-                                        <span className="block text-xs font-normal text-ink-soft">
-                                            Parte de un paquete de {item.pack_units}
-                                        </span>
-                                    )}
-                                </Cell>
-                                <Cell>{item.size}</Cell>
-                                <Cell className="tabular-nums">{money(item.unit_price)}</Cell>
-                                <Cell className="tabular-nums">{item.quantity}</Cell>
-                                <Cell className="tabular-nums">{money(item.subtotal)}</Cell>
-                            </Row>
-                        ))}
-                    </Table>
-                    <div className="mt-4 flex justify-end border-t border-ink/15 pt-4">
+                    <div className="-mx-4 -mt-4 md:m-0">
+                        <List items={items} columns={lines(asset)} itemKey={(item) => item.id} />
+                    </div>
+                    <div className="mt-4 flex items-baseline justify-between gap-4 border-t border-ink/15 pt-4">
+                        <span className="text-sm text-ink-soft">Total del pedido</span>
                         <span className="font-display text-2xl font-bold tabular-nums">{money(order.total)}</span>
                     </div>
                 </Card>
@@ -99,6 +78,14 @@ export default function Show({ order }: { order: Order }) {
                 <div className="space-y-6">
                     <Card title="Entrega">
                         <p className="text-sm text-ink-soft">{deliveryNote(order)}</p>
+                        {order.delivery_note && (
+                            <p className="mt-3 border-l-2 border-thread bg-linen/70 px-3 py-2 text-sm text-ink">
+                                <span className="block text-xs font-semibold tracking-wider text-ink-soft uppercase">
+                                    Referencia del cliente
+                                </span>
+                                {order.delivery_note}
+                            </p>
+                        )}
 
                         {chat ? (
                             <Button href={chat} variant="secondary" className="mt-3">
@@ -200,6 +187,54 @@ export default function Show({ order }: { order: Order }) {
             </div>
         </AppLayout>
     );
+}
+
+/** Las líneas del pedido: en el celular, una tarjeta con la foto, la talla y su
+    subtotal; en el escritorio, la tabla de siempre. */
+function lines(asset: Asset): Column<OrderItem>[] {
+    return [
+        {
+            label: '',
+            slot: 'media',
+            className: 'w-14',
+            cell: (item) => (
+                <Thumb
+                    src={asset(item.product?.images?.[0]?.path)}
+                    alt={item.product_name}
+                    className="size-14 md:size-12"
+                />
+            ),
+        },
+        {
+            label: 'Producto',
+            slot: 'title',
+            cell: (item) => (
+                <>
+                    {item.product_name}
+                    {item.pack_units !== null && (
+                        <span className="block text-xs font-normal text-ink-soft">
+                            Parte de un paquete de {item.pack_units}
+                        </span>
+                    )}
+                </>
+            ),
+        },
+        {
+            label: 'Talla',
+            cell: (item) => (
+                <>
+                    {item.size}
+                    <span className="md:hidden">
+                        {' '}
+                        · {item.quantity} × {money(item.unit_price)}
+                    </span>
+                </>
+            ),
+        },
+        { label: 'Precio', slot: 'none', className: 'tabular-nums', cell: (item) => money(item.unit_price) },
+        { label: 'Cant.', slot: 'none', className: 'tabular-nums', cell: (item) => item.quantity },
+        { label: 'Subtotal', slot: 'amount', className: 'tabular-nums', cell: (item) => money(item.subtotal) },
+    ];
 }
 
 /** En qué está la entrega, que es lo último que le falta a una venta. */

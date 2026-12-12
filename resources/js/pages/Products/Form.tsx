@@ -302,15 +302,32 @@ export default function ProductForm({ product, categories, sizeGroups }: Props) 
                             </Card>
 
                             <Card title="Publicación">
-                                <label className="flex items-center gap-3 text-sm font-semibold">
-                                    <input
-                                        type="checkbox"
-                                        name="active"
-                                        defaultChecked={product?.active ?? true}
-                                        className="size-5 accent-thread"
-                                    />
-                                    Visible en la vitrina
-                                </label>
+                                <div className="space-y-4">
+                                    <label className="flex items-center gap-3 text-sm font-semibold">
+                                        <input
+                                            type="checkbox"
+                                            name="active"
+                                            defaultChecked={product?.active ?? true}
+                                            className="size-5 accent-thread"
+                                        />
+                                        Visible en la vitrina
+                                    </label>
+                                    <div>
+                                        <label className="flex items-center gap-3 text-sm font-semibold">
+                                            <input
+                                                type="checkbox"
+                                                name="on_order"
+                                                defaultChecked={product?.on_order ?? false}
+                                                className="size-5 accent-thread"
+                                            />
+                                            Disponible por encargo
+                                        </label>
+                                        <p className="mt-1 pl-8 text-xs text-ink-soft">
+                                            Cuando se agota el stock, la vitrina muestra «Por encargo» y permite pedirlo
+                                            por WhatsApp.
+                                        </p>
+                                    </div>
+                                </div>
                                 <div className="mt-5 flex flex-col gap-2">
                                     <Button type="submit" variant="primary" disabled={processing}>
                                         {processing ? 'Guardando…' : editing ? 'Guardar cambios' : 'Crear producto'}

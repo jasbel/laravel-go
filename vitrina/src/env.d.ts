@@ -14,4 +14,8 @@ interface ImportMetaEnv {
      * (59170712345). Empty hides every button that would write to the store.
      */
     readonly PUBLIC_STORE_WHATSAPP?: string;
+    /** Optional social links shown in the footer and «Sobre nosotros» when set. */
+    readonly PUBLIC_STORE_FACEBOOK?: string;
+    readonly PUBLIC_STORE_TIKTOK?: string;
+    readonly PUBLIC_STORE_INSTAGRAM?: string;
 }

@@ -3,6 +3,7 @@ import { Head, Link, router } from '@inertiajs/react';
 import {
     Camera as CameraIcon,
     Check,
+    ChevronDown,
     Copy,
     ImagePlus,
     Loader,
@@ -19,7 +20,16 @@ import { destroy, patchJSON, postJSON, upload } from '@/lib/http';
 import { useAsset, dateTime } from '@/lib/format';
 import { shrink } from '@/lib/image';
 import { suggest as suggestedPrice } from '@/lib/prices';
-import type { Category, PriceRule, Product, ProductPhoto, ProductPreset, ProductSuggestion, SizeGroup } from '@/types';
+import type {
+    Category,
+    PriceRule,
+    Product,
+    ProductPhoto,
+    ProductPreset,
+    ProductSuggestion,
+    ProductVariant,
+    SizeGroup,
+} from '@/types';
 
 type Props = {
     categories: Category[];
@@ -45,12 +55,112 @@ type Shot = {
 /** Una talla cargada: casi todo entra por docenas, y las sueltas son el resto. */
 type Size = { size: string; dozens: string; loose: string };
 
-const unitsOf = (row: Size) => (Number(row.dozens) || 0) * 12 + (Number(row.loose) || 0);
+const decimal = new Intl.NumberFormat('es-BO', { maximumFractionDigits: 2 });
+
+function count(total: number, one: string, many: string): string {
+    return `${decimal.format(total)} ${total === 1 ? one : many}`;
+}
+
+/** Unas docenas tal como se escriben: coma o punto, y nunca más de dos decimales. */
+function readDozens(typed: string): string {
+    const cleaned = typed.replace(/[^\d,.]/g, '');
+    const at = cleaned.search(/[,.]/);
+
+    if (at === -1) {
+        return cleaned;
+    }
+
+    const decimals = cleaned
+        .slice(at + 1)
+        .replace(/\D/g, '')
+        .slice(0, 2);
+
+    return `${cleaned.slice(0, at)}${cleaned[at]}${decimals}`;
+}
+
+/** Lo que dicen unas docenas escritas: el número tal cual y las prendas que son, siempre enteras. */
+function dozenOf(typed: string): { written: number; units: number } {
+    const written = Number(typed.replace(',', '.'));
+
+    return Number.isNaN(written) ? { written: 0, units: 0 } : { written, units: Math.round(written * 12) };
+}
+
+const unitsOf = (row: Size) => dozenOf(row.dozens).units + (Number(row.loose) || 0);
 
 const splitUnits = (stock: number): { dozens: string; loose: string } => ({
     dozens: Math.floor(stock / 12) === 0 ? '' : String(Math.floor(stock / 12)),
     loose: stock % 12 === 0 ? '' : String(stock % 12),
 });
+
+/** Reparte unas prendas entre tallas sin partir ninguna: las de más van a las tallas chicas. */
+function shares(units: number, sizes: number): number[] {
+    return Array.from({ length: sizes }, (_, index) => Math.floor(units / sizes) + (index < units % sizes ? 1 : 0));
+}
+
+/** Lo que dice la línea bajo cada talla: cuántas docenas son y a cuántas prendas sale. */
+function described(row: Size): string {
+    const { written, units: inDozens } = dozenOf(row.dozens);
+    const units = unitsOf(row);
+    if (units === 0) {
+        return `Sin prendas de la talla ${row.size}`;
+    }
+
+    const parts = [
+        written > 0 ? count(written, 'docena', 'docenas') : '',
+        units > inDozens ? count(units - inDozens, 'suelta', 'sueltas') : '',
+    ];
+
+    return `${parts.filter(Boolean).join(' y ')} · ${count(units, 'prenda', 'prendas')} de la talla ${row.size}`;
+}
+
+/** Las tallas en el orden del catálogo, de la más chica a la más grande. */
+function inOrder(rows: Size[], catalog: string[]): Size[] {
+    const at = (size: string) => {
+        const index = catalog.indexOf(size);
+
+        return index === -1 ? catalog.length : index;
+    };
+
+    return [...rows].sort((a, b) => at(a.size) - at(b.size));
+}
+
+/** «Añero» era la talla 0 con otro nombre: lo que se cargó con los dos se junta en la 0. */
+function knownSizes(rows: Size[], catalog: string[]): Size[] {
+    const merged: Size[] = [];
+
+    for (const row of rows) {
+        const size = row.size === 'Añero' ? '0' : row.size;
+        const found = merged.find((one) => one.size === size);
+
+        if (found) {
+            merged[merged.indexOf(found)] = { size, ...splitUnits(unitsOf(found) + unitsOf(row)) };
+        } else {
+            merged.push({ ...row, size });
+        }
+    }
+
+    return inOrder(merged, catalog);
+}
+
+/** Las tallas de un producto guardado, listas para editarse en la captura. */
+function ofVariants(variants: ProductVariant[]): Size[] {
+    return variants.map((variant) => ({ size: variant.size, ...splitUnits(variant.stock) }));
+}
+
+function savedSizes(catalog: string[]): Size[] {
+    try {
+        const saved = JSON.parse(defaults.read('sizes') ?? '[]') as Partial<Size>[];
+
+        return knownSizes(
+            saved
+                .filter((row): row is Size => typeof row.size === 'string')
+                .map((row) => ({ size: row.size, dozens: row.dozens ?? '', loose: row.loose ?? '' })),
+            catalog,
+        );
+    } catch {
+        return [];
+    }
+}
 
 /** What each photo is in the product, in the order they are usually taken. */
 const profiles = ['Portada', 'Espalda', 'Detalle', 'Etiqueta', 'Foto 5', 'Foto 6'];
@@ -60,18 +170,6 @@ const defaults = {
     read: (key: string) => (typeof window === 'undefined' ? null : window.localStorage.getItem(`capture.${key}`)),
     write: (key: string, value: string) => window.localStorage.setItem(`capture.${key}`, value),
 };
-
-function savedSizes(): Size[] {
-    try {
-        const saved = JSON.parse(defaults.read('sizes') ?? '[]') as Partial<Size>[];
-
-        return saved
-            .filter((row): row is Size => typeof row.size === 'string')
-            .map((row) => ({ size: row.size, dozens: row.dozens ?? '', loose: row.loose ?? '' }));
-    } catch {
-        return [];
-    }
-}
 
 export default function Capture({
     categories,
@@ -93,7 +191,12 @@ export default function Capture({
             photo: { id: image.id, path: image.path, position: image.position, url: asset(image.path) },
         })),
     );
-    const [name, setName] = useState(draft === undefined || draft.name === 'Borrador' ? '' : draft.name);
+    const startingName = draft === undefined || draft.name === 'Borrador' ? '' : draft.name;
+    const [name, setName] = useState(startingName);
+    // Las palabras para armar el nombre a mano se pliegan en cuanto hay un
+    // nombre, escrito a mano o leído por el asistente, para que no parezcan
+    // etiquetas del producto.
+    const [words, setWords] = useState(startingName === '');
     const [description, setDescription] = useState(draft?.description ?? '');
     const [categoryId, setCategoryId] = useState(() =>
         String(draft?.category_id ?? defaults.read('category') ?? last?.category_id ?? categories[0]?.id ?? ''),
@@ -104,11 +207,12 @@ export default function Capture({
     const [dozenPrice, setDozenPrice] = useState(() =>
         draft && Number(draft.dozen_price) > 0 ? String(Number(draft.dozen_price)) : (defaults.read('dozen') ?? ''),
     );
+    const catalog = sizeGroups.flatMap((group) => group.sizes);
     const [sizes, setSizes] = useState<Size[]>(() =>
-        draft && draft.variants.length > 0
-            ? draft.variants.map((variant) => ({ size: variant.size, ...splitUnits(variant.stock) }))
-            : savedSizes(),
+        draft && draft.variants.length > 0 ? knownSizes(ofVariants(draft.variants), catalog) : savedSizes(catalog),
     );
+    // Las docenas escritas para repartir entre las tallas de cada grupo.
+    const [dozensByGroup, setDozensByGroup] = useState<Record<string, string>>({});
     const [errors, setErrors] = useState<Record<string, string>>({});
     const [notice, setNotice] = useState('');
     // Lo que el asistente está haciendo con la portada. Se ve en la pantalla y también
@@ -128,6 +232,7 @@ export default function Capture({
     const uploading = shots.some((shot) => !shot.photo && !shot.failed);
     const ready = shots.filter((shot) => shot.photo);
     const sizeErrors = Object.entries(errors).filter(([key]) => key.startsWith('sizes'));
+    const total = sizes.reduce((sum, row) => sum + unitsOf(row), 0);
 
     // El precio sugerido se recalcula solo: cambia con la categoría, el nombre y
     // las tallas elegidas, y llena los campos vacíos una vez por regla, para que
@@ -295,6 +400,7 @@ export default function Capture({
             const read = await postJSON<ProductSuggestion>(`/products/${draftID}/suggestion`);
             if (read.name) {
                 setName(read.name);
+                setWords(false);
             }
             if (read.description) {
                 setDescription(read.description);
@@ -318,12 +424,31 @@ export default function Capture({
         setName((current) => (current === '' ? word : `${current} ${word}`.replace(/\s+/g, ' ')));
     }
 
+    // Una palabra que el administrador acaba de enseñar se ofrece desde entonces.
+    function remember(preset: ProductPreset) {
+        setKnown((current) => (current.some((one) => one.id === preset.id) ? current : [...current, preset]));
+    }
+
     function toggleSize(size: string) {
         setSizes((current) =>
             current.some((row) => row.size === size)
                 ? current.filter((row) => row.size !== size)
-                : [...current, { size, dozens: '1', loose: '' }],
+                : inOrder([...current, { size, dozens: '1', loose: '' }], catalog),
         );
+    }
+
+    /** Reparte unas docenas parejo entre las tallas de un grupo, y las deja en orden de talla. */
+    function spread(group: SizeGroup) {
+        const units = dozenOf(dozensByGroup[group.name] ?? '').units;
+        if (units === 0) {
+            return;
+        }
+
+        const split = shares(units, group.sizes.length);
+        const rows = group.sizes.map((size, index) => ({ size, ...splitUnits(split[index]) }));
+
+        setSizes((current) => inOrder([...current.filter((row) => !group.sizes.includes(row.size)), ...rows], catalog));
+        setDozensByGroup((current) => ({ ...current, [group.name]: '' }));
     }
 
     function setStock(size: string, change: Partial<Size>) {
@@ -336,11 +461,12 @@ export default function Capture({
         }
 
         setName(last.name);
+        setWords(false);
         setDescription(last.description ?? '');
         setCategoryId(String(last.category_id));
         setPrice(last.price);
         setDozenPrice(Number(last.dozen_price) > 0 ? String(Number(last.dozen_price)) : '');
-        setSizes(last.variants.map((variant) => ({ size: variant.size, ...splitUnits(variant.stock) })));
+        setSizes(knownSizes(ofVariants(last.variants), catalog));
     }
 
     function publish() {
@@ -618,7 +744,10 @@ export default function Capture({
                     >
                         <Input
                             value={name}
-                            onChange={(event) => setName(event.target.value)}
+                            onChange={(event) => {
+                                setName(event.target.value);
+                                setWords(event.target.value === '');
+                            }}
                             aria-busy={reading.busy}
                             placeholder={reading.busy ? 'Leyendo la foto…' : 'Camisa de lino blanca'}
                             autoCapitalize="sentences"
@@ -626,25 +755,41 @@ export default function Capture({
                         />
                     </Field>
 
+                    {/* Las palabras solo sirven para armar el nombre a mano: en cuanto hay
+                        un nombre quedan plegadas en un enlace, para que no parezcan
+                        etiquetas del producto. Tocarlas las mantiene abiertas. */}
                     <div className="mt-3">
-                        <Chips
-                            presets={known}
-                            categoryId={categoryId}
-                            onPick={addWord}
-                            onLearned={(learned) =>
-                                setKnown((current) =>
-                                    current.some((known) => known.id === learned.id) ? current : [...current, learned],
-                                )
-                            }
-                        />
-                        {name !== '' && (
+                        {words ? (
+                            <Chips presets={known} categoryId={categoryId} onPick={addWord} onLearned={remember} />
+                        ) : (
                             <button
                                 type="button"
-                                onClick={() => setName('')}
-                                className="mt-2 text-xs font-semibold text-ink-soft underline"
+                                onClick={() => setWords(true)}
+                                aria-expanded={false}
+                                className="flex w-full items-center justify-center gap-1.5 border border-dashed border-ink/25 px-3 py-2.5 text-sm font-semibold text-ink-soft"
                             >
-                                Borrar el nombre
+                                <ChevronDown className="size-4" aria-hidden />
+                                Armar el nombre con palabras
                             </button>
+                        )}
+                        {name !== '' && (
+                            <div className="mt-2 flex items-center justify-between gap-3 text-xs font-semibold text-ink-soft">
+                                {words && (
+                                    <button type="button" onClick={() => setWords(false)} className="underline">
+                                        Ocultar las palabras
+                                    </button>
+                                )}
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setName('');
+                                        setWords(true);
+                                    }}
+                                    className="ml-auto underline"
+                                >
+                                    Borrar el nombre
+                                </button>
+                            </div>
                         )}
                     </div>
 
@@ -728,36 +873,76 @@ export default function Capture({
 
                 <section className="border border-ink/15 bg-paper p-4">
                     <h2 className="mb-3 font-display text-base font-semibold">4. Tallas y cantidad</h2>
-                    {sizeGroups.map((group) => (
-                        <div key={group.name} className="mb-4">
-                            <p className="mb-1.5 text-xs font-semibold tracking-wider text-ink-soft uppercase">
-                                {group.name}
-                            </p>
-                            <div className="flex flex-wrap gap-2">
-                                {group.sizes.map((size) => {
-                                    const chosen = sizes.some((row) => row.size === size);
+                    <p className="mb-4 text-xs text-ink-soft">
+                        Casi todo entra por docena. Escribe cuántas y repártelas entre las tallas del grupo: acepta
+                        coma, y 1,33 docenas son 16 prendas.
+                    </p>
+                    {sizeGroups.map((group) => {
+                        const typed = dozensByGroup[group.name] ?? '';
+                        const dozen = dozenOf(typed);
+                        const split = shares(dozen.units, group.sizes.length);
 
-                                    return (
-                                        <button
-                                            key={size}
-                                            type="button"
-                                            onClick={() => toggleSize(size)}
-                                            aria-pressed={chosen}
-                                            className={`flex min-w-14 items-center justify-center gap-1 border px-3 py-2 text-sm font-semibold ${
-                                                chosen
-                                                    ? 'border-transparent bg-thread text-paper'
-                                                    : 'border-ink/20 text-ink'
-                                            }`}
-                                        >
-                                            {chosen && <Check className="size-3.5" aria-hidden />}
-                                            {size}
-                                        </button>
-                                    );
-                                })}
+                        return (
+                            <div key={group.name} className="mb-4">
+                                <p className="mb-1.5 text-xs font-semibold tracking-wider text-ink-soft uppercase">
+                                    {group.name}
+                                </p>
+                                <div className="flex flex-wrap gap-2">
+                                    {group.sizes.map((size) => {
+                                        const chosen = sizes.some((row) => row.size === size);
+
+                                        return (
+                                            <button
+                                                key={size}
+                                                type="button"
+                                                onClick={() => toggleSize(size)}
+                                                aria-pressed={chosen}
+                                                className={`flex min-w-14 items-center justify-center gap-1 border px-3 py-2 text-sm font-semibold ${
+                                                    chosen
+                                                        ? 'border-transparent bg-thread text-paper'
+                                                        : 'border-ink/20 text-ink'
+                                                }`}
+                                            >
+                                                {chosen && <Check className="size-3.5" aria-hidden />}
+                                                {size}
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                                <div className="mt-2 flex flex-wrap items-center gap-2">
+                                    <div className="w-28 shrink-0">
+                                        <Input
+                                            value={typed}
+                                            onChange={(event) =>
+                                                setDozensByGroup((current) => ({
+                                                    ...current,
+                                                    [group.name]: readDozens(event.target.value),
+                                                }))
+                                            }
+                                            type="text"
+                                            inputMode="decimal"
+                                            placeholder="Docenas"
+                                            aria-label={`Docenas para repartir entre las tallas de ${group.name}`}
+                                        />
+                                    </div>
+                                    <Button size="sm" onClick={() => spread(group)} disabled={dozen.units === 0}>
+                                        Repartir
+                                    </Button>
+                                    {dozen.units > 0 && (
+                                        <span className="text-xs text-ink-soft tabular-nums">
+                                            {count(dozen.written, 'docena', 'docenas')} ·{' '}
+                                            {count(dozen.units, 'prenda', 'prendas')}
+                                            {group.sizes.length > 1 &&
+                                                (split[0] === split[split.length - 1]
+                                                    ? `: ${split[0]} en cada talla`
+                                                    : `: ${split.slice(0, -1).join(', ')} y ${split[split.length - 1]}`)}
+                                        </span>
+                                    )}
+                                </div>
+                                {group.hint && <p className="mt-1.5 text-xs text-ink-soft">{group.hint}</p>}
                             </div>
-                            {group.hint && <p className="mt-1.5 text-xs text-ink-soft">{group.hint}</p>}
-                        </div>
-                    ))}
+                        );
+                    })}
 
                     {sizes.length > 0 && (
                         <ul className="mt-1 divide-y divide-ink/10 border-t border-ink/10">
@@ -771,11 +956,11 @@ export default function Capture({
                                             Docenas
                                             <Input
                                                 value={row.dozens}
-                                                onChange={(event) => setStock(row.size, { dozens: event.target.value })}
-                                                type="number"
-                                                min="0"
-                                                step="1"
-                                                inputMode="numeric"
+                                                onChange={(event) =>
+                                                    setStock(row.size, { dozens: readDozens(event.target.value) })
+                                                }
+                                                type="text"
+                                                inputMode="decimal"
                                                 placeholder="0"
                                                 aria-label={`Docenas de la talla ${row.size}`}
                                             />
@@ -803,8 +988,7 @@ export default function Capture({
                                         </Button>
                                     </div>
                                     <p className="mt-1 pl-14 text-xs text-ink-soft" aria-live="polite">
-                                        {unitsOf(row)} {unitsOf(row) === 1 ? 'prenda' : 'prendas'} de la talla{' '}
-                                        {row.size}
+                                        {described(row)}
                                     </p>
                                 </li>
                             ))}
@@ -812,8 +996,8 @@ export default function Capture({
                     )}
 
                     {sizes.length > 0 && (
-                        <p className="mt-3 font-display text-sm font-bold">
-                            {sizes.reduce((total, row) => total + unitsOf(row), 0)} prendas en total
+                        <p className="mt-3 font-display text-sm font-bold tabular-nums">
+                            {count(total, 'prenda', 'prendas')} en total · {count(total / 12, 'docena', 'docenas')}
                         </p>
                     )}
                     {sizeErrors.length > 0 && (

@@ -24,6 +24,7 @@ type Product struct {
 	Price       numeric.Decimal `json:"price"`
 	DozenPrice  numeric.Decimal `json:"dozen_price" db:",default"`
 	Active      bool            `json:"active" db:"is_active"`
+	OnOrder     bool            `json:"on_order" db:",default"`
 	Status      string          `json:"status" db:",default"`
 	CreatedAt   time.Time       `json:"created_at"`
 	UpdatedAt   time.Time       `json:"updated_at"`

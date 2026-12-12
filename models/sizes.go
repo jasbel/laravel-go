@@ -1,9 +1,9 @@
 package models
 
-// Las tallas que la tienda maneja, en los dos grupos en los que las compra y
+// Las tallas que la tienda maneja, en los grupos en los que las compra y
 // las vende. El orden de la lista es el orden de la talla: es el eje sobre el
-// que se definen los rangos de los precios sugeridos, y por eso «Añero», que
-// no es un número, va primero.
+// que se definen los rangos de los precios sugeridos, y por eso la 0, que es
+// el añero, va primero.
 type SizeGroup struct {
 	Name  string   `json:"name"`
 	Hint  string   `json:"hint"`
@@ -12,9 +12,14 @@ type SizeGroup struct {
 
 var SizeGroups = []SizeGroup{
 	{
+		Name:  "Añero",
+		Hint:  "Es la talla 0, la del recién nacido.",
+		Sizes: []string{"0"},
+	},
+	{
 		Name:  "Niños",
-		Hint:  "Añero para el bebé, y de la 2 a la 8 el infantil.",
-		Sizes: []string{"Añero", "0", "2", "4", "6", "8"},
+		Hint:  "De la 2 a la 8.",
+		Sizes: []string{"2", "4", "6", "8"},
 	},
 	{
 		Name:  "Juveniles",
@@ -25,7 +30,7 @@ var SizeGroups = []SizeGroup{
 
 // AllSizes es el catálogo entero, de la talla más chica a la más grande.
 func AllSizes() []string {
-	sizes := make([]string, 0, 9)
+	sizes := make([]string, 0, 8)
 	for _, group := range SizeGroups {
 		sizes = append(sizes, group.Sizes...)
 	}

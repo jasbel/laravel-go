@@ -15,6 +15,8 @@ export type ProductCard = {
     image: string | null;
     category: Category;
     in_stock: boolean;
+    /** Si está activo, el producto se puede encargar por WhatsApp cuando no hay stock. */
+    on_order: boolean;
     sizes: string[];
 };
 
@@ -37,6 +39,8 @@ export type Catalog = {
     categories: Category[];
     category: Category | null;
     query: string;
+    available?: string;
+    sort?: string;
     products: ProductCard[];
     /** Where this page of the catalog stands, so more pages can be offered. */
     page: { current: number; last: number; total: number };
@@ -98,6 +102,8 @@ export type Order = {
     can_request_qr: boolean;
     can_upload_voucher: boolean;
     placed_at: string;
+    /** Zona o referencia opcional que el cliente dejó para coordinar la entrega. */
+    delivery_note: string | null;
     /** Cuándo la tienda entregó el pedido en mano, o null si todavía viene. */
     delivered_at: string | null;
 };
@@ -110,6 +116,7 @@ export type CheckoutInput = {
     items: { variant_id: number; quantity: number }[];
     /** Los paquetes surtidos: el precio lo pone la API con la cuenta del comprador. */
     packs: { product_id: number; units: number; sizes: { variant_id: number; quantity: number }[] }[];
+    delivery_note?: string;
 };
 
 /** The order a customer found again, with the new key to it. */

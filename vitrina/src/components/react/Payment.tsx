@@ -233,6 +233,11 @@ export default function Payment({ id, order: initial, token = '' }: Props) {
                         Entrega en <strong className="text-ink">{order.customer.city}</strong>. Te escribimos por WhatsApp para acordar el lugar.
                     </p>
                 )}
+                {order.delivery_note && (
+                    <p className="mt-1 text-sm text-ink-soft">
+                        Referencia: <span className="text-ink">{order.delivery_note}</span>
+                    </p>
+                )}
 
                 {keep && (
                     <>

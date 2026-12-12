@@ -1,15 +1,56 @@
 import { Form, Link } from '@inertiajs/react';
 import { Banknote, Check, ShieldCheck, X } from 'lucide-react';
 import AppLayout from '@/layouts/AppLayout';
-import { Badge, Button, Card, Cell, Field, PageHeader, Row, Table, Textarea, Thumb, useConfirm } from '@/components/ui';
-import { useAsset, dateTime, money, orderCode, orderStatus, paymentStatus } from '@/lib/format';
-import type { Payment } from '@/types';
+import {
+    Badge,
+    Button,
+    Card,
+    Field,
+    List,
+    PageHeader,
+    Textarea,
+    Thumb,
+    useConfirm,
+    type Column,
+} from '@/components/ui';
+import { useAsset, dateTime, money, orderCode, orderStatus, paymentStatus, type Asset } from '@/lib/format';
+import type { OrderItem, Payment } from '@/types';
 
 const simulations = [
     { outcome: 'paid', label: 'Cobro exitoso', hint: 'El cliente paga el monto exacto' },
     { outcome: 'underpaid', label: 'Monto menor', hint: 'Falta dinero: va a revisión' },
     { outcome: 'rejected', label: 'Rechazo', hint: 'El banco rechaza el cobro' },
 ];
+
+/** Lo que el cliente está pagando, línea por línea. */
+function lines(asset: Asset): Column<OrderItem>[] {
+    return [
+        {
+            label: '',
+            slot: 'media',
+            className: 'w-14',
+            cell: (line) => (
+                <Thumb
+                    src={asset(line.product?.images?.[0]?.path)}
+                    alt={line.product_name}
+                    className="size-14 md:size-12"
+                />
+            ),
+        },
+        { label: 'Producto', slot: 'title', cell: (line) => line.product_name },
+        {
+            label: 'Talla',
+            cell: (line) => (
+                <>
+                    {line.size}
+                    <span className="md:hidden"> · {line.quantity} unidades</span>
+                </>
+            ),
+        },
+        { label: 'Cant.', slot: 'none', className: 'tabular-nums', cell: (line) => line.quantity },
+        { label: 'Subtotal', slot: 'amount', className: 'tabular-nums', cell: (line) => money(line.subtotal) },
+    ];
+}
 
 export default function Show({
     payment,
@@ -56,23 +97,9 @@ export default function Show({
 
             <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
                 <Card title="Pedido">
-                    <Table head={['', 'Producto', 'Talla', 'Cant.', 'Subtotal']}>
-                        {(order?.items ?? []).map((line) => (
-                            <Row key={line.id}>
-                                <Cell className="w-14">
-                                    <Thumb
-                                        src={asset(line.product?.images?.[0]?.path)}
-                                        alt={line.product_name}
-                                        className="size-12"
-                                    />
-                                </Cell>
-                                <Cell className="font-semibold">{line.product_name}</Cell>
-                                <Cell>{line.size}</Cell>
-                                <Cell className="tabular-nums">{line.quantity}</Cell>
-                                <Cell className="tabular-nums">{money(line.subtotal)}</Cell>
-                            </Row>
-                        ))}
-                    </Table>
+                    <div className="-mx-4 -mt-4 md:m-0">
+                        <List items={order?.items ?? []} columns={lines(asset)} itemKey={(line) => line.id} />
+                    </div>
                     <dl className="mt-4 space-y-1.5 border-t border-ink/15 pt-4 text-sm">
                         <div className="flex justify-between gap-4">
                             <dt className="text-ink-soft">Cliente</dt>

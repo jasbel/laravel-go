@@ -13,14 +13,18 @@ import (
 )
 
 type Filters struct {
-	Category string `json:"category"`
-	Query    string `json:"q"`
+	Category  string `json:"category"`
+	Query     string `json:"q"`
+	Available string `json:"available"`
+	Sort      string `json:"sort"`
 }
 
 func (f *Filters) Rules() validation.Rules {
 	return validation.For(f,
 		rule.Field(&f.Category, rule.Max(100)),
 		rule.Field(&f.Query, rule.Max(100)),
+		rule.Field(&f.Available, rule.In("", "stock", "order")),
+		rule.Field(&f.Sort, rule.In("", "newest", "price_asc", "price_desc")),
 	)
 }
 
@@ -28,6 +32,8 @@ type index struct {
 	Categories []storefront.Category    `json:"categories"`
 	Category   *storefront.Category     `json:"category"`
 	Query      string                   `json:"query"`
+	Available  string                   `json:"available"`
+	Sort       string                   `json:"sort"`
 	Products   []storefront.ProductCard `json:"products"`
 	Page       pageMeta                 `json:"page"`
 }
@@ -68,10 +74,31 @@ func Index(r *web.Request) *web.Response {
 	}
 
 	if filters.Query != "" {
-		products = products.WhereLike("name", "%"+filters.Query+"%", false)
+		pattern := "%" + filters.Query + "%"
+		products = products.WhereGroup(func(q *model.Builder[models.Product]) *model.Builder[models.Product] {
+			return q.WhereLike("name", pattern, false).OrWhereLike("description", pattern, false)
+		})
 	}
 
-	found, err := products.Latest("created_at").Paginate(r, r.Page(12))
+	switch filters.Available {
+	case "stock":
+		products = products.WhereHas("variants", func(q *model.Builder[models.ProductVariant]) *model.Builder[models.ProductVariant] {
+			return q.WhereGt("stock", 0)
+		})
+	case "order":
+		products = products.WhereEq("on_order", true)
+	}
+
+	switch filters.Sort {
+	case "price_asc":
+		products = products.OrderBy("price").OrderByDesc("id")
+	case "price_desc":
+		products = products.OrderByDesc("price").OrderByDesc("id")
+	default:
+		products = products.Latest("created_at").OrderByDesc("id")
+	}
+
+	found, err := products.Paginate(r, r.Page(12))
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -80,6 +107,8 @@ func Index(r *web.Request) *web.Response {
 		Categories: []storefront.Category{},
 		Products:   []storefront.ProductCard{},
 		Query:      filters.Query,
+		Available:  filters.Available,
+		Sort:       filters.Sort,
 		Page: pageMeta{
 			Current: found.CurrentPage(),
 			Last:    found.LastPage(),

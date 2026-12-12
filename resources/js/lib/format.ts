@@ -36,7 +36,7 @@ export function whatsapp(phone: string | null | undefined, message: string): str
 }
 
 /** Builds the address of a file on the public disk, missing when there is no file. */
-type Asset = {
+export type Asset = {
     (path: string): string;
     (path: string | null | undefined): string | undefined;
 };

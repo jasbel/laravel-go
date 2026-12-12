@@ -12,6 +12,7 @@ import (
 	"go.laravel.com/webtest"
 
 	"app/database/factories"
+	"app/database/migrations"
 	"app/models"
 	"app/tests"
 )
@@ -336,18 +337,144 @@ func TestTheSeedersLeaveTheStoreSellingByDozen(t *testing.T) {
 	if !nasdix.SellsByDozen() {
 		t.Errorf("got dozen price %s, want the seeded product to sell by dozen", nasdix.DozenPrice)
 	}
-	if len(nasdix.Variants) != 8 {
-		t.Errorf("got %d sizes, want the kid and juvenile ones", len(nasdix.Variants))
+	if len(nasdix.Variants) != 7 {
+		t.Errorf("got %d sizes, want the baby, kid and juvenile ones", len(nasdix.Variants))
 	}
 
-	rules, err := model.Query[models.PriceRule]().Get(client.Context())
+	rules, err := model.Query[models.PriceRule]().OrderBy("id").Get(client.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(rules) != 2 {
 		t.Fatalf("got %d suggested prices, want the two seeded ones", len(rules))
 	}
-	if rules[0].Keyword == nil || *rules[0].Keyword != "Nasdix" {
-		t.Error("the first suggested price should be the one of the Nasdix shirts")
+
+	infant, juvenile := rules[0], rules[1]
+	if !infant.UnitPrice.Equal(numeric.MustParse("90")) || !infant.DozenPrice.Equal(numeric.MustParse("730")) {
+		t.Errorf("the infant suggestion is %s and %s, want 90 and 730", infant.UnitPrice, infant.DozenPrice)
+	}
+	if !juvenile.UnitPrice.Equal(numeric.MustParse("120")) || !juvenile.DozenPrice.Equal(numeric.MustParse("830")) {
+		t.Errorf("the juvenile suggestion is %s and %s, want 120 and 830", juvenile.UnitPrice, juvenile.DozenPrice)
+	}
+	if infant.CategoryID != nil || infant.Keyword != nil {
+		t.Error("the store's prices should not depend on a category or a word of the name")
+	}
+}
+
+// seedExamples deja las dos reglas de ejemplo que sembró la primera versión.
+func seedExamples(t *testing.T, client *laraveltest.Client, infantUnit, infantDozen string) {
+	t.Helper()
+
+	shirts := client.Create(factories.Category, func(c *models.Category) { c.Name = "Camisas" })
+	nasdix, infantFrom, infantTo := "Nasdix", "2", "8"
+	teenFrom, teenTo := "10", "14"
+
+	for _, rule := range []models.PriceRule{
+		{
+			CategoryID: &shirts.ID,
+			Keyword:    &nasdix,
+			FromSize:   &infantFrom,
+			ToSize:     &infantTo,
+			UnitPrice:  numeric.MustParse(infantUnit),
+			DozenPrice: numeric.MustParse(infantDozen),
+		},
+		{
+			CategoryID: &shirts.ID,
+			FromSize:   &teenFrom,
+			ToSize:     &teenTo,
+			UnitPrice:  numeric.MustParse("85.00"),
+			DozenPrice: numeric.MustParse("620.00"),
+		},
+	} {
+		stored := rule
+		if err := model.Create(client.Context(), &stored); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// reprice corre la migración que actualiza los precios sugeridos, como le
+// pasa a una base que ya tenía las reglas de ejemplo.
+func reprice(t *testing.T, client *laraveltest.Client) {
+	t.Helper()
+
+	for _, migration := range migrations.All {
+		if migration.Name == "2026_12_12_100000_reprice_suggested_prices" {
+			if err := migration.Run(client.Context()); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+}
+
+func suggestedPrices(t *testing.T, client *laraveltest.Client) []models.PriceRule {
+	t.Helper()
+
+	rules, err := model.Query[models.PriceRule]().OrderBy("id").Get(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rules) != 2 {
+		t.Fatalf("got %d suggested prices, want the same two", len(rules))
+	}
+
+	return rules
+}
+
+// La tienda cambió lo que cobra: los dos precios de ejemplo que nadie tocó
+// toman los precios de hoy, que ya no dependen de una categoría ni de un nombre.
+func TestTheUntouchedExamplePricesTakeTheStoresPrices(t *testing.T) {
+	client := tests.New(t)
+	seedExamples(t, client, "70.00", "500.00")
+
+	reprice(t, client)
+
+	rules := suggestedPrices(t, client)
+	infant, juvenile := rules[0], rules[1]
+	if !infant.UnitPrice.Equal(numeric.MustParse("90")) || !infant.DozenPrice.Equal(numeric.MustParse("730")) {
+		t.Errorf("the infant suggestion is %s and %s, want 90 and 730", infant.UnitPrice, infant.DozenPrice)
+	}
+	if !juvenile.UnitPrice.Equal(numeric.MustParse("120")) || !juvenile.DozenPrice.Equal(numeric.MustParse("830")) {
+		t.Errorf("the juvenile suggestion is %s and %s, want 120 and 830", juvenile.UnitPrice, juvenile.DozenPrice)
+	}
+	if infant.CategoryID != nil || infant.Keyword != nil || juvenile.CategoryID != nil {
+		t.Error("the store's prices should not depend on a category or a word of the name")
+	}
+}
+
+// Lo que alguien cambió a mano en el panel es suyo: la migración lo deja como está.
+func TestASuggestedPriceSomeoneChangedIsKept(t *testing.T) {
+	client := tests.New(t)
+	seedExamples(t, client, "75.00", "510.00")
+
+	reprice(t, client)
+
+	rules := suggestedPrices(t, client)
+	infant, juvenile := rules[0], rules[1]
+	if !infant.UnitPrice.Equal(numeric.MustParse("75")) || !infant.DozenPrice.Equal(numeric.MustParse("510")) {
+		t.Errorf("the price the store set became %s and %s", infant.UnitPrice, infant.DozenPrice)
+	}
+	if !juvenile.UnitPrice.Equal(numeric.MustParse("85")) || juvenile.CategoryID == nil {
+		t.Errorf("the other example price changed: %+v", juvenile)
+	}
+}
+
+// «Añero» era la talla 0 con otro nombre: un rango que la menciona sigue abarcando lo mismo.
+func TestARangeThatStartsAtTheBabySizeKeepsStartingThere(t *testing.T) {
+	client := tests.New(t)
+	anero, eight := "Añero", "8"
+	rule := models.PriceRule{FromSize: &anero, ToSize: &eight, UnitPrice: numeric.MustParse("90.00"), DozenPrice: numeric.MustParse("730.00")}
+	if err := model.Create(client.Context(), &rule); err != nil {
+		t.Fatal(err)
+	}
+
+	reprice(t, client)
+
+	stored, err := model.Find[models.PriceRule](client.Context(), rule.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stored.FromSize == nil || *stored.FromSize != "0" || models.SizeIndex(*stored.FromSize) != 0 {
+		t.Errorf("the range starts at %v, want the size 0, the first of the catalog", stored.FromSize)
 	}
 }

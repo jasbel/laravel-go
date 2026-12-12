@@ -31,7 +31,12 @@ para encontrarse, y una página de entregas enlazada desde el pie, al lado de
 - [x] La ciudad se muestra en la pantalla de pago y en la lista del backoffice,
       para saber en qué viaje sale cada pedido
 - [x] Página `/entregas` y su enlace en el pie y en el home
-- [ ] Zona o referencia de entrega, opcional (pide migración)
+- [x] Zona o referencia de entrega, opcional (`orders.delivery_note`, en checkout, pantalla de pago, correos al admin y `Orders/Show`)
+- [x] La entrega se registra: `orders.delivered_at`, «Marcar entregado» y
+      «Deshacer la entrega» en `Orders/Show`, la pestaña «Por entregar» que es
+      la lista del viaje, y el cliente ve «Entregado» en su pedido
+- [x] El backoffice escribe por WhatsApp con el mensaje ya redactado según en
+      qué está el pedido: cobrarlo, coordinar la entrega o agradecer
 
 ## 2. Nadie avisa a la tienda de un pedido nuevo
 
@@ -64,7 +69,7 @@ Hoy la única llave es anotar a mano el código `PED-000123`, que es lo que pide
 «Mis pedidos», la cuenta y el carrito con `flex-wrap`, y además es `sticky`. En
 360 px son tres o cuatro filas pegadas, ninguna con el objetivo táctil de 48 px.
 
-- [ ] Encabezado mínimo en móvil y categorías como fichas desplazables
+- [x] Encabezado mínimo en móvil (`Header.astro` compacto + búsqueda plegable), categorías como fichas desplazables y barra inferior fija (`BottomNav.astro`)
 
 ## 5. Textos que ya no coinciden con el producto
 
@@ -84,7 +89,7 @@ sin error y deja los botones invisibles.
 - [x] WhatsApp en el pie, así que aparece en todas las páginas
 - [x] `vitrina/.env.example` documenta el formato que toma `wa.me`, y
       `docs/deploy.md` advierte que las `PUBLIC_*` se hornean al compilar
-- [ ] Ofrecerlo también junto al botón de comprar, no solo en el pie
+- [x] Ofrecerlo también junto al botón de comprar (`AddToCart.tsx`, con prenda, talla/docena, precio y enlace) y en el hero (`index.astro`)
 
 ## 7. Las tallas no dicen medidas
 

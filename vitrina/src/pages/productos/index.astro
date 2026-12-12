@@ -3,27 +3,38 @@ import Base from '../../layouts/Base.astro';
 import ProductCard from '../../components/ProductCard.astro';
 import { api } from '../../lib/api';
 import { ApiError } from '../../lib/errors';
+import { whatsappLink } from '../../lib/format';
 import type { Catalog } from '../../lib/types';
 
 const category = Astro.url.searchParams.get('categoria') ?? '';
-const query = Astro.url.searchParams.get('q') ?? '';
+const query = (Astro.url.searchParams.get('q') ?? '').trim();
+const rawAvailable = Astro.url.searchParams.get('disponibilidad') ?? '';
+const available = rawAvailable === 'stock' || rawAvailable === 'order' ? rawAvailable : '';
+const rawSort = Astro.url.searchParams.get('orden') ?? '';
+const sort = rawSort === 'price_asc' || rawSort === 'price_desc' ? rawSort : '';
 const page = Number.parseInt(Astro.url.searchParams.get('page') ?? '1', 10);
-const params = new URLSearchParams();
 
+const apiParams = new URLSearchParams();
 if (category) {
-    params.set('category', category);
+    apiParams.set('category', category);
 }
 if (query) {
-    params.set('q', query);
+    apiParams.set('q', query);
+}
+if (available) {
+    apiParams.set('available', available);
+}
+if (sort) {
+    apiParams.set('sort', sort);
 }
 if (Number.isInteger(page) && page > 1) {
-    params.set('page', String(page));
+    apiParams.set('page', String(page));
 }
 
 let catalog: Catalog;
 
 try {
-    catalog = await api<Catalog>(`/api/catalog?${params}`);
+    catalog = await api<Catalog>(`/api/catalog?${apiParams}`);
 } catch (error) {
     Astro.response.status = error instanceof ApiError ? error.status : 502;
 
@@ -31,49 +42,190 @@ try {
 }
 
 const title = catalog.category?.name ?? (query ? `Resultados para «${query}»` : 'Todos los productos');
+const hasFilters = Boolean(category || query || available || sort);
+const help = whatsappLink(
+    query
+        ? `Hola, estoy buscando «${query}» en la tienda y no lo encontré. ¿Tienen algo parecido?`
+        : 'Hola, estoy viendo el catálogo y tengo una consulta.',
+);
 
-/** A link to another page of this same listing, keeping the filters. */
-const pageHref = (target: number) => {
-    const link = new URLSearchParams(params);
-    link.set('page', String(target));
+type FilterChange = {
+    categoria?: string;
+    q?: string;
+    disponibilidad?: string;
+    orden?: string;
+    page?: number | null;
+};
 
-    return `/productos?${link}`;
+/** Arma una URL del catálogo manteniendo los filtros que no cambiaron. */
+const filterHref = (change: FilterChange) => {
+    const next = new URLSearchParams();
+    const nextCategory = change.categoria !== undefined ? change.categoria : category;
+    const nextQuery = change.q !== undefined ? change.q : query;
+    const nextAvailable = change.disponibilidad !== undefined ? change.disponibilidad : available;
+    const nextSort = change.orden !== undefined ? change.orden : sort;
+    const nextPage = change.page !== undefined ? change.page : null;
+
+    if (nextCategory) {
+        next.set('categoria', nextCategory);
+    }
+    if (nextQuery) {
+        next.set('q', nextQuery);
+    }
+    if (nextAvailable) {
+        next.set('disponibilidad', nextAvailable);
+    }
+    if (nextSort) {
+        next.set('orden', nextSort);
+    }
+    if (nextPage && nextPage > 1) {
+        next.set('page', String(nextPage));
+    }
+
+    const qs = next.toString();
+
+    return qs ? `/productos?${qs}` : '/productos';
 };
 ---
 
 <Base title={title} categories={catalog.categories}>
-    <div class="mx-auto max-w-7xl px-6 py-12">
+    <div class="relative isolate mx-auto max-w-7xl px-6 py-10 sm:py-12">
+        <span class="blob -top-6 -left-10 h-40 w-60" style="--blob-from: var(--color-thread); --blob-to: var(--color-ochre)"></span>
+        <span class="blob top-96 right-0 hidden h-40 w-64 md:block" style="--blob-from: var(--color-ochre); --blob-to: var(--color-moss)"></span>
         <p class="text-xs font-semibold tracking-wider text-ink-soft uppercase">Tienda</p>
-        <h1 class="mt-1 font-display text-5xl font-extrabold tracking-tight md:text-6xl">{title}</h1>
+        <h1 class="ctitle mt-1 font-display text-4xl font-extrabold tracking-tight sm:text-5xl md:text-6xl">{title}</h1>
 
-        <nav class="mt-6 flex flex-wrap gap-2" aria-label="Categorías">
-            <a href="/productos" class:list={['btn px-4 py-1.5 text-sm', !category && 'btn-denim', category && 'btn-secondary']}>Todo</a>
-            {
-                catalog.categories.map((item) => (
-                    <a
-                        href={`/productos?categoria=${item.slug}`}
-                        class:list={['btn px-4 py-1.5 text-sm', category === item.slug ? 'btn-denim' : 'btn-secondary']}
+        <form action="/productos" method="get" role="search" data-catalog-filters class="mt-6 space-y-4">
+            {category && <input type="hidden" name="categoria" value={category} />}
+            {available && <input type="hidden" name="disponibilidad" value={available} />}
+
+            <div class="grid gap-3 md:grid-cols-[minmax(0,1fr)_auto]">
+                <div class="relative flex gap-2">
+                    <div class="relative flex-1">
+                        <svg
+                            class="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-ink-soft"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="2"
+                            aria-hidden="true"
+                        >
+                            <circle cx="11" cy="11" r="7"></circle>
+                            <path d="m20 20-3.5-3.5"></path>
+                        </svg>
+                        <input
+                            class="input pr-10 pl-10"
+                            type="search"
+                            name="q"
+                            value={query}
+                            placeholder="Buscar por nombre, tela o color…"
+                            aria-label="Buscar en el catálogo"
+                        />
+                        {
+                            query && (
+                                <a
+                                    href={filterHref({ q: '', page: null })}
+                                    aria-label="Limpiar búsqueda"
+                                    class="absolute top-1/2 right-2 flex size-8 -translate-y-1/2 items-center justify-center text-ink-soft hover:text-ink"
+                                >
+                                    ×
+                                </a>
+                            )
+                        }
+                    </div>
+                    <button type="submit" class="btn btn-denim px-5">Buscar</button>
+                </div>
+
+                <label class="flex items-center gap-2 text-sm font-semibold">
+                    <span class="shrink-0 text-ink-soft">Ordenar</span>
+                    <select
+                        name="orden"
+                        data-auto-submit
+                        aria-label="Ordenar productos"
+                        class="input w-full md:w-48"
                     >
-                        {item.name}
-                    </a>
-                ))
-            }
-        </nav>
+                        <option value="" selected={sort === ''}>Más recientes</option>
+                        <option value="price_asc" selected={sort === 'price_asc'}>Menor precio</option>
+                        <option value="price_desc" selected={sort === 'price_desc'}>Mayor precio</option>
+                    </select>
+                </label>
+            </div>
+        </form>
+
+        <div class="mt-5 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+            <nav class="no-scrollbar flex items-center gap-2 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0" aria-label="Categorías">
+                <a
+                    href={filterHref({ categoria: '', page: null })}
+                    class:list={['btn min-h-10 shrink-0 px-4 py-1.5 text-sm', !category ? 'btn-denim' : 'btn-secondary']}
+                >
+                    Todo
+                </a>
+                {
+                    catalog.categories.map((item) => (
+                        <a
+                            href={filterHref({ categoria: item.slug, page: null })}
+                            class:list={['btn min-h-10 shrink-0 px-4 py-1.5 text-sm', category === item.slug ? 'btn-denim' : 'btn-secondary']}
+                        >
+                            {item.name}
+                        </a>
+                    ))
+                }
+            </nav>
+
+            <nav class="flex flex-wrap items-center gap-2" aria-label="Disponibilidad">
+                <a
+                    href={filterHref({ disponibilidad: '', page: null })}
+                    class:list={['inline-flex min-h-10 items-center border px-3 text-xs font-semibold transition-colors', available === '' ? 'border-ink bg-linen text-ink' : 'border-ink/20 text-ink-soft hover:border-ink hover:text-ink']}
+                >
+                    Todas
+                </a>
+                <a
+                    href={filterHref({ disponibilidad: 'stock', page: null })}
+                    class:list={['inline-flex min-h-10 items-center border px-3 text-xs font-semibold transition-colors', available === 'stock' ? 'border-moss bg-moss text-paper' : 'border-ink/20 text-ink-soft hover:border-moss hover:text-moss']}
+                >
+                    En stock
+                </a>
+                <a
+                    href={filterHref({ disponibilidad: 'order', page: null })}
+                    class:list={['inline-flex min-h-10 items-center border px-3 text-xs font-semibold transition-colors', available === 'order' ? 'border-ochre bg-ochre text-paper' : 'border-ink/20 text-ink-soft hover:border-ochre hover:text-ochre']}
+                >
+                    Por encargo
+                </a>
+            </nav>
+        </div>
 
         {
             catalog.products.length === 0 ? (
-                <div class="mt-16 max-w-xl">
+                <div class="mt-14 max-w-xl border border-ink/15 bg-paper p-8">
                     <p class="font-display text-2xl font-bold">No encontramos prendas{query ? ` con «${query}»` : ''}.</p>
-                    <p class="mt-2 text-ink-soft">Prueba con otra palabra o mira todo lo que hay.</p>
-                    <a href="/productos" class="btn btn-secondary mt-6">
-                        Ver todos los productos
-                    </a>
+                    <p class="mt-2 text-ink-soft">Prueba quitando algún filtro, buscando otra palabra o pregúntanos directo por WhatsApp.</p>
+                    <div class="mt-6 flex flex-wrap gap-3">
+                        <a href="/productos" class="btn btn-secondary">
+                            Ver todos los productos
+                        </a>
+                        {
+                            help && (
+                                <a href={help} target="_blank" rel="noreferrer" class="btn btn-whatsapp">
+                                    Preguntar por WhatsApp
+                                </a>
+                            )
+                        }
+                    </div>
                 </div>
             ) : (
                 <>
-                    <p class="mt-8 text-sm text-ink-soft">
-                        {catalog.page.total} producto{catalog.page.total === 1 ? '' : 's'}
-                    </p>
+                    <div class="mt-8 flex flex-wrap items-center justify-between gap-2 text-sm text-ink-soft">
+                        <p>
+                            {catalog.page.total} producto{catalog.page.total === 1 ? '' : 's'}
+                        </p>
+                        {
+                            hasFilters && (
+                                <a href="/productos" class="font-semibold text-thread-dark underline-offset-4 hover:underline">
+                                    Limpiar filtros
+                                </a>
+                            )
+                        }
+                    </div>
                     <div class="mt-4 grid gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                         {catalog.products.map((product, index) => (
                             <ProductCard product={product} index={Math.min(index, 8)} />
@@ -81,15 +233,15 @@ const pageHref = (target: number) => {
                     </div>
                     {
                         catalog.page.last > 1 && (
-                            <nav class="mt-12 flex items-center justify-center gap-2" aria-label="Páginas">
+                            <nav class="mt-12 flex flex-wrap items-center justify-center gap-2" aria-label="Páginas">
                                 {catalog.page.current > 1 && (
-                                    <a href={pageHref(catalog.page.current - 1)} class="btn btn-secondary px-4 py-1.5 text-sm">
+                                    <a href={filterHref({ page: catalog.page.current - 1 })} class="btn btn-secondary px-4 py-1.5 text-sm">
                                         Anterior
                                     </a>
                                 )}
                                 {Array.from({ length: catalog.page.last }, (_, index) => index + 1).map((number) => (
                                     <a
-                                        href={pageHref(number)}
+                                        href={filterHref({ page: number })}
                                         aria-current={number === catalog.page.current ? 'page' : undefined}
                                         class:list={['btn px-4 py-1.5 text-sm', number === catalog.page.current ? 'btn-denim' : 'btn-secondary']}
                                     >
@@ -97,7 +249,7 @@ const pageHref = (target: number) => {
                                     </a>
                                 ))}
                                 {catalog.page.current < catalog.page.last && (
-                                    <a href={pageHref(catalog.page.current + 1)} class="btn btn-secondary px-4 py-1.5 text-sm">
+                                    <a href={filterHref({ page: catalog.page.current + 1 })} class="btn btn-secondary px-4 py-1.5 text-sm">
                                         Siguiente
                                     </a>
                                 )}
@@ -109,3 +261,18 @@ const pageHref = (target: number) => {
         }
     </div>
 </Base>
+
+<script>
+    function bindCatalogFilters() {
+        const select = document.querySelector<HTMLSelectElement>('[data-catalog-filters] [data-auto-submit]');
+        if (!select || select.dataset.bound === '1') {
+            return;
+        }
+        select.dataset.bound = '1';
+        select.addEventListener('change', () => {
+            select.form?.requestSubmit();
+        });
+    }
+
+    document.addEventListener('astro:page-load', bindCatalogFilters);
+</script>

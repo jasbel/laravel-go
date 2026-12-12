@@ -40,6 +40,7 @@ type ProductForm struct {
 	Price         numeric.Decimal `json:"price"`
 	DozenPrice    numeric.Decimal `json:"dozen_price"`
 	Active        bool            `json:"active"`
+	OnOrder       bool            `json:"on_order"`
 	Variants      []VariantInput  `json:"variants"`
 	Images        []*web.Upload   `json:"images"`
 	RemovedImages []int64         `json:"removed_images"`
@@ -99,6 +100,7 @@ func Store(r *web.Request) *web.Response {
 		Price:       form.Price.Round(2),
 		DozenPrice:  form.DozenPrice.Round(2),
 		Active:      form.Active,
+		OnOrder:     form.OnOrder,
 	}
 
 	err = db.Transaction(r, func(ctx context.Context) error {
@@ -160,6 +162,7 @@ func Update(r *web.Request) *web.Response {
 		product.Price = form.Price.Round(2)
 		product.DozenPrice = form.DozenPrice.Round(2)
 		product.Active = form.Active
+		product.OnOrder = form.OnOrder
 		if form.Active {
 			product.Status = models.ProductPublished
 		}

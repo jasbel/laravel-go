@@ -19,12 +19,13 @@ import (
 // empty for the many customers who don't have one, and UserID, CI and City are
 // empty for the visitors who buy without an account, which the store allows.
 type Customer struct {
-	Name   string
-	Phone  string
-	Email  string
-	UserID *int64
-	CI     *string
-	City   *string
+	Name         string
+	Phone        string
+	Email        string
+	UserID       *int64
+	CI           *string
+	City         *string
+	DeliveryNote *string
 }
 
 // Line is one size of a product and how many the customer wants.
@@ -64,6 +65,7 @@ func PlaceOrder(ctx context.Context, customer Customer, basket Basket) (models.O
 		CustomerPhone: &phone,
 		CustomerCI:    customer.CI,
 		CustomerCity:  customer.City,
+		DeliveryNote:  customer.DeliveryNote,
 		Currency:      "BOB",
 		TokenHash:     tokenHash,
 	}

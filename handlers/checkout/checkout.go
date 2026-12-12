@@ -65,15 +65,17 @@ func (p *Pack) Rules() validation.Rules {
 }
 
 type PlaceOrder struct {
-	Customer Customer `json:"customer"`
-	Items    []Item   `json:"items"`
-	Packs    []Pack   `json:"packs"`
+	Customer     Customer `json:"customer"`
+	Items        []Item   `json:"items"`
+	Packs        []Pack   `json:"packs"`
+	DeliveryNote *string  `json:"delivery_note"`
 }
 
 func (f *PlaceOrder) Rules() validation.Rules {
 	return validation.For(f,
 		rule.Field(&f.Items, rule.Max(50)).Label("los productos"),
 		rule.Field(&f.Packs, rule.Max(20)).Label("los paquetes"),
+		rule.Field(&f.DeliveryNote, rules.MaxChars(500)).Label("la referencia de entrega"),
 	)
 }
 
@@ -100,9 +102,10 @@ func Store(r *web.Request) *web.Response {
 	}
 
 	customer := actions.Customer{
-		Name:  form.Customer.Name,
-		Phone: form.Customer.Phone,
-		City:  &form.Customer.City,
+		Name:         form.Customer.Name,
+		Phone:        form.Customer.Phone,
+		City:         &form.Customer.City,
+		DeliveryNote: form.DeliveryNote,
 	}
 	if form.Customer.Email != nil {
 		customer.Email = *form.Customer.Email

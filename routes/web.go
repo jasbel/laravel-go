@@ -9,6 +9,7 @@ import (
 	"go.laravel.com/web"
 
 	"app/backoffice"
+	"app/handlers/catalogs"
 	"app/handlers/categories"
 	"app/handlers/customerpasswords"
 	"app/handlers/customerprices"
@@ -82,6 +83,9 @@ func Web(route *routing.Router, cfg *config.Config) {
 		Update:  categories.Update,
 		Destroy: categories.Destroy,
 	})
+
+	// El catálogo que la tienda arma para mandar por WhatsApp.
+	staff.Get("/catalogs", catalogs.Index).Name("catalogs.index")
 
 	// Los precios sugeridos y los precios acordados con cada cliente mayorista.
 	staff.Resource("pricerules", routing.Resource{

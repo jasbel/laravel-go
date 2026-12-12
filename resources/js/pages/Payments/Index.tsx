@@ -1,6 +1,6 @@
 import { Link } from '@inertiajs/react';
 import AppLayout from '@/layouts/AppLayout';
-import { Badge, Cell, EmptyState, PageHeader, Row, Table, Thumb } from '@/components/ui';
+import { Badge, EmptyState, List, PageHeader, Tabs, Thumb, type Column } from '@/components/ui';
 import { useAsset, dateTime, money, orderCode, paymentStatus } from '@/lib/format';
 import type { Payment, PaymentStatus } from '@/types';
 
@@ -17,6 +17,77 @@ export default function Index({
 }) {
     const asset = useAsset();
 
+    const columns: Column<Payment>[] = [
+        {
+            label: '',
+            slot: 'media',
+            className: 'w-16',
+            cell: (payment) => {
+                const item = payment.order?.items?.[0];
+
+                return (
+                    <Thumb
+                        src={asset(item?.product?.images?.[0]?.path)}
+                        alt={item?.product_name ?? 'Pedido'}
+                        className="size-14 md:size-11"
+                    />
+                );
+            },
+        },
+        {
+            label: 'Pedido',
+            slot: 'title',
+            cell: (payment) => (
+                <Link
+                    href={`/payments/${payment.id}`}
+                    className="font-semibold text-thread-dark underline-offset-4 hover:underline"
+                >
+                    {orderCode(payment.order_id)}
+                </Link>
+            ),
+        },
+        {
+            label: 'Cliente',
+            cell: (payment) => (
+                <>
+                    <span className="block font-semibold text-ink">{payment.order?.customer_name}</span>
+                    <span className="block text-xs text-ink-soft">{dateTime(payment.created_at)}</span>
+                </>
+            ),
+        },
+        {
+            label: 'Monto',
+            slot: 'amount',
+            className: 'font-semibold tabular-nums',
+            cell: (payment) => money(payment.amount),
+        },
+        {
+            label: 'Estado',
+            slot: 'badge',
+            cell: (payment) => (
+                <Badge tone={paymentStatus[payment.status].tone}>{paymentStatus[payment.status].label}</Badge>
+            ),
+        },
+        {
+            label: 'Detalle',
+            className: 'max-w-xs',
+            cell: (payment) => <span className="line-clamp-2 block text-xs text-ink-soft">{detail(payment)}</span>,
+        },
+        {
+            label: '',
+            slot: 'actions',
+            className: 'text-right',
+            cell: (payment) => (
+                <Link
+                    href={`/payments/${payment.id}`}
+                    className="text-sm font-semibold text-thread-dark underline-offset-4 hover:underline"
+                >
+                    {payment.status === 'review' ? 'Revisar' : 'Ver'}
+                </Link>
+            ),
+        },
+    ];
+
     return (
         <AppLayout title="Verificaciones">
             <PageHeader
@@ -31,28 +102,14 @@ export default function Index({
                 </p>
             )}
 
-            <nav className="mb-4 flex flex-wrap gap-1 border-b border-ink/15" aria-label="Filtrar por estado">
-                {tabs.map((value) => {
-                    const active = value === status;
-
-                    return (
-                        <Link
-                            key={value}
-                            href={`/payments?status=${value}`}
-                            preserveScroll
-                            preserveState
-                            aria-current={active ? 'page' : undefined}
-                            className={`-mb-px border-b-2 px-4 py-2 text-sm font-semibold transition-colors ${
-                                active
-                                    ? 'border-thread text-thread-dark'
-                                    : 'border-transparent text-ink-soft hover:text-ink'
-                            }`}
-                        >
-                            {paymentStatus[value].label}
-                        </Link>
-                    );
-                })}
-            </nav>
+            <Tabs
+                label="Filtrar por estado"
+                items={tabs.map((value) => ({
+                    label: paymentStatus[value].label,
+                    href: `/payments?status=${value}`,
+                    active: value === status,
+                }))}
+            />
 
             {payments.length === 0 ? (
                 <div className="border border-dashed border-ink/30">
@@ -60,64 +117,24 @@ export default function Index({
                 </div>
             ) : (
                 <div className="border border-ink/15 bg-paper">
-                    <Table head={['Pedido', 'Cliente', 'Monto', 'Estado', 'Detalle', '']}>
-                        {payments.map((payment) => {
-                            const item = payment.order?.items?.[0];
-
-                            return (
-                                <Row key={payment.id}>
-                                    <Cell>
-                                        <div className="flex items-center gap-3">
-                                            <Thumb
-                                                src={asset(item?.product?.images?.[0]?.path)}
-                                                alt={item?.product_name ?? 'Pedido'}
-                                                className="size-11 shrink-0"
-                                            />
-                                            <Link
-                                                href={`/payments/${payment.id}`}
-                                                className="font-semibold text-thread-dark underline-offset-4 hover:underline"
-                                            >
-                                                {orderCode(payment.order_id)}
-                                            </Link>
-                                        </div>
-                                    </Cell>
-                                    <Cell>
-                                        <span className="block font-semibold">{payment.order?.customer_name}</span>
-                                        <span className="block text-xs text-ink-soft">
-                                            {dateTime(payment.created_at)}
-                                        </span>
-                                    </Cell>
-                                    <Cell className="font-semibold tabular-nums">{money(payment.amount)}</Cell>
-                                    <Cell>
-                                        <Badge tone={paymentStatus[payment.status].tone}>
-                                            {paymentStatus[payment.status].label}
-                                        </Badge>
-                                    </Cell>
-                                    <Cell className="max-w-xs">
-                                        <span className="line-clamp-2 block text-xs text-ink-soft">
-                                            {payment.status === 'review'
-                                                ? payment.review_reason
-                                                : payment.status === 'rejected'
-                                                  ? payment.rejection_reason
-                                                  : payment.status === 'paid'
-                                                    ? payment.paid_at && `Confirmado el ${dateTime(payment.paid_at)}`
-                                                    : paymentStatus[payment.status].hint}
-                                        </span>
-                                    </Cell>
-                                    <Cell className="text-right">
-                                        <Link
-                                            href={`/payments/${payment.id}`}
-                                            className="text-sm font-semibold text-thread-dark underline-offset-4 hover:underline"
-                                        >
-                                            {payment.status === 'review' ? 'Revisar' : 'Ver'}
-                                        </Link>
-                                    </Cell>
-                                </Row>
-                            );
-                        })}
-                    </Table>
+                    <List items={payments} columns={columns} itemKey={(payment) => payment.id} />
                 </div>
             )}
         </AppLayout>
     );
+}
+
+/** Por qué este pago está donde está, que es lo que se lee antes de abrirlo. */
+function detail(payment: Payment) {
+    if (payment.status === 'review') {
+        return payment.review_reason;
+    }
+    if (payment.status === 'rejected') {
+        return payment.rejection_reason;
+    }
+    if (payment.status === 'paid') {
+        return payment.paid_at && `Confirmado el ${dateTime(payment.paid_at)}`;
+    }
+
+    return paymentStatus[payment.status].hint;
 }

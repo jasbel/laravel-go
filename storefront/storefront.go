@@ -44,6 +44,7 @@ type ProductCard struct {
 	Image    *string         `json:"image"`
 	Category Category        `json:"category"`
 	InStock  bool            `json:"in_stock"`
+	OnOrder  bool            `json:"on_order"`
 	Sizes    []string        `json:"sizes"`
 }
 
@@ -74,6 +75,7 @@ func NewProductCard(ctx context.Context, product models.Product) ProductCard {
 		Price:   money(product.Price),
 		Image:   imageURL(ctx, product.Cover()),
 		InStock: product.Stock() > 0,
+		OnOrder: product.OnOrder,
 		Sizes:   product.Sizes(),
 	}
 	if product.Category != nil {
@@ -205,6 +207,8 @@ type Order struct {
 	CanRequestQR     bool               `json:"can_request_qr"`
 	CanUploadVoucher bool               `json:"can_upload_voucher"`
 	PlacedAt         time.Time          `json:"placed_at"`
+	// DeliveryNote es la zona o referencia opcional que el cliente dejó para el encuentro.
+	DeliveryNote *string `json:"delivery_note"`
 	// DeliveredAt le dice al cliente que su pedido ya está en sus manos, que es
 	// lo último que le pasa: la entrega es en persona y la marca la tienda.
 	DeliveredAt *time.Time `json:"delivered_at"`
@@ -221,15 +225,16 @@ func NewOrder(ctx context.Context, order models.Order) Order {
 	}
 
 	page := Order{
-		ID:          order.ID,
-		Code:        order.Code(),
-		Status:      order.Status,
-		Total:       money(order.Total),
-		Currency:    order.Currency,
-		Customer:    customer,
-		Items:       []Item{},
-		PlacedAt:    order.CreatedAt,
-		DeliveredAt: order.DeliveredAt,
+		ID:           order.ID,
+		Code:         order.Code(),
+		Status:       order.Status,
+		Total:        money(order.Total),
+		Currency:     order.Currency,
+		Customer:     customer,
+		Items:        []Item{},
+		PlacedAt:     order.CreatedAt,
+		DeliveryNote: order.DeliveryNote,
+		DeliveredAt:  order.DeliveredAt,
 	}
 
 	for _, item := range order.Items {

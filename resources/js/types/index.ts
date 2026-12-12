@@ -38,6 +38,8 @@ export type Product = {
     /** Lo que cuesta la docena surtida. «0» significa que el producto no se vende por mayor. */
     dozen_price: string;
     active: boolean;
+    /** Si está encendido, la vitrina permite encargarlo por WhatsApp cuando no hay stock. */
+    on_order: boolean;
     status: ProductStatus;
     created_at: string;
     updated_at: string;
@@ -140,6 +142,7 @@ export type Order = {
     customer_phone: string | null;
     customer_ci: string | null;
     customer_city: string | null;
+    delivery_note: string | null;
     total: string;
     currency: string;
     paid_at: string | null;

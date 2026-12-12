@@ -1,6 +1,7 @@
 import type {
     ButtonHTMLAttributes,
     InputHTMLAttributes,
+    Key,
     ReactNode,
     SelectHTMLAttributes,
     TextareaHTMLAttributes,
@@ -43,8 +44,12 @@ export function Button({
     href,
     ...props
 }: ButtonProps) {
+    // En el celular todo se toca con el pulgar, así que el botón nunca baja de
+    // los 44 px que se aciertan sin apuntar; en el escritorio vuelve a ser fino.
     const classes = `inline-flex items-center justify-center gap-2 border font-semibold transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50 ${
-        size === 'sm' ? 'px-3 py-1 text-xs' : 'px-4 py-2 text-sm'
+        size === 'sm'
+            ? 'min-h-9 px-3 py-1.5 text-xs md:min-h-0 md:py-1'
+            : 'min-h-11 px-4 py-2.5 text-sm md:min-h-0 md:py-2'
     } ${buttonVariants[variant]} ${className}`;
 
     if (href) {
@@ -89,8 +94,10 @@ export function Field({ label, error, hint, className = '', children }: FieldPro
     );
 }
 
+// El texto de 16 px es lo que evita que el navegador del celular haga zoom al
+// enfocar un campo y deje la pantalla descuadrada.
 const control =
-    'w-full border border-ink/20 bg-paper px-3 py-2 text-sm text-ink outline-none transition placeholder:text-ink-soft/60 focus:border-thread focus:ring-2 focus:ring-thread/20';
+    'w-full border border-ink/20 bg-paper px-3 py-2.5 text-base text-ink outline-none transition placeholder:text-ink-soft/60 focus:border-thread focus:ring-2 focus:ring-thread/20 md:py-2 md:text-sm';
 
 export function Input({ className = '', ...props }: InputHTMLAttributes<HTMLInputElement>) {
     return <input className={`${control} ${className}`} {...props} />;
@@ -118,12 +125,12 @@ export function Card({
     return (
         <section className={`border border-ink/15 bg-paper ${className}`}>
             {title && (
-                <header className="flex items-center justify-between gap-4 border-b border-ink/15 px-5 py-3">
+                <header className="flex items-center justify-between gap-4 border-b border-ink/15 px-4 py-3 md:px-5">
                     <h2 className="font-display text-lg font-semibold">{title}</h2>
                     {actions}
                 </header>
             )}
-            <div className="p-5">{children}</div>
+            <div className="p-4 md:p-5">{children}</div>
         </section>
     );
 }
@@ -138,12 +145,14 @@ export function PageHeader({
     actions?: ReactNode;
 }) {
     return (
-        <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+        <div className="mb-5 flex flex-wrap items-end justify-between gap-4 md:mb-6">
             <div>
-                <h1 className="font-display text-3xl font-bold tracking-tight">{title}</h1>
+                <h1 className="font-display text-2xl font-bold tracking-tight md:text-3xl">{title}</h1>
                 {description && <p className="mt-1 max-w-2xl text-sm text-ink-soft">{description}</p>}
             </div>
-            {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
+            {/* Las acciones de la cabecera son las que más se usan: en el celular
+                ocupan todo el ancho antes que apretarse en una esquina. */}
+            {actions && <div className="flex w-full flex-wrap gap-2 *:flex-1 sm:w-auto sm:*:flex-none">{actions}</div>}
         </div>
     );
 }
@@ -152,7 +161,7 @@ export function Stat({ label, value, to }: { label: string; value: ReactNode; to
     const body = (
         <>
             <span className="block text-xs font-semibold tracking-wider text-ink-soft uppercase">{label}</span>
-            <span className="mt-1 block font-display text-3xl font-bold tabular-nums">{value}</span>
+            <span className="mt-1 block font-display text-2xl font-bold tabular-nums md:text-3xl">{value}</span>
         </>
     );
 
@@ -193,29 +202,148 @@ export function Thumb({ src, alt, className = '' }: { src?: string | null; alt: 
     );
 }
 
-export function Table({ head, children }: { head: string[]; children: ReactNode }) {
+/** Dónde cae una columna cuando la fila se vuelve tarjeta en el celular. */
+type Slot = 'media' | 'title' | 'badge' | 'amount' | 'meta' | 'field' | 'actions' | 'none';
+
+export type Column<T> = {
+    label: string;
+    cell: (item: T) => ReactNode;
+    /** Por defecto, un dato más debajo del título. */
+    slot?: Slot;
+    /** Clases de la celda en la tabla del escritorio. */
+    className?: string;
+};
+
+/** Una lista que se administra con el pulgar: tarjetas en el celular y tabla en
+    el escritorio, declaradas una sola vez. */
+export function List<T>({ items, columns, itemKey }: { items: T[]; columns: Column<T>[]; itemKey: (item: T) => Key }) {
     return (
-        <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-                <thead>
-                    <tr className="border-b border-ink/20 text-xs font-semibold tracking-wider text-ink-soft uppercase">
-                        {head.map((label) => (
-                            <th key={label} className="px-4 py-2.5 font-semibold">
-                                {label}
-                            </th>
+        <>
+            <ul className="divide-y divide-ink/10 md:hidden">
+                {items.map((item) => (
+                    <li key={itemKey(item)}>
+                        <ItemCard item={item} columns={columns} />
+                    </li>
+                ))}
+            </ul>
+
+            <div className="hidden overflow-x-auto md:block">
+                <table className="w-full text-left text-sm">
+                    <thead>
+                        <tr className="border-b border-ink/20 text-xs font-semibold tracking-wider text-ink-soft uppercase">
+                            {columns.map((column, index) => (
+                                <th key={index} className="px-4 py-2.5 font-semibold">
+                                    {column.label}
+                                </th>
+                            ))}
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {items.map((item) => (
+                            <tr
+                                key={itemKey(item)}
+                                className="border-b border-ink/10 transition-colors last:border-0 hover:bg-linen/50"
+                            >
+                                {columns.map((column, index) => (
+                                    <td key={index} className={`px-4 py-3 align-middle ${column.className ?? ''}`}>
+                                        {column.cell(item)}
+                                    </td>
+                                ))}
+                            </tr>
                         ))}
-                    </tr>
-                </thead>
-                <tbody>{children}</tbody>
-            </table>
+                    </tbody>
+                </table>
+            </div>
+        </>
+    );
+}
+
+function ItemCard<T>({ item, columns }: { item: T; columns: Column<T>[] }) {
+    const inSlot = (slot: Slot) => columns.filter((column) => (column.slot ?? 'meta') === slot);
+    const [media] = inSlot('media');
+    const [title] = inSlot('title');
+    const amounts = inSlot('amount');
+    const badges = inSlot('badge');
+    const metas = inSlot('meta');
+    const fields = inSlot('field');
+    const actions = inSlot('actions');
+
+    return (
+        <div className="space-y-3 p-4">
+            <div className="flex items-start gap-3">
+                {media && <div className="shrink-0">{media.cell(item)}</div>}
+
+                <div className="min-w-0 flex-1">
+                    {title && <div className="font-semibold">{title.cell(item)}</div>}
+                    {metas.length > 0 && (
+                        <div className="mt-1 space-y-1 text-sm text-ink-soft">
+                            {metas.map((column, index) => (
+                                <div key={index}>{column.cell(item)}</div>
+                            ))}
+                        </div>
+                    )}
+                </div>
+
+                {(amounts.length > 0 || badges.length > 0) && (
+                    <div className="flex shrink-0 flex-col items-end gap-1.5 text-right">
+                        {amounts.map((column, index) => (
+                            <span key={index} className="font-display text-lg font-bold tabular-nums">
+                                {column.cell(item)}
+                            </span>
+                        ))}
+                        {badges.map((column, index) => (
+                            <span key={index}>{column.cell(item)}</span>
+                        ))}
+                    </div>
+                )}
+            </div>
+
+            {/* Lo que se edita en la fila lleva su rótulo: sin la cabecera de la
+                tabla, un campo suelto no dice qué guarda. */}
+            {fields.map((column, index) => (
+                <div key={index}>
+                    <span className="mb-1.5 block text-xs font-semibold tracking-wider text-ink-soft uppercase">
+                        {column.label}
+                    </span>
+                    {column.cell(item)}
+                </div>
+            ))}
+
+            {actions.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2">
+                    {actions.map((column, index) => (
+                        <span key={index}>{column.cell(item)}</span>
+                    ))}
+                </div>
+            )}
         </div>
     );
 }
 
-export function Row({ children }: { children: ReactNode }) {
-    return <tr className="border-b border-ink/10 transition-colors hover:bg-linen/50">{children}</tr>;
-}
-
-export function Cell({ children, className = '' }: { children?: ReactNode; className?: string }) {
-    return <td className={`px-4 py-3 align-middle ${className}`}>{children}</td>;
+/** Los filtros de una lista: una fila que se desliza en el celular y se acomoda
+    en varias líneas en el escritorio. */
+export function Tabs({ label, items }: { label: string; items: { href: string; label: string; active: boolean }[] }) {
+    return (
+        <nav
+            aria-label={label}
+            className="no-scrollbar -mx-4 mb-4 flex gap-1 overflow-x-auto border-b border-ink/15 px-4 md:mx-0 md:flex-wrap md:px-0"
+        >
+            {items.map((item) => (
+                <Link
+                    key={item.href}
+                    href={item.href}
+                    preserveScroll
+                    preserveState
+                    aria-current={item.active ? 'page' : undefined}
+                    className={`-mb-px shrink-0 border-b-2 px-4 py-3 text-sm font-semibold transition-colors md:py-2 ${
+                        item.active
+                            ? 'border-thread text-thread-dark'
+                            : 'border-transparent text-ink-soft hover:text-ink'
+                    }`}
+                >
+                    {item.label}
+                </Link>
+            ))}
+        </nav>
+    );
 }

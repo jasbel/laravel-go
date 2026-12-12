@@ -4,15 +4,14 @@ import AppLayout from '@/layouts/AppLayout';
 import {
     Button,
     Card,
-    Cell,
     EmptyState,
     Field,
     Input,
+    List,
     PageHeader,
-    Row,
     Select,
-    Table,
     useConfirm,
+    type Column,
 } from '@/components/ui';
 import { money } from '@/lib/format';
 import type { CustomerPrice, Product, User } from '@/types';
@@ -23,6 +22,68 @@ export default function Index({ prices, customers, products }: Props) {
     const { props } = usePage();
     const confirmDestroy = useConfirm('¿Quitar este precio? El cliente vuelve al precio del producto.');
     const problem = Object.values(props.errors)[0];
+
+    const columns: Column<CustomerPrice>[] = [
+        {
+            label: 'Cliente',
+            slot: 'title',
+            cell: (price) => (
+                <>
+                    {price.user?.name ?? `Cliente ${price.user_id}`}
+                    <span className="block text-xs font-normal text-ink-soft">{price.user?.email}</span>
+                </>
+            ),
+        },
+        {
+            label: 'Producto',
+            cell: (price) => (
+                <>
+                    {price.product?.name ?? `Producto ${price.product_id}`}
+                    {price.product && (
+                        <span className="block text-xs text-ink-soft">
+                            Docena del producto: {money(price.product.dozen_price)}
+                        </span>
+                    )}
+                </>
+            ),
+        },
+        {
+            label: 'Su docena (Bs)',
+            slot: 'field',
+            cell: (price) => (
+                <Form action={`/customerprices/${price.id}`} method="put">
+                    {({ processing }) => (
+                        <div className="flex items-center gap-2">
+                            <Input
+                                name="dozen_price"
+                                inputMode="decimal"
+                                defaultValue={price.dozen_price}
+                                aria-label={`Precio por docena de ${price.user?.name ?? 'el cliente'}`}
+                                className="max-w-32"
+                            />
+                            <Button type="submit" size="sm" disabled={processing}>
+                                Guardar
+                            </Button>
+                        </div>
+                    )}
+                </Form>
+            ),
+        },
+        {
+            label: '',
+            slot: 'actions',
+            className: 'text-right',
+            cell: (price) => (
+                <Form action={`/customerprices/${price.id}`} method="delete" onBefore={confirmDestroy}>
+                    {({ processing }) => (
+                        <Button type="submit" size="sm" variant="danger" disabled={processing}>
+                            Quitar
+                        </Button>
+                    )}
+                </Form>
+            ),
+        },
+    ];
 
     return (
         <AppLayout title="Precios por cliente">
@@ -97,57 +158,7 @@ export default function Index({ prices, customers, products }: Props) {
                 </div>
             ) : (
                 <div className="border border-ink/15 bg-paper">
-                    <Table head={['Cliente', 'Producto', 'Su docena (Bs)', '']}>
-                        {prices.map((price) => (
-                            <Row key={price.id}>
-                                <Cell>
-                                    <span className="font-semibold">
-                                        {price.user?.name ?? `Cliente ${price.user_id}`}
-                                    </span>
-                                    <span className="block text-xs text-ink-soft">{price.user?.email}</span>
-                                </Cell>
-                                <Cell>
-                                    <span>{price.product?.name ?? `Producto ${price.product_id}`}</span>
-                                    {price.product && (
-                                        <span className="block text-xs text-ink-soft">
-                                            Docena del producto: {money(price.product.dozen_price)}
-                                        </span>
-                                    )}
-                                </Cell>
-                                <Cell>
-                                    <Form action={`/customerprices/${price.id}`} method="put">
-                                        {({ processing }) => (
-                                            <div className="flex items-center gap-2">
-                                                <Input
-                                                    name="dozen_price"
-                                                    inputMode="decimal"
-                                                    defaultValue={price.dozen_price}
-                                                    aria-label={`Precio por docena de ${price.user?.name ?? 'el cliente'}`}
-                                                    className="max-w-28"
-                                                />
-                                                <Button type="submit" size="sm" disabled={processing}>
-                                                    Guardar
-                                                </Button>
-                                            </div>
-                                        )}
-                                    </Form>
-                                </Cell>
-                                <Cell className="text-right">
-                                    <Form
-                                        action={`/customerprices/${price.id}`}
-                                        method="delete"
-                                        onBefore={confirmDestroy}
-                                    >
-                                        {({ processing }) => (
-                                            <Button type="submit" size="sm" variant="danger" disabled={processing}>
-                                                Quitar
-                                            </Button>
-                                        )}
-                                    </Form>
-                                </Cell>
-                            </Row>
-                        ))}
-                    </Table>
+                    <List items={prices} columns={columns} itemKey={(price) => price.id} />
                 </div>
             )}
         </AppLayout>

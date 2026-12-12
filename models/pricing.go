@@ -91,6 +91,29 @@ type PriceRule struct {
 	Category *Category `json:"category,omitzero" model:"belongs_to"`
 }
 
+// DefaultPriceRules son los precios sugeridos con los que la tienda carga: la
+// prenda infantil, de la 2 a la 8, y la juvenil, de la 10 a la 14. Valen para
+// cualquier categoría; el panel puede agregar reglas más específicas.
+func DefaultPriceRules() []PriceRule {
+	infantFrom, infantTo := "2", "8"
+	teenFrom, teenTo := "10", "14"
+
+	return []PriceRule{
+		{
+			FromSize:   &infantFrom,
+			ToSize:     &infantTo,
+			UnitPrice:  numeric.MustParse("90.00"),
+			DozenPrice: numeric.MustParse("730.00"),
+		},
+		{
+			FromSize:   &teenFrom,
+			ToSize:     &teenTo,
+			UnitPrice:  numeric.MustParse("120.00"),
+			DozenPrice: numeric.MustParse("830.00"),
+		},
+	}
+}
+
 // Un CustomerPrice es el precio de docena que un cliente concreto paga por un
 // producto: unos pagan al contado y otros tardan, así que el mayoreo se
 // acuerda cliente por cliente.

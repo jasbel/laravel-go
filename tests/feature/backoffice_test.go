@@ -259,3 +259,45 @@ func TestASlugFitsAURL(t *testing.T) {
 		t.Errorf("got slug %q", created.Slug)
 	}
 }
+
+func TestAnAdministratorMarksAProductAsOnOrder(t *testing.T) {
+	client := tests.New(t, laraveltest.FakeDisk("public"))
+	user := admin(client)
+	category := client.Create(factories.Category)
+
+	client.ActingAs(&user).Upload("/products", url.Values{
+		"name":               {"Camisa a pedido"},
+		"category_id":        {strconv.FormatInt(category.ID, 10)},
+		"price":              {"180.00"},
+		"active":             {"on"},
+		"on_order":           {"on"},
+		"variants[0][size]":  {"M"},
+		"variants[0][stock]": {"0"},
+	}, image("front.png")).AssertRedirectContains("/edit")
+
+	created, err := model.Query[models.Product]().WhereEq("name", "Camisa a pedido").First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !created.OnOrder {
+		t.Fatalf("expected product to be marked on_order")
+	}
+
+	client.ActingAs(&user).Upload(fmt.Sprintf("/products/%d", created.ID), url.Values{
+		"_method":            {"PUT"},
+		"name":               {"Camisa a pedido"},
+		"category_id":        {strconv.FormatInt(category.ID, 10)},
+		"price":              {"180.00"},
+		"active":             {"on"},
+		"variants[0][size]":  {"M"},
+		"variants[0][stock]": {"0"},
+	}).AssertRedirectContains("/edit")
+
+	updated, err := model.Find[models.Product](client.Context(), created.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if updated.OnOrder {
+		t.Fatalf("expected on_order to clear when unchecked")
+	}
+}

@@ -4,7 +4,7 @@ import Placeholder from '../components/Placeholder.astro';
 import ProductCard from '../components/ProductCard.astro';
 import { api } from '../lib/api';
 import { ApiError } from '../lib/errors';
-import { asset } from '../lib/format';
+import { asset, whatsappLink } from '../lib/format';
 import type { Catalog } from '../lib/types';
 
 let catalog: Catalog;
@@ -17,12 +17,42 @@ try {
     return Astro.rewrite('/503');
 }
 
-const featured = catalog.products.filter((product) => product.in_stock).slice(0, 4);
+const featured = catalog.products.filter((product) => product.in_stock || product.on_order).slice(0, 4);
 const [first, second] = featured;
+const help = whatsappLink('Hola, estoy viendo la tienda y quiero hacer una consulta.');
+
+// Los tres pasos de la compra, cada uno con su icono y sus dos tonos.
+const steps = [
+    {
+        title: 'Elige y confirma',
+        text: 'Agrega camisas o poleras al carrito y deja tu nombre y tu WhatsApp. El stock queda apartado para ti.',
+        icon: 'M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.3 2.3c-.6.6-.2 1.7.7 1.7H17m0 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4Zm-8 2a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z',
+        from: 'var(--color-thread)',
+        to: 'var(--color-ochre)',
+    },
+    {
+        title: 'Escanea el QR',
+        text: 'Paga el monto exacto desde la app de cualquier banco. El QR sirve por 15 minutos.',
+        icon: 'M4 4h6v6H4V4Zm10 0h6v6h-6V4ZM4 14h6v6H4v-6Zm10 3h3m0 0v3m0-3h3v-3h-6v3Z',
+        from: 'var(--color-moss)',
+        to: 'var(--color-denim)',
+    },
+    {
+        title: 'Verificamos tu pago',
+        text: 'Consultamos al banco en segundos. Si algo no cuadra, revisamos tu comprobante a mano.',
+        icon: 'M9 12.5 11.5 15 16 9.5M12 3l7.5 3.4V12c0 4.3-3 7.6-7.5 9-4.5-1.4-7.5-4.7-7.5-9V6.4L12 3Z',
+        from: 'var(--color-denim)',
+        to: 'var(--color-thread)',
+    },
+];
 ---
 
 <Base title="Camisas y poleras" categories={catalog.categories}>
-    <section class="mx-auto max-w-7xl px-6 pt-12 pb-20 lg:grid lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:items-center lg:gap-12">
+    <section
+        class="relative isolate mx-auto max-w-7xl px-6 pt-10 pb-16 sm:pt-12 sm:pb-20 lg:grid lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:items-center lg:gap-12"
+    >
+        <span class="blob top-10 -left-10 h-40 w-60" style="--blob-from: var(--color-thread); --blob-to: var(--color-ochre)"></span>
+        <span class="blob top-72 right-0 hidden h-40 w-64 sm:block" style="--blob-from: var(--color-ochre); --blob-to: var(--color-moss)"></span>
         <div>
             <p class="tag reveal text-thread-dark">Taller textil · Bolivia</p>
             <h1 class="reveal mt-6 font-display text-[clamp(3rem,8.5vw,7.5rem)] leading-[0.9] font-extrabold tracking-[-0.035em]" style="--i: 1">
@@ -31,11 +61,21 @@ const [first, second] = featured;
                 que la moda.
             </h1>
             <p class="reveal mt-6 max-w-lg text-lg text-ink-soft" style="--i: 2">
-                Camisas de algodón y poleras de corte bueno. Pagas con QR desde la app de tu banco y verificamos tu pago antes de preparar el pedido.
+                Camisas de algodón y poleras de corte bueno, directo de nuestro taller. Pagas con QR desde la app de tu banco y coordinamos tu entrega en persona.
             </p>
             <div class="reveal mt-8 flex flex-wrap gap-3" style="--i: 3">
-                <a href="/productos" class="btn btn-primary">Ver la tienda</a>
-                <a href="#como-pagas" class="btn btn-secondary">Cómo pagas con QR</a>
+                <a href="/productos" class="cbutton w-full sm:w-auto">Ver la tienda</a>
+                {
+                    help && (
+                        <a href={help} target="_blank" rel="noreferrer" class="btn btn-whatsapp w-full sm:w-auto">
+                            <svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"></path>
+                            </svg>
+                            Escríbenos por WhatsApp
+                        </a>
+                    )
+                }
+                <a href="#como-pagas" class="cbutton cbutton-ghost w-full sm:w-auto">Cómo pagas con QR</a>
             </div>
         </div>
 
@@ -72,9 +112,10 @@ const [first, second] = featured;
         </div>
     </section>
 
-    <section class="mx-auto max-w-7xl px-6 py-20">
+    <section class="relative isolate mx-auto max-w-7xl px-6 py-20">
+        <span class="blob top-40 left-1/2 hidden h-48 w-72 md:block" style="--blob-from: var(--color-moss); --blob-to: var(--color-thread)"></span>
         <div class="flex flex-wrap items-end justify-between gap-4">
-            <h2 class="font-display text-4xl font-extrabold tracking-tight">Novedades</h2>
+            <h2 class="ctitle font-display text-4xl font-extrabold tracking-tight">Novedades</h2>
             <a href="/productos" class="text-sm font-semibold text-thread-dark underline-offset-4 hover:underline">Ver todo →</a>
         </div>
         <div class="mt-8 grid gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-4">
@@ -85,28 +126,39 @@ const [first, second] = featured;
     </section>
 
     <section id="como-pagas" class="seam mx-auto max-w-7xl px-6 py-20">
-        <h2 class="font-display text-4xl font-extrabold tracking-tight">Cómo pagas</h2>
+        <h2 class="ctitle font-display text-4xl font-extrabold tracking-tight">Cómo pagas</h2>
         <p class="mt-2 max-w-2xl text-ink-soft">Sin tarjeta y sin registrarte. Solo tu app de banco.</p>
         <p class="mt-1 max-w-2xl text-ink-soft">
             Después te escribimos por WhatsApp para coordinar la entrega.
-            <a href="/entregas" class="font-semibold underline underline-offset-4 hover:text-thread-dark">Mira cómo entregamos</a>.
+            <a href="/entregas" class="font-semibold underline underline-offset-4 hover:text-thread-dark">Mira cómo entregamos</a>
+            {' · '}
+            <a href="/nosotros" class="font-semibold underline underline-offset-4 hover:text-thread-dark">Conoce el taller</a>.
         </p>
         <ol class="mt-10 grid gap-6 md:grid-cols-3">
-            <li class="reveal border border-ink/15 bg-paper p-6" style="--i: 0">
-                <span class="font-display text-5xl font-extrabold text-thread">01</span>
-                <h3 class="mt-3 font-display text-xl font-bold">Elige y confirma</h3>
-                <p class="mt-1 text-sm text-ink-soft">Agrega camisas o poleras al carrito y deja tu nombre y tu WhatsApp. El stock queda apartado para ti.</p>
-            </li>
-            <li class="reveal border border-ink/15 bg-paper p-6" style="--i: 1">
-                <span class="font-display text-5xl font-extrabold text-thread">02</span>
-                <h3 class="mt-3 font-display text-xl font-bold">Escanea el QR</h3>
-                <p class="mt-1 text-sm text-ink-soft">Paga el monto exacto desde la app de cualquier banco. El QR sirve por 15 minutos.</p>
-            </li>
-            <li class="reveal border border-ink/15 bg-paper p-6" style="--i: 2">
-                <span class="font-display text-5xl font-extrabold text-thread">03</span>
-                <h3 class="mt-3 font-display text-xl font-bold">Verificamos tu pago</h3>
-                <p class="mt-1 text-sm text-ink-soft">Consultamos al banco en segundos. Si algo no cuadra, revisamos tu comprobante a mano.</p>
-            </li>
+            {
+                steps.map((step, index) => (
+                    <li class="group reveal" style={`--i: ${index}`}>
+                        <div class="card-soft h-full p-6">
+                            <span class="step-icon" style={`--step-from: ${step.from}; --step-to: ${step.to}`} aria-hidden="true">
+                                <svg
+                                    class="h-8 w-8"
+                                    viewBox="0 0 24 24"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    stroke-width="2"
+                                    stroke-linecap="round"
+                                    stroke-linejoin="round"
+                                >
+                                    <path d={step.icon} />
+                                </svg>
+                            </span>
+                            <p class="mt-5 font-display text-sm font-extrabold tracking-[0.2em] text-thread">0{index + 1}</p>
+                            <h3 class="mt-1 font-display text-xl font-bold transition-colors group-hover:text-thread-dark">{step.title}</h3>
+                            <p class="mt-2 text-sm text-ink-soft">{step.text}</p>
+                        </div>
+                    </li>
+                ))
+            }
         </ol>
     </section>
 </Base>

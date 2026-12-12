@@ -28,6 +28,7 @@ type ProductDetails struct {
 	Price       numeric.Decimal
 	DozenPrice  numeric.Decimal
 	Active      bool
+	OnOrder     bool
 	Sizes       []Size
 }
 
@@ -52,6 +53,7 @@ func PublishProduct(ctx context.Context, product *models.Product, details Produc
 		product.Price = details.Price.Round(2)
 		product.DozenPrice = details.DozenPrice.Round(2)
 		product.Active = details.Active
+		product.OnOrder = details.OnOrder
 		product.Status = models.ProductPublished
 
 		if err := model.Save(ctx, product); err != nil {

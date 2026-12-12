@@ -95,40 +95,15 @@ func presets(ctx context.Context) error {
 	return model.InsertMany(ctx, chips)
 }
 
-// prices deja los precios sugeridos con los que la tienda carga de verdad: la
-// camisa infantil de la 2 a la 8, y la juvenil que cuesta algo más.
+// prices deja los precios sugeridos con los que la tienda carga: la prenda
+// infantil y la juvenil.
 func prices(ctx context.Context) error {
 	exists, err := model.Query[models.PriceRule]().Exists(ctx)
 	if err != nil || exists {
 		return err
 	}
 
-	shirts, err := model.Query[models.Category]().WhereEq("name", "Camisas").First(ctx)
-	if err != nil {
-		return err
-	}
-
-	nasdix := "Nasdix"
-	infant, juvenile := "2", "8"
-	teenFrom, teenTo := "10", "14"
-
-	return model.InsertMany(ctx, []models.PriceRule{
-		{
-			CategoryID: &shirts.ID,
-			Keyword:    &nasdix,
-			FromSize:   &infant,
-			ToSize:     &juvenile,
-			UnitPrice:  numeric.MustParse("70.00"),
-			DozenPrice: numeric.MustParse("500.00"),
-		},
-		{
-			CategoryID: &shirts.ID,
-			FromSize:   &teenFrom,
-			ToSize:     &teenTo,
-			UnitPrice:  numeric.MustParse("85.00"),
-			DozenPrice: numeric.MustParse("620.00"),
-		},
-	})
+	return model.InsertMany(ctx, models.DefaultPriceRules())
 }
 
 func newCategory(ctx context.Context, name string) (models.Category, error) {
@@ -151,7 +126,6 @@ func newProduct(ctx context.Context, category models.Category, name, price, doze
 	}
 
 	return model.CreateManyRelated(ctx, &product, "variants", []models.ProductVariant{
-		{Size: "Añero", Stock: 12},
 		{Size: "0", Stock: 12},
 		{Size: "2", Stock: 24},
 		{Size: "4", Stock: 24},

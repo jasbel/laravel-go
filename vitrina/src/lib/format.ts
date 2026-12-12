@@ -40,6 +40,21 @@ export function whatsappLink(message: string): string | null {
     return number ? `https://wa.me/${number}?text=${encodeURIComponent(message)}` : null;
 }
 
+export type SocialLink = { kind: 'facebook' | 'tiktok' | 'instagram'; label: string; href: string };
+
+/** Redes de la tienda configuradas al compilar; las vacías se omiten sin ruido. */
+export function socialLinks(): SocialLink[] {
+    const candidates: { kind: SocialLink['kind']; label: string; raw?: string }[] = [
+        { kind: 'facebook', label: 'Facebook', raw: import.meta.env.PUBLIC_STORE_FACEBOOK },
+        { kind: 'tiktok', label: 'TikTok', raw: import.meta.env.PUBLIC_STORE_TIKTOK },
+        { kind: 'instagram', label: 'Instagram', raw: import.meta.env.PUBLIC_STORE_INSTAGRAM },
+    ];
+
+    return candidates
+        .map((item) => ({ kind: item.kind, label: item.label, href: item.raw?.trim() ?? '' }))
+        .filter((item) => /^https?:\/\//.test(item.href));
+}
+
 export const paymentLabels: Record<Payment['status'], string> = {
     pending: 'Esperando tu pago',
     review: 'Comprobante en revisión',

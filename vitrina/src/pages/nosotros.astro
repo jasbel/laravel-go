@@ -1,0 +1,132 @@
+---
+import Base from '../layouts/Base.astro';
+import { socialLinks, whatsappLink } from '../lib/format';
+
+const storeName = import.meta.env.PUBLIC_STORE_NAME ?? 'Hilo';
+const help = whatsappLink('Hola, quiero conocer más sobre el taller y sus prendas.');
+const wholesaleHelp = whatsappLink('Hola, quiero consultar por precios al por mayor / docenas.');
+const socials = socialLinks();
+---
+
+<Base
+    title="Sobre nosotros"
+    description={`Conoce ${storeName}: confección directa del taller, sin intermediarios, con pagos por QR y entregas en persona en La Paz y Potosí.`}
+>
+    <div class="mx-auto max-w-5xl px-6 py-12">
+        <section>
+            <p class="tag reveal text-thread-dark">Sobre nosotros · Bolivia</p>
+            <h1 class="reveal mt-5 font-display text-4xl leading-[0.95] font-extrabold tracking-tight sm:text-6xl" style="--i: 1">
+                Del taller directo<br />
+                a tus manos<span class="text-thread">.</span>
+            </h1>
+            <p class="reveal mt-6 max-w-2xl text-lg text-ink-soft" style="--i: 2">
+                En <strong class="text-ink">{storeName}</strong> confeccionamos camisas y poleras con tela buena y corte prolijo, pensadas para durar más que una sola temporada. Vendemos directo desde nuestro taller, sin intermediarios y con trato personal por WhatsApp.
+            </p>
+        </section>
+
+        <section class="mt-14 grid gap-6 md:grid-cols-3">
+            <article class="reveal border border-ink/15 bg-paper p-6" style="--i: 1">
+                <p class="tag text-thread-dark">Directo del taller</p>
+                <h2 class="mt-4 font-display text-2xl font-bold">Sin intermediarios</h2>
+                <p class="mt-2 text-sm text-ink-soft">
+                    Al comprar directo a quienes cortan y cosen cada prenda, obtienes precios justos tanto por unidad como al por mayor.
+                </p>
+            </article>
+
+            <article class="reveal border border-ink/15 bg-paper p-6" style="--i: 2">
+                <p class="tag text-moss">Pago seguro</p>
+                <h2 class="mt-4 font-display text-2xl font-bold">QR desde tu banco</h2>
+                <p class="mt-2 text-sm text-ink-soft">
+                    No necesitas tarjeta de crédito ni cuentas complicadas. Pagas con QR o transferencia desde la app de tu banco y verificamos tu pago antes de preparar el pedido.
+                </p>
+            </article>
+
+            <article class="reveal border border-ink/15 bg-paper p-6" style="--i: 3">
+                <p class="tag text-denim">Entrega en mano</p>
+                <h2 class="mt-4 font-display text-2xl font-bold">La Paz y Potosí</h2>
+                <p class="mt-2 text-sm text-ink-soft">
+                    Entregamos en persona en nuestros viajes. Te escribimos por WhatsApp para acordar lugar y hora, y revisas tus prendas al recibirlas.
+                </p>
+            </article>
+        </section>
+
+        <section class="seam mt-16 pt-12">
+            <h2 class="font-display text-3xl font-extrabold tracking-tight">Cómo trabajamos</h2>
+            <p class="mt-2 max-w-2xl text-ink-soft">Todo el proceso está pensado para que puedas comprar desde tu celular sin complicaciones.</p>
+
+            <ol class="mt-8 grid gap-5 sm:grid-cols-2">
+                <li class="border border-ink/15 bg-paper p-6">
+                    <span class="font-display text-4xl font-extrabold text-thread">01</span>
+                    <h3 class="mt-2 font-display text-xl font-bold">Eliges tus prendas</h3>
+                    <p class="mt-1 text-sm text-ink-soft">
+                        Explora el catálogo, elige tus tallas o consúltanos por WhatsApp si tienes alguna duda sobre medidas o modelos por encargo.
+                    </p>
+                </li>
+                <li class="border border-ink/15 bg-paper p-6">
+                    <span class="font-display text-4xl font-extrabold text-thread">02</span>
+                    <h3 class="mt-2 font-display text-xl font-bold">Dejas tu WhatsApp y ciudad</h3>
+                    <p class="mt-1 text-sm text-ink-soft">
+                        No hace falta crear cuenta para comprar por unidad. Solo necesitamos tu nombre, WhatsApp y la ciudad donde recibes el pedido.
+                    </p>
+                </li>
+                <li class="border border-ink/15 bg-paper p-6">
+                    <span class="font-display text-4xl font-extrabold text-thread">03</span>
+                    <h3 class="mt-2 font-display text-xl font-bold">Pagas con QR o transferencia</h3>
+                    <p class="mt-1 text-sm text-ink-soft">
+                        Escaneas el QR desde tu banco o envías la foto de tu comprobante. Confirmamos el pago y apartamos tus prendas.
+                    </p>
+                </li>
+                <li class="border border-ink/15 bg-paper p-6">
+                    <span class="font-display text-4xl font-extrabold text-thread">04</span>
+                    <h3 class="mt-2 font-display text-xl font-bold">Coordinamos y entregamos</h3>
+                    <p class="mt-1 text-sm text-ink-soft">
+                        Te avisamos por WhatsApp la fecha del viaje y acordamos el encuentro.{' '}
+                        <a href="/entregas" class="font-semibold text-thread-dark underline underline-offset-4">Ver detalles de entrega</a>.
+                    </p>
+                </li>
+            </ol>
+        </section>
+
+        <section class="mt-16 border border-ink/15 bg-linen/70 p-8 sm:p-10">
+            <p class="tag text-denim">Compras al por mayor</p>
+            <h2 class="mt-4 font-display text-3xl font-extrabold tracking-tight">¿Compras por docena para tu negocio?</h2>
+            <p class="mt-3 max-w-2xl text-ink-soft">
+                Si vendes ropa o compras al por mayor, crea tu cuenta para armar cuartos, medias o docenas surtidas entre las tallas disponibles con precios especiales del taller.
+            </p>
+            <div class="mt-6 flex flex-wrap gap-3">
+                <a href="/cuenta/registro" class="btn btn-denim w-full sm:w-auto">Crear cuenta mayorista</a>
+                {
+                    wholesaleHelp && (
+                        <a href={wholesaleHelp} target="_blank" rel="noreferrer" class="btn btn-whatsapp w-full sm:w-auto">
+                            Consultar precios por docena
+                        </a>
+                    )
+                }
+            </div>
+        </section>
+
+        <section class="seam mt-16 pt-12">
+            <h2 class="font-display text-3xl font-extrabold tracking-tight">¿Tienes preguntas?</h2>
+            <p class="mt-2 max-w-xl text-ink-soft">
+                Escríbenos directo por WhatsApp si necesitas ayuda con una talla, un pedido por encargo o las fechas de entrega.
+            </p>
+            <div class="mt-6 flex flex-wrap gap-3">
+                {
+                    help && (
+                        <a href={help} target="_blank" rel="noreferrer" class="btn btn-whatsapp w-full sm:w-auto">
+                            Escríbenos por WhatsApp
+                        </a>
+                    )
+                }
+                <a href="/productos" class="btn btn-primary w-full sm:w-auto">Ver el catálogo</a>
+                {
+                    socials.map((social) => (
+                        <a href={social.href} target="_blank" rel="noreferrer" class="btn btn-secondary w-full sm:w-auto">
+                            Síguenos en {social.label} ↗
+                        </a>
+                    ))
+                }
+            </div>
+        </section>
+    </div>
+</Base>

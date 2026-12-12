@@ -1,5 +1,6 @@
 ---
 import { api } from '../lib/api';
+import { whatsappLink } from '../lib/format';
 import type { Category } from '../lib/types';
 import AccountBadge from './react/AccountBadge';
 import CartBadge from './react/CartBadge';
@@ -10,6 +11,7 @@ const path = Astro.url.pathname;
 const storeName = import.meta.env.PUBLIC_STORE_NAME ?? 'Hilo';
 const query = Astro.url.searchParams.get('q') ?? '';
 const activeCategory = Astro.url.searchParams.get('categoria');
+const help = whatsappLink('Hola, tengo una consulta sobre la tienda.');
 
 let categories: Category[] = Astro.props.categories ?? [];
 
@@ -21,24 +23,28 @@ if (!Astro.props.categories) {
     }
 }
 
-const isCurrent = (href: string) => (href === '/productos' ? path === '/productos' && !activeCategory : false);
+const isAllProducts = path === '/productos' && !activeCategory;
+const isAbout = path === '/nosotros';
+const isDelivery = path === '/entregas';
+const showCategoryStrip = categories.length > 0 && (path === '/' || path === '/productos' || path.startsWith('/productos/'));
 ---
 
-<div class="relative z-10">
+<div class="relative z-30">
     <p class="bg-denim px-4 py-1.5 text-center text-xs font-semibold tracking-wide text-paper/90">
-        Pagas con QR desde la app de tu banco · Verificamos tu pago antes de preparar el pedido
+        <span class="sm:hidden">Pagas con QR · Entregas en La Paz y Potosí</span>
+        <span class="hidden sm:inline">Pagas con QR desde la app de tu banco · Verificamos tu pago antes de preparar el pedido</span>
     </p>
-    <header class="seam sticky top-0 z-30 border-b border-ink/15 bg-paper/90 backdrop-blur">
-        <div class="mx-auto flex max-w-7xl flex-wrap items-center gap-x-6 gap-y-3 px-6 py-3">
-            <a href="/" class="font-display text-3xl font-extrabold tracking-tight" aria-label={`${storeName}, inicio`}>
+    <header class="seam sticky top-0 z-30 border-b border-ink/15 bg-paper/95 backdrop-blur">
+        <div class="mx-auto flex max-w-7xl items-center gap-x-5 px-4 py-2.5 sm:px-6 md:py-3">
+            <a href="/" class="font-display text-2xl font-extrabold tracking-tight sm:text-3xl" aria-label={`${storeName}, inicio`}>
                 {storeName}<span class="text-thread">.</span>
             </a>
 
-            <nav class="flex flex-wrap items-center gap-1 text-sm font-semibold" aria-label="Categorías">
+            <nav class="hidden items-center gap-1 text-sm font-semibold md:flex" aria-label="Navegación">
                 <a
                     href="/productos"
-                    aria-current={isCurrent('/productos') ? 'page' : undefined}
-                    class:list={['px-3 py-1.5 transition-colors hover:text-thread-dark', isCurrent('/productos') && 'text-thread-dark underline decoration-thread underline-offset-8']}
+                    aria-current={isAllProducts ? 'page' : undefined}
+                    class:list={['px-2.5 py-1.5 transition-colors hover:text-thread-dark', isAllProducts && 'text-thread-dark underline decoration-thread underline-offset-8']}
                 >
                     Todo
                 </a>
@@ -48,7 +54,7 @@ const isCurrent = (href: string) => (href === '/productos' ? path === '/producto
                             href={`/productos?categoria=${category.slug}`}
                             aria-current={activeCategory === category.slug ? 'page' : undefined}
                             class:list={[
-                                'px-3 py-1.5 transition-colors hover:text-thread-dark',
+                                'px-2.5 py-1.5 transition-colors hover:text-thread-dark',
                                 activeCategory === category.slug && 'text-thread-dark underline decoration-thread underline-offset-8',
                             ]}
                         >
@@ -56,29 +62,151 @@ const isCurrent = (href: string) => (href === '/productos' ? path === '/producto
                         </a>
                     ))
                 }
+                <a
+                    href="/nosotros"
+                    aria-current={isAbout ? 'page' : undefined}
+                    class:list={['px-2.5 py-1.5 transition-colors hover:text-thread-dark', isAbout && 'text-thread-dark underline decoration-thread underline-offset-8']}
+                >
+                    Nosotros
+                </a>
+                <a
+                    href="/entregas"
+                    aria-current={isDelivery ? 'page' : undefined}
+                    class:list={['hidden px-2.5 py-1.5 transition-colors hover:text-thread-dark lg:inline-block', isDelivery && 'text-thread-dark underline decoration-thread underline-offset-8']}
+                >
+                    Entregas
+                </a>
             </nav>
 
-            <form action="/productos" method="get" role="search" class="relative w-full sm:ml-auto sm:w-64">
+            <form action="/productos" method="get" role="search" class="relative ml-auto hidden w-56 md:block lg:w-64">
                 <svg class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-ink-soft" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                     <circle cx="11" cy="11" r="7"></circle>
                     <path d="m20 20-3.5-3.5"></path>
                 </svg>
-                <input class="input pl-9" type="search" name="q" value={query} placeholder="Buscar…" aria-label="Buscar productos" />
+                <input class="input min-h-10 py-2 pl-9 text-sm" type="search" name="q" value={query} placeholder="Buscar…" aria-label="Buscar productos" />
             </form>
 
-            <a href="/pedidos" class="text-sm font-semibold underline-offset-4 hover:text-thread-dark hover:underline">Mis pedidos</a>
+            <div class="hidden items-center gap-4 md:flex">
+                <a href="/pedidos" class="text-sm font-semibold underline-offset-4 hover:text-thread-dark hover:underline">Mis pedidos</a>
+                <AccountBadge client:load />
+                <a href="/carrito" class="btn btn-secondary min-h-10 gap-2 px-4 py-2 text-sm" aria-label="Ver carrito">
+                    <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"></path>
+                        <path d="M3 6h18"></path>
+                        <path d="M16 10a4 4 0 0 1-8 0"></path>
+                    </svg>
+                    <CartBadge client:load />
+                </a>
+            </div>
 
-            <AccountBadge client:load />
-
-
-            <a href="/carrito" class="btn btn-secondary gap-2 px-4" aria-label="Ver carrito">
-                <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"></path>
-                    <path d="M3 6h18"></path>
-                    <path d="M16 10a4 4 0 0 1-8 0"></path>
-                </svg>
-                <CartBadge client:load />
-            </a>
+            <div class="ml-auto flex items-center gap-1 md:hidden">
+                <button
+                    type="button"
+                    data-mobile-search-toggle
+                    aria-expanded="false"
+                    aria-controls="mobile-header-search"
+                    aria-label="Buscar prendas"
+                    class="flex size-11 items-center justify-center text-ink transition-colors hover:bg-linen"
+                >
+                    <svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                        <circle cx="11" cy="11" r="7"></circle>
+                        <path d="m20 20-3.5-3.5"></path>
+                    </svg>
+                </button>
+                {
+                    help && (
+                        <a
+                            href={help}
+                            target="_blank"
+                            rel="noreferrer"
+                            aria-label="Escribir por WhatsApp"
+                            class="flex size-11 items-center justify-center text-moss transition-colors hover:bg-linen"
+                        >
+                            <svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"></path>
+                            </svg>
+                        </a>
+                    )
+                }
+            </div>
         </div>
+
+        <form
+            id="mobile-header-search"
+            action="/productos"
+            method="get"
+            role="search"
+            hidden
+            class="border-t border-ink/10 px-4 py-2.5 md:hidden"
+        >
+            <div class="flex gap-2">
+                <input
+                    data-mobile-search-input
+                    class="input flex-1"
+                    type="search"
+                    name="q"
+                    value={query}
+                    placeholder="Buscar camisas, poleras…"
+                    aria-label="Buscar productos"
+                />
+                <button type="submit" class="btn btn-denim px-4">Buscar</button>
+            </div>
+        </form>
     </header>
+
+    {
+        showCategoryStrip && (
+            <nav
+                aria-label="Categorías"
+                class="no-scrollbar flex items-center gap-2 overflow-x-auto border-b border-ink/10 bg-paper px-4 py-2.5 md:hidden"
+            >
+                <a
+                    href="/productos"
+                    aria-current={isAllProducts ? 'page' : undefined}
+                    class:list={[
+                        'inline-flex min-h-10 shrink-0 items-center border px-3.5 text-sm font-semibold transition-colors',
+                        isAllProducts ? 'border-denim bg-denim text-paper' : 'border-ink/20 bg-paper text-ink hover:bg-linen',
+                    ]}
+                >
+                    Todo
+                </a>
+                {categories.map((category) => (
+                    <a
+                        href={`/productos?categoria=${category.slug}`}
+                        aria-current={activeCategory === category.slug ? 'page' : undefined}
+                        class:list={[
+                            'inline-flex min-h-10 shrink-0 items-center border px-3.5 text-sm font-semibold transition-colors',
+                            activeCategory === category.slug ? 'border-denim bg-denim text-paper' : 'border-ink/20 bg-paper text-ink hover:bg-linen',
+                        ]}
+                    >
+                        {category.name}
+                    </a>
+                ))}
+            </nav>
+        )
+    }
 </div>
+
+<script>
+    function bindHeaderSearch() {
+        const toggle = document.querySelector<HTMLButtonElement>('[data-mobile-search-toggle]');
+        const form = document.getElementById('mobile-header-search');
+        const input = form?.querySelector<HTMLInputElement>('[data-mobile-search-input]');
+
+        if (!toggle || !form || toggle.dataset.bound === '1') {
+            return;
+        }
+        toggle.dataset.bound = '1';
+
+        toggle.addEventListener('click', () => {
+            const nextOpen = form.hidden;
+            form.hidden = !nextOpen;
+            toggle.setAttribute('aria-expanded', String(nextOpen));
+            if (nextOpen) {
+                input?.focus();
+            }
+        });
+    }
+
+    document.addEventListener('astro:page-load', bindHeaderSearch);
+</script>

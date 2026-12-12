@@ -1,9 +1,11 @@
-import type { ReactNode } from 'react';
+import { useEffect, useState, type ComponentType, type ReactNode } from 'react';
 import { Form, Head, Link, usePage } from '@inertiajs/react';
 import {
+    BookOpen,
     Coins,
     LayoutDashboard,
     LogOut,
+    MoreHorizontal,
     Package,
     QrCode,
     ShieldCheck,
@@ -11,24 +13,57 @@ import {
     Spool,
     Tag,
     Users,
+    X,
 } from 'lucide-react';
 
-const nav = [
+type Destination = { href: string; label: string; icon: ComponentType<{ className?: string }> };
+
+/** Lo que se atiende todos los días va en la barra de abajo del celular; el
+    resto, que se configura una vez, vive en «Más». */
+const daily: Destination[] = [
     { href: '/', label: 'Panel', icon: LayoutDashboard },
+    { href: '/orders', label: 'Pedidos', icon: ShoppingBag },
     { href: '/products', label: 'Productos', icon: Package },
+    { href: '/payments?status=review', label: 'Verificar', icon: ShieldCheck },
+];
+
+const setup: Destination[] = [
+    { href: '/catalogs', label: 'Catálogo', icon: BookOpen },
     { href: '/categories', label: 'Categorías', icon: Tag },
     { href: '/pricerules', label: 'Precios', icon: Coins },
     { href: '/customerprices', label: 'Mayoristas', icon: Users },
-    { href: '/orders', label: 'Pedidos', icon: ShoppingBag },
-    { href: '/payments?status=review', label: 'Verificaciones', icon: ShieldCheck },
     { href: '/paymentmethods', label: 'Formas de pago', icon: QrCode },
 ];
+
+const nav = [...daily, ...setup];
+
+/** Un destino está activo si la pantalla cuelga de él: /products/3/edit es Productos. */
+function matches(href: string, path: string): boolean {
+    const target = href.split('?')[0];
+
+    return target === '/' ? path === '/' : path === target || path.startsWith(`${target}/`);
+}
 
 export default function AppLayout({ title, children }: { title: string; children: ReactNode }) {
     const { url, props } = usePage();
     const user = props.auth.user;
     const path = url.split('?')[0];
     const toast = props.flash?.toast;
+    const [menu, setMenu] = useState(false);
+    const inSetup = setup.some((destination) => matches(destination.href, path));
+
+    // La hoja de «Más» tapa la pantalla: se cierra con Escape como cualquier
+    // diálogo, y al navegar la página se desmonta con ella abierta.
+    useEffect(() => {
+        if (!menu) {
+            return;
+        }
+
+        const close = (event: KeyboardEvent) => event.key === 'Escape' && setMenu(false);
+        document.addEventListener('keydown', close);
+
+        return () => document.removeEventListener('keydown', close);
+    }, [menu]);
 
     return (
         <div className="grain flex min-h-screen flex-col md:flex-row">
@@ -47,7 +82,7 @@ export default function AppLayout({ title, children }: { title: string; children
 
                 <nav className="flex-1 space-y-1 px-3 py-5">
                     {nav.map(({ href, label, icon: Icon }) => {
-                        const active = href === path;
+                        const active = matches(href, path);
 
                         return (
                             <Link
@@ -88,47 +123,13 @@ export default function AppLayout({ title, children }: { title: string; children
                 </div>
             </aside>
 
-            <header className="sticky top-0 z-20 bg-denim text-paper md:hidden">
-                <div className="flex items-center justify-between gap-3 px-4 py-3">
-                    <span className="flex items-center gap-2">
-                        <Spool className="size-4" aria-hidden />
-                        <span className="font-display text-lg font-bold leading-none">Hilo</span>
-                    </span>
-                    <Form action="/logout" method="post">
-                        {({ processing }) => (
-                            <button
-                                type="submit"
-                                disabled={processing}
-                                className="flex size-8 items-center justify-center border border-paper/20 text-paper/70"
-                                aria-label="Cerrar sesión"
-                            >
-                                <LogOut className="size-4" aria-hidden />
-                            </button>
-                        )}
-                    </Form>
-                </div>
-                <nav className="flex gap-1 overflow-x-auto px-2 pb-2">
-                    {nav.map(({ href, label, icon: Icon }) => {
-                        const active = href === path;
-
-                        return (
-                            <Link
-                                key={href}
-                                href={href}
-                                aria-current={active ? 'page' : undefined}
-                                className={`flex shrink-0 items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold ${
-                                    active ? 'bg-paper text-denim' : 'text-paper/70'
-                                }`}
-                            >
-                                <Icon className="size-3.5" aria-hidden />
-                                {label}
-                            </Link>
-                        );
-                    })}
-                </nav>
+            <header className="sticky top-0 z-20 flex items-center gap-3 bg-denim px-4 py-3 text-paper md:hidden">
+                <Spool className="size-5 shrink-0" aria-hidden />
+                <span className="min-w-0 flex-1 truncate font-display text-lg font-bold leading-none">{title}</span>
+                <span className="shrink-0 text-[11px] tracking-[0.18em] text-paper/50 uppercase">Hilo</span>
             </header>
 
-            <main className="relative z-10 min-w-0 flex-1 px-4 py-6 md:px-8 md:py-8">
+            <main className="relative z-10 min-w-0 flex-1 px-4 pt-5 pb-28 md:px-8 md:py-8">
                 <div className="mx-auto max-w-6xl">
                     {toast && (
                         <div
@@ -141,6 +142,121 @@ export default function AppLayout({ title, children }: { title: string; children
                     {children}
                 </div>
             </main>
+
+            {menu && (
+                <div className="fixed inset-0 z-30 md:hidden">
+                    <button
+                        type="button"
+                        aria-label="Cerrar el menú"
+                        onClick={() => setMenu(false)}
+                        className="absolute inset-0 bg-denim-deep/60"
+                    />
+                    <div
+                        role="dialog"
+                        aria-modal="true"
+                        aria-label="Más secciones"
+                        className="absolute inset-x-0 bottom-0 max-h-[85vh] overflow-y-auto border-t border-ink/15 bg-paper pb-[env(safe-area-inset-bottom)]"
+                    >
+                        <div className="flex items-center justify-between gap-3 border-b border-ink/15 px-4 py-3">
+                            <span className="font-display text-lg font-bold">Más secciones</span>
+                            <button
+                                type="button"
+                                onClick={() => setMenu(false)}
+                                aria-label="Cerrar el menú"
+                                className="flex size-11 items-center justify-center text-ink-soft"
+                            >
+                                <X className="size-5" aria-hidden />
+                            </button>
+                        </div>
+
+                        <nav className="p-2">
+                            {setup.map(({ href, label, icon: Icon }) => {
+                                const active = matches(href, path);
+
+                                return (
+                                    <Link
+                                        key={href}
+                                        href={href}
+                                        onClick={() => setMenu(false)}
+                                        aria-current={active ? 'page' : undefined}
+                                        className={`flex items-center gap-3 px-3 py-3.5 font-semibold ${
+                                            active ? 'bg-linen text-thread-dark' : 'text-ink'
+                                        }`}
+                                    >
+                                        <Icon className="size-5 shrink-0 text-ink-soft" aria-hidden />
+                                        {label}
+                                    </Link>
+                                );
+                            })}
+                        </nav>
+
+                        <div className="flex items-center justify-between gap-3 border-t border-ink/15 px-4 py-4">
+                            {user && (
+                                <span className="min-w-0">
+                                    <span className="block truncate text-sm font-semibold">{user.name}</span>
+                                    <span className="block truncate text-xs text-ink-soft">{user.email}</span>
+                                </span>
+                            )}
+                            <Form action="/logout" method="post">
+                                {({ processing }) => (
+                                    <button
+                                        type="submit"
+                                        disabled={processing}
+                                        className="flex min-h-11 items-center gap-2 border border-ink/25 px-4 text-sm font-semibold text-ink"
+                                    >
+                                        <LogOut className="size-4" aria-hidden />
+                                        Salir
+                                    </button>
+                                )}
+                            </Form>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            <nav
+                aria-label="Navegación principal"
+                className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 border-t border-paper/10 bg-denim pb-[env(safe-area-inset-bottom)] text-paper md:hidden"
+            >
+                {daily.map(({ href, label, icon: Icon }) => {
+                    const active = matches(href, path);
+
+                    return (
+                        <Link
+                            key={href}
+                            href={href}
+                            onClick={() => setMenu(false)}
+                            aria-current={active ? 'page' : undefined}
+                            className={`flex flex-col items-center gap-1 py-2.5 text-[11px] font-semibold ${
+                                active ? 'text-paper' : 'text-paper/55'
+                            }`}
+                        >
+                            <Icon className="size-5" aria-hidden />
+                            {label}
+                            <span
+                                className={`block h-0.5 w-6 ${active ? 'bg-thread' : 'bg-transparent'}`}
+                                aria-hidden
+                            />
+                        </Link>
+                    );
+                })}
+
+                <button
+                    type="button"
+                    onClick={() => setMenu(true)}
+                    aria-expanded={menu}
+                    className={`flex flex-col items-center gap-1 py-2.5 text-[11px] font-semibold ${
+                        inSetup || menu ? 'text-paper' : 'text-paper/55'
+                    }`}
+                >
+                    <MoreHorizontal className="size-5" aria-hidden />
+                    Más
+                    <span
+                        className={`block h-0.5 w-6 ${inSetup && !menu ? 'bg-thread' : 'bg-transparent'}`}
+                        aria-hidden
+                    />
+                </button>
+            </nav>
         </div>
     );
 }

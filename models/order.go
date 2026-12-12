@@ -29,6 +29,7 @@ type Order struct {
 	CustomerPhone *string         `json:"customer_phone"`
 	CustomerCI    *string         `json:"customer_ci" db:"customer_ci"`
 	CustomerCity  *string         `json:"customer_city"`
+	DeliveryNote  *string         `json:"delivery_note"`
 	Total         numeric.Decimal `json:"total"`
 	Currency      string          `json:"currency"`
 	TokenHash     string          `json:"-"`

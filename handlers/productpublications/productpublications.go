@@ -38,6 +38,7 @@ type Publication struct {
 	Price       numeric.Decimal `json:"price"`
 	DozenPrice  numeric.Decimal `json:"dozen_price"`
 	Active      bool            `json:"active"`
+	OnOrder     bool            `json:"on_order"`
 	Sizes       []SizeInput     `json:"sizes"`
 }
 
@@ -81,6 +82,7 @@ func Store(r *web.Request) *web.Response {
 		Price:       form.Price,
 		DozenPrice:  form.DozenPrice,
 		Active:      form.Active,
+		OnOrder:     form.OnOrder,
 		Sizes:       sizesOf(form.Sizes),
 	}
 	if err := actions.PublishProduct(r, &draft, details); err != nil {

@@ -78,14 +78,25 @@ export default function Checkout({ cities }: { cities: string[] }) {
                     units: pack.units,
                     sizes: pack.sizes.map((size) => ({ variant_id: size.variantId, quantity: size.quantity })),
                 })),
+                delivery_note: text(data, 'delivery_note') || undefined,
             });
 
             rememberOrder(placed.order, placed.token);
             cart.clear();
             window.location.assign(`/pago/${placed.order.id}?token=${encodeURIComponent(placed.token)}`);
         } catch (error) {
-            setProblem(problemOf(error, 'No pudimos registrar tu pedido. Vuelve a intentar.', 'customer.'));
+            const next = problemOf(error, 'No pudimos registrar tu pedido. Vuelve a intentar.', 'customer.');
+            setProblem(next);
             setSending(false);
+
+            const firstField = Object.keys(next.fields)[0];
+            const target = firstField ? form.current?.querySelector<HTMLElement>(`[name="${firstField}"]`) : null;
+            if (target) {
+                target.focus({ preventScroll: false });
+                target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            } else {
+                form.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
         }
     }
 
@@ -142,6 +153,21 @@ export default function Checkout({ cities }: { cities: string[] }) {
                     />
                     <CityField cities={cities} error={problem.fields.city} value={customer?.city ?? ''} />
                     <p className="-mt-2 text-xs text-ink-soft">Ahí te entregamos tu pedido. Te escribimos por WhatsApp para acordar el lugar.</p>
+                    <Field
+                        label="Zona o referencia de entrega"
+                        name="delivery_note"
+                        optional
+                        error={problem.fields.delivery_note}
+                        hint="Por ejemplo, tu zona, una plaza cercana o en qué horario puedes recibir."
+                    >
+                        <textarea
+                            className="input min-h-24 resize-y"
+                            name="delivery_note"
+                            rows={2}
+                            maxLength={500}
+                            placeholder="Ej: Zona Sur, cerca de la plaza o disponible por la tarde"
+                        />
+                    </Field>
                     <Field
                         label="Correo"
                         name="email"
