@@ -63,7 +63,7 @@ func (f *ProductForm) Rules() validation.Rules {
 }
 
 func Index(r *web.Request) *web.Response {
-	products, err := model.Query[models.Product]().Scope(models.WithGallery).Latest("created_at").Get(r)
+	products, err := model.Query[models.Product]().Scope(models.Apparel).Scope(models.WithGallery).Latest("created_at").Get(r)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -93,6 +93,7 @@ func Store(r *web.Request) *web.Response {
 	}
 
 	product := models.Product{
+		Section:     models.SectionApparel,
 		CategoryID:  form.CategoryID,
 		Name:        form.Name,
 		Slug:        form.Slug,
@@ -125,7 +126,7 @@ func Store(r *web.Request) *web.Response {
 }
 
 func Edit(r *web.Request) *web.Response {
-	product, err := model.Query[models.Product]().Scope(models.WithGallery).FromRoute(r, "product")
+	product, err := model.Query[models.Product]().Scope(models.Apparel).Scope(models.WithGallery).FromRoute(r, "product")
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -134,7 +135,7 @@ func Edit(r *web.Request) *web.Response {
 }
 
 func Update(r *web.Request) *web.Response {
-	product, err := model.Query[models.Product]().Scope(models.WithGallery).FromRoute(r, "product")
+	product, err := model.Query[models.Product]().Scope(models.Apparel).Scope(models.WithGallery).FromRoute(r, "product")
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -200,7 +201,7 @@ func Update(r *web.Request) *web.Response {
 }
 
 func Destroy(r *web.Request) *web.Response {
-	product, err := model.Query[models.Product]().With("images").FromRoute(r, "product")
+	product, err := model.Query[models.Product]().Scope(models.Apparel).With("images").FromRoute(r, "product")
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -218,7 +219,7 @@ func Destroy(r *web.Request) *web.Response {
 }
 
 func renderForm(r *web.Request, product *models.Product) *web.Response {
-	categories, err := model.Query[models.Category]().OrderBy("name").Get(r)
+	categories, err := model.Query[models.Category]().Scope(models.ApparelCategories).OrderBy("name").Get(r)
 	if err != nil {
 		return web.Fail(err)
 	}

@@ -1,14 +1,41 @@
 import { Form, Link, usePage } from '@inertiajs/react';
+import { HandCoins } from 'lucide-react';
 import AppLayout from '@/layouts/AppLayout';
-import { Badge, Button, Card, List, PageHeader, Thumb, useConfirm, type Column } from '@/components/ui';
-import { useAsset, dateTime, money, orderCode, orderStatus, paymentStatus, whatsapp, type Asset } from '@/lib/format';
-import type { Order, OrderItem } from '@/types';
+import {
+    Badge,
+    Button,
+    Card,
+    Field,
+    Input,
+    List,
+    PageHeader,
+    Select,
+    Textarea,
+    Thumb,
+    useConfirm,
+    type Column,
+} from '@/components/ui';
+import {
+    useAsset,
+    balanceOf,
+    dateTime,
+    money,
+    orderCode,
+    orderState,
+    paymentKind,
+    paymentStatus,
+    whatsapp,
+    type Asset,
+} from '@/lib/format';
+import type { Order, OrderItem, PaymentMethod } from '@/types';
 
-export default function Show({ order }: { order: Order }) {
+export default function Show({ order, paymentMethods }: { order: Order; paymentMethods: PaymentMethod[] }) {
     const asset = useAsset();
     const { storefront } = usePage().props;
+    const balance = balanceOf(order);
+    const surplus = Math.max(0, Number(order.paid_amount) - Number(order.total));
     const confirmCancel = useConfirm(
-        '¿Cancelar el pedido? El stock vuelve a estar disponible y el cliente ya no podrá pagarlo.',
+        '¿Cancelar el pedido? El stock vuelve a estar disponible, el cliente ya no podrá pagarlo y su saldo deja de contar como deuda.',
     );
     const confirmUndo = useConfirm('¿Deshacer la entrega? El pedido vuelve a la lista de los que faltan llevar.');
     const items = order.items ?? [];
@@ -25,7 +52,7 @@ export default function Show({ order }: { order: Order }) {
                 actions={
                     <>
                         <Button href="/orders">Volver a pedidos</Button>
-                        {order.status === 'paid' && !order.delivered_at && (
+                        {order.status !== 'cancelled' && !order.delivered_at && (
                             <Form action={`/orders/${order.id}/delivery`} method="post">
                                 {({ processing }) => (
                                     <Button type="submit" variant="primary" disabled={processing}>
@@ -48,7 +75,8 @@ export default function Show({ order }: { order: Order }) {
             />
 
             <div className="mb-6 flex flex-wrap items-center gap-3">
-                <Badge tone={orderStatus[order.status].tone}>{orderStatus[order.status].label}</Badge>
+                <Badge tone={orderState(order).tone}>{orderState(order).label}</Badge>
+                {order.kind === 'carryover' && <Badge tone="ochre">Deuda anterior</Badge>}
                 {payments[0] && (
                     <Badge tone={paymentStatus[payments[0].status].tone}>
                         Pago: {paymentStatus[payments[0].status].label}
@@ -65,13 +93,38 @@ export default function Show({ order }: { order: Order }) {
             </div>
 
             <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-                <Card title="Productos" className="min-w-0">
-                    <div className="-mx-4 -mt-4 md:m-0">
-                        <List items={items} columns={lines(asset)} itemKey={(item) => item.id} />
-                    </div>
-                    <div className="mt-4 flex items-baseline justify-between gap-4 border-t border-ink/15 pt-4">
-                        <span className="text-sm text-ink-soft">Total del pedido</span>
-                        <span className="font-display text-2xl font-bold tabular-nums">{money(order.total)}</span>
+                <Card title={order.kind === 'carryover' ? 'Deuda anterior' : 'Productos'} className="min-w-0">
+                    {order.kind === 'carryover' ? (
+                        <p className="text-sm text-ink-soft">
+                            Deuda cargada a mano, de antes del sistema. No tiene prendas que entregar: solo el saldo que
+                            falta cobrar.
+                            {order.delivery_note && <span className="mt-2 block text-ink">{order.delivery_note}</span>}
+                        </p>
+                    ) : (
+                        <div className="-mx-4 -mt-4 md:m-0">
+                            <List items={items} columns={lines(asset)} itemKey={(item) => item.id} />
+                        </div>
+                    )}
+                    <div className="mt-4 grid gap-2 border-t border-ink/15 pt-4 text-sm">
+                        <div className="flex items-baseline justify-between gap-4">
+                            <span className="text-ink-soft">Total del pedido</span>
+                            <span className="font-semibold tabular-nums">{money(order.total)}</span>
+                        </div>
+                        <div className="flex items-baseline justify-between gap-4">
+                            <span className="text-ink-soft">Abonado</span>
+                            <span className="font-semibold tabular-nums">{money(order.paid_amount)}</span>
+                        </div>
+                        <div className="flex items-baseline justify-between gap-4 border-t border-ink/15 pt-2">
+                            <span className="text-ink-soft">
+                                {order.status === 'cancelled' ? 'Saldo (cancelado)' : 'Saldo por cobrar'}
+                            </span>
+                            <span className="font-display text-2xl font-bold tabular-nums">{money(balance)}</span>
+                        </div>
+                        {surplus > 0 && (
+                            <p className="border-l-2 border-thread bg-thread/8 px-3 py-2 text-xs">
+                                El cliente pagó {money(surplus)} de más. Habría que devolverlo.
+                            </p>
+                        )}
                     </div>
                 </Card>
 
@@ -91,7 +144,7 @@ export default function Show({ order }: { order: Order }) {
                                 )}
                             </div>
                         )}
-                        {order.delivery_note && (
+                        {order.delivery_note && order.kind !== 'carryover' && (
                             <p className="mt-3 border-l-2 border-thread bg-linen/70 px-3 py-2 text-sm text-ink">
                                 <span className="block text-xs font-semibold tracking-wider text-ink-soft uppercase">
                                     Aclaración del cliente
@@ -169,9 +222,75 @@ export default function Show({ order }: { order: Order }) {
                         </dl>
                     </Card>
 
-                    <Card title="Pagos">
+                    {balance > 0 && order.status !== 'cancelled' && (
+                        <Card title="Registrar un abono">
+                            <p className="mb-4 text-sm text-ink-soft">
+                                La plata que cobraste en mano o en efectivo. Queda cobrada al instante, sin pasar por
+                                revisión: la estás anotando vos. Falta {money(balance)}.
+                            </p>
+
+                            <Form
+                                key={order.paid_amount}
+                                action={`/orders/${order.id}/payments`}
+                                method="post"
+                                resetOnSuccess
+                            >
+                                {({ errors, processing }) => (
+                                    <div className="grid gap-4">
+                                        <Field label="Cuánto cobraste" error={errors.amount}>
+                                            <Input
+                                                type="number"
+                                                name="amount"
+                                                min="0.01"
+                                                max={balance}
+                                                step="0.01"
+                                                inputMode="decimal"
+                                                defaultValue={balance}
+                                                required
+                                            />
+                                        </Field>
+
+                                        {paymentMethods.length > 0 && (
+                                            <Field
+                                                label="A dónde entró"
+                                                error={errors.payment_method_id}
+                                                hint="Déjalo en efectivo si te pagó en mano."
+                                            >
+                                                <Select name="payment_method_id" defaultValue="">
+                                                    <option value="">Efectivo o en mano</option>
+                                                    {paymentMethods.map((method) => (
+                                                        <option key={method.id} value={method.id}>
+                                                            {method.bank} · {method.holder}
+                                                        </option>
+                                                    ))}
+                                                </Select>
+                                            </Field>
+                                        )}
+
+                                        <Field label="Nota" error={errors.note} hint="Opcional. Dónde y cómo te pagó.">
+                                            <Textarea
+                                                name="note"
+                                                rows={2}
+                                                maxLength={200}
+                                                placeholder="Ej: Me pagó en el viaje a La Paz"
+                                            />
+                                        </Field>
+
+                                        <div>
+                                            <Button type="submit" variant="primary" disabled={processing}>
+                                                <HandCoins className="size-4" aria-hidden />
+                                                {processing ? 'Anotando…' : 'Anotar el abono'}
+                                            </Button>
+                                        </div>
+                                    </div>
+                                )}
+                            </Form>
+                        </Card>
+                    )}
+
+                    <Card title="Abonos">
                         {payments.length === 0 ? (
-                            <p className="text-sm text-ink-soft">El cliente todavía no inició ningún pago.</p>
+                            <p className="text-sm text-ink-soft">El cliente todavía no abonó nada.</p>
                         ) : (
                             <ol className="space-y-3">
                                 {payments.map((payment) => (
@@ -182,7 +301,12 @@ export default function Show({ order }: { order: Order }) {
                                             </Badge>
                                             <span className="font-semibold tabular-nums">{money(payment.amount)}</span>
                                         </div>
-                                        <p className="mt-2 text-xs text-ink-soft">{dateTime(payment.created_at)}</p>
+                                        <p className="mt-2 text-xs text-ink-soft">
+                                            {paymentKind[payment.kind]} ·{' '}
+                                            {dateTime(payment.paid_at ?? payment.created_at)}
+                                            {payment.payment_method && ` · ${payment.payment_method.bank}`}
+                                        </p>
+                                        {payment.voucher_note && <p className="mt-1 text-sm">{payment.voucher_note}</p>}
                                         {payment.review_reason && (
                                             <p className="mt-1 text-sm">{payment.review_reason}</p>
                                         )}
@@ -191,12 +315,14 @@ export default function Show({ order }: { order: Order }) {
                                                 Motivo: {payment.rejection_reason}
                                             </p>
                                         )}
-                                        <Link
-                                            href={`/payments/${payment.id}`}
-                                            className="mt-2 inline-block text-sm font-semibold text-thread-dark underline-offset-4 hover:underline"
-                                        >
-                                            Revisar pago
-                                        </Link>
+                                        {payment.status !== 'paid' && (
+                                            <Link
+                                                href={`/payments/${payment.id}`}
+                                                className="mt-2 inline-block text-sm font-semibold text-thread-dark underline-offset-4 hover:underline"
+                                            >
+                                                Revisar pago
+                                            </Link>
+                                        )}
                                     </li>
                                 ))}
                             </ol>
@@ -256,16 +382,24 @@ function lines(asset: Asset): Column<OrderItem>[] {
     ];
 }
 
-/** En qué está la entrega, que es lo último que le falta a una venta. */
+/** En qué está la entrega, que es lo último que le falta a una venta. Un pedido
+    con saldo se entrega igual: el cliente paga el resto después. */
 function deliveryNote(order: Order): string {
+    const balance = balanceOf(order);
+
     if (order.status === 'cancelled') {
         return 'El pedido se canceló: no hay nada que entregar.';
     }
     if (order.delivered_at) {
-        return `Entregado el ${dateTime(order.delivered_at)}.`;
+        return balance > 0
+            ? `Entregado el ${dateTime(order.delivered_at)}, con ${money(balance)} por cobrar.`
+            : `Entregado el ${dateTime(order.delivered_at)}.`;
     }
-    if (order.status === 'paid') {
+    if (balance === 0) {
         return `Pagado y pendiente de entrega${where(order)}. Escríbele para coordinar el horario.`;
+    }
+    if (Number(order.paid_amount) > 0) {
+        return `Abonó ${money(order.paid_amount)} y debe ${money(balance)}. Puedes entregarlo y cobrarle el saldo después.`;
     }
 
     return 'Falta el pago. El stock sigue reservado hasta que el pedido caduque.';
@@ -274,7 +408,15 @@ function deliveryNote(order: Order): string {
 /** El mensaje que le toca a este pedido: cobrarlo, coordinar la entrega o agradecer. */
 function chatMessage(order: Order, storefront: string): string {
     const code = orderCode(order.id);
+    const balance = balanceOf(order);
 
+    // Lo que debe manda sobre todo lo demás: es por lo que se escribe.
+    if (balance > 0 && Number(order.paid_amount) > 0) {
+        return (
+            `Hola ${order.customer_name}, te escribo por tu ${order.kind === 'carryover' ? 'cuenta' : `pedido ${code}`}. ` +
+            `Abonaste ${money(order.paid_amount)} y queda un saldo de ${money(balance)}. ¿Cuándo lo abonas?`
+        );
+    }
     if (order.delivered_at) {
         return `Hola ${order.customer_name}, gracias por tu compra ${code}. ¿Te quedó bien todo?`;
     }

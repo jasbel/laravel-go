@@ -8,8 +8,33 @@ import (
 )
 
 var Product = factory.New(func(fake *factory.Faker) models.Product {
-	return models.Product{Name: fake.Words(3), Price: numeric.MustParse("149.00"), Active: true}
+	return models.Product{Section: models.SectionApparel, Name: fake.Words(3), Price: numeric.MustParse("149.00"), Active: true}
 }).For("category", Category)
+
+var Perfume = factory.New(func(fake *factory.Faker) models.Product {
+	brand := "Yanbal"
+	gender := "mujer"
+	fragrance := "Eau de Parfum"
+	volume := "50 ml"
+	catalog := numeric.MustParse("320.00")
+	cost := numeric.MustParse("160.00")
+	minPrice := numeric.MustParse("220.00")
+
+	return models.Product{
+		Section:           models.SectionPerfumes,
+		Name:              "Perfume " + fake.Words(2),
+		Brand:             &brand,
+		Gender:            &gender,
+		FragranceType:     &fragrance,
+		Volume:            &volume,
+		CatalogPrice:      &catalog,
+		Price:             numeric.MustParse("260.00"),
+		CostPrice:         &cost,
+		MinPrice:          &minPrice,
+		AutoApproveOffers: true,
+		Active:            true,
+	}
+}).For("category", PerfumeCategory)
 
 var ProductVariant = factory.New(func(_ *factory.Faker) models.ProductVariant {
 	return models.ProductVariant{Size: "M", Stock: 10}

@@ -53,18 +53,21 @@ func Index(r *web.Request) *web.Response {
 	}
 
 	categories, err := model.Query[models.Category]().
-		WithCountQuery("products", models.OnSale).
+		Scope(models.ApparelCategories).
+		WithCountQuery("products", func(q *model.Builder[models.Product]) *model.Builder[models.Product] {
+			return q.Scope(models.Apparel).Scope(models.OnSale)
+		}).
 		OrderBy("name").
 		Get(r)
 	if err != nil {
 		return web.Fail(err)
 	}
 
-	products := model.Query[models.Product]().Scope(models.OnSale).Scope(models.WithGallery)
+	products := model.Query[models.Product]().Scope(models.Apparel).Scope(models.OnSale).Scope(models.WithGallery)
 
 	var category *models.Category
 	if filters.Category != "" {
-		found, err := model.Query[models.Category]().WhereEq("slug", filters.Category).First(r)
+		found, err := model.Query[models.Category]().Scope(models.ApparelCategories).WhereEq("slug", filters.Category).First(r)
 		if err != nil {
 			return web.Fail(err)
 		}
@@ -131,6 +134,7 @@ func Index(r *web.Request) *web.Response {
 
 func Show(r *web.Request) *web.Response {
 	product, err := model.Query[models.Product]().
+		Scope(models.Apparel).
 		Scope(models.OnSale).
 		Scope(models.WithGallery).
 		FromRoute(r, "product")

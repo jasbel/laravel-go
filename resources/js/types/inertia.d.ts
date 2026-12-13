@@ -3,6 +3,16 @@ import type { PageProps as InertiaPageProps } from '@inertiajs/core';
 import type { User } from './index';
 
 declare module '@inertiajs/core' {
+    /** Lo que `inertia.Flash` deja en la página: viaja fuera de los props, así
+        que se lee con `usePage().flash` y no con `usePage().props`. */
+    interface InertiaConfig {
+        flashDataType: {
+            toast?: string;
+            /** El enlace que solo se muestra una vez, como el de una deuda recién cargada. */
+            link?: string;
+        };
+    }
+
     interface PageProps {
         auth: { user: User | null };
         /** El origen de las fotos del catálogo: /storage, o el dominio de R2 en producción. */
@@ -11,7 +21,6 @@ declare module '@inertiajs/core' {
         storefront: string;
         name: string;
         status?: string | null;
-        flash?: { toast?: string };
         errors: Record<string, string>;
     }
 }

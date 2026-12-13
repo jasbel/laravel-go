@@ -1,0 +1,19 @@
+{{template "mail::layout" .}}
+
+{{define "content"}}
+<h1>Recibimos tu abono</h1>
+<p>
+    Anotamos tu abono de <strong>Bs {{.Payment.Amount}}</strong> al pedido
+    <strong>{{.Order.Code}}</strong>. Te queda un saldo de
+    <strong>Bs {{.Order.Balance}}</strong>, que puedes abonar cuando quieras.
+</p>
+
+{{template "mail::button" (dict
+    "Label" "Ver mis pedidos"
+    "URL" (printf "%s/pedidos" .StoreURL)
+)}}
+{{end}}
+
+{{define "subcopy"}}
+El enlace de tu pedido llegó en el correo de confirmación; guárdalos juntos.
+{{end}}

@@ -12,6 +12,10 @@ type Entry = {
     /** Si el pedido ya llegó a las manos del cliente, que es donde termina. */
     delivered: boolean;
     total: string;
+    /** Lo que el cliente ya abonó y lo que todavía debe de este pedido. */
+    abonado: string;
+    balance: string;
+    cancelled: boolean;
     payment: PaymentStatus | null;
     placedAt: number;
     /** The secret link of an order this browser placed without an account. */
@@ -23,13 +27,21 @@ type Entry = {
 function entryOf(card: OrderCard): Entry {
     return {
         id: card.id,
-        code: card.code,
+        code: card.kind === 'carryover' ? 'Saldo anterior' : card.code,
         paid: card.status === 'paid',
         delivered: card.delivered_at !== null,
         total: card.total,
+        abonado: card.paid,
+        balance: card.balance,
+        cancelled: card.status === 'cancelled',
         payment: card.payment?.status ?? null,
         placedAt: Date.parse(card.placed_at),
     };
+}
+
+/** Lo que falta pagar de un pedido, que es lo que se cobra. */
+function owes(entry: Entry): number {
+    return entry.cancelled || entry.unknown ? 0 : Number(entry.balance);
 }
 
 /**
@@ -61,7 +73,20 @@ async function history(): Promise<{ entries: Entry[]; signedIn: boolean }> {
 
                     return { ...entryOf({ ...order, units: 0 }), token: saved.token };
                 } catch {
-                    return { id: saved.id, code: saved.code, paid: false, delivered: false, total: '0', payment: null, placedAt: saved.at, token: saved.token, unknown: true };
+                    return {
+                        id: saved.id,
+                        code: saved.code,
+                        paid: false,
+                        delivered: false,
+                        total: '0',
+                        abonado: '0',
+                        balance: '0',
+                        cancelled: false,
+                        payment: null,
+                        placedAt: saved.at,
+                        token: saved.token,
+                        unknown: true,
+                    };
                 }
             }),
     );
@@ -73,8 +98,17 @@ function label(entry: Entry): string {
     if (entry.unknown) {
         return 'No pudimos consultar este pedido';
     }
+    // Lo que debe manda sobre lo demás: es por lo que vuelve a esta página.
+    if (owes(entry) > 0) {
+        return Number(entry.abonado) > 0
+            ? `Te falta ${money(entry.balance)} de ${money(entry.total)}`
+            : `Falta pagar ${money(entry.total)}`;
+    }
     if (entry.delivered) {
         return 'Entregado';
+    }
+    if (entry.cancelled) {
+        return 'Cancelado';
     }
 
     return paymentLabels[entry.payment ?? 'pending'];
@@ -132,9 +166,24 @@ export default function OrderHistory() {
         );
     }
 
+    // Lo que debe en total, sumando los pedidos de su cuenta y los de este
+    // navegador: es lo primero que el cliente quiere saber al entrar.
+    const owing = entries.filter((entry) => owes(entry) > 0).length;
+    const debt = entries.reduce((total, entry) => total + owes(entry), 0);
+
     return (
         <div className="mx-auto max-w-3xl px-6 py-12">
             <h1 className="font-display text-4xl font-extrabold tracking-tight">Mis pedidos</h1>
+            {debt > 0 && (
+                <div className="mt-5 border border-ochre/40 bg-ochre/8 p-4 sm:p-5">
+                    <p className="text-xs font-semibold tracking-wider text-ink-soft uppercase">Tu saldo</p>
+                    <p className="font-display text-3xl font-extrabold tracking-tight tabular-nums">{money(debt)}</p>
+                    <p className="mt-1 text-sm text-ink-soft">
+                        En {owing === 1 ? 'un pedido' : `${owing} pedidos`}. Abónalo de una vez o por partes, desde cada
+                        pedido.
+                    </p>
+                </div>
+            )}
             {!signedIn && (
                 <p className="mt-3 text-sm text-ink-soft">
                     Estos son los pedidos de este navegador. ¿Falta alguno?{' '}
@@ -154,8 +203,11 @@ export default function OrderHistory() {
                                 {entry.paid && ` · ${money(entry.total)}`}
                             </p>
                         </div>
-                        <a href={link(entry)} className="btn btn-secondary px-4 py-2">
-                            {entry.paid ? 'Ver pedido' : 'Pagar o ver estado'}
+                        <a
+                            href={link(entry)}
+                            className={`btn px-4 py-2 ${owes(entry) > 0 ? 'btn-primary' : 'btn-secondary'}`}
+                        >
+                            {owes(entry) > 0 ? 'Abonar' : 'Ver pedido'}
                             <ArrowRight className="size-4" aria-hidden />
                         </a>
                     </li>

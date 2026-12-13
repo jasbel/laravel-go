@@ -59,6 +59,7 @@ func Index(r *web.Request) *web.Response {
 	// Un precio acordado solo sirve sobre un producto que se vende por mayor,
 	// así que el formulario ofrece esos y nada más.
 	products, err := model.Query[models.Product]().
+		Scope(models.Apparel).
 		Scope(models.OnSale).
 		Where("dozen_price", ">", 0).
 		OrderBy("name").

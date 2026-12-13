@@ -35,25 +35,44 @@ func NewAccount(user models.User) Account {
 // OrderCard is an order as «Mis pedidos» lists it, without the products and
 // their images that only the order's own page shows.
 type OrderCard struct {
-	ID       int64              `json:"id"`
-	Code     string             `json:"code"`
-	Status   models.OrderStatus `json:"status"`
-	Total    numeric.Decimal    `json:"total"`
-	Currency string             `json:"currency"`
-	Units    int64              `json:"units"`
-	Payment  *Payment           `json:"payment"`
-	PlacedAt time.Time          `json:"placed_at"`
+	ID          int64               `json:"id"`
+	Code        string              `json:"code"`
+	Section     models.StoreSection `json:"section"`
+	Status      models.OrderStatus  `json:"status"`
+	Kind        models.OrderKind    `json:"kind"`
+	PaymentMode models.PaymentMode  `json:"payment_mode"`
+	Total       numeric.Decimal     `json:"total"`
+	// Paid es lo que el cliente ya abonó de este pedido, y Balance lo que debe.
+	Paid     numeric.Decimal `json:"paid"`
+	Balance  numeric.Decimal `json:"balance"`
+	Currency string          `json:"currency"`
+	Units    int64           `json:"units"`
+	Payment  *Payment        `json:"payment"`
+	PlacedAt time.Time       `json:"placed_at"`
 	// DeliveredAt distingue el pedido que ya se recibió del que todavía viene.
 	DeliveredAt *time.Time `json:"delivered_at"`
 }
 
 // NewOrderCard needs the order with its items and its payments loaded.
 func NewOrderCard(order models.Order) OrderCard {
+	section := order.Section
+	if section == "" {
+		section = models.SectionApparel
+	}
+	mode := order.PaymentMode
+	if mode == "" {
+		mode = models.PaymentModePrepaid
+	}
 	card := OrderCard{
 		ID:          order.ID,
 		Code:        order.Code(),
+		Section:     section,
 		Status:      order.Status,
+		Kind:        order.Kind,
+		PaymentMode: mode,
 		Total:       money(order.Total),
+		Paid:        money(order.PaidAmount),
+		Balance:     money(order.Balance()),
 		Currency:    order.Currency,
 		PlacedAt:    order.CreatedAt,
 		DeliveredAt: order.DeliveredAt,

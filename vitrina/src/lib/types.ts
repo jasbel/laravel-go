@@ -67,12 +67,19 @@ export type OrderStatus = 'pending' | 'paid' | 'cancelled';
 
 export type PaymentStatus = 'pending' | 'review' | 'paid' | 'rejected' | 'expired';
 
+/** Por dónde entró el abono: el QR del banco, un comprobante, o plata que la
+    tienda cobró en mano. */
+export type PaymentKind = 'qr' | 'voucher' | 'manual';
+
 export type Payment = {
     id: number;
     status: PaymentStatus;
+    kind: PaymentKind;
+    /** Lo que cobra este abono, que puede ser una parte del pedido. */
     amount: string;
     qr_payload: string | null;
     expires_at: string | null;
+    paid_at: string | null;
     voucher_url: string | null;
     note: string | null;
     review_reason: string | null;
@@ -86,11 +93,20 @@ export type DeliveryOption = {
     description: string | null;
 };
 
+/** Un pedido de la tienda, o una deuda de antes que la tienda cargó a mano. */
+export type OrderKind = 'store' | 'carryover';
+
 export type Order = {
     id: number;
     code: string;
     status: OrderStatus;
+    kind: OrderKind;
     total: string;
+    /** Lo que el cliente ya abonó, y lo que todavía debe: se paga por partes. */
+    paid: string;
+    balance: string;
+    /** El abono más chico que la tienda acepta ahora. Cero no pide mínimo. */
+    min_payment: string;
     currency: string;
     customer: { name: string; phone: string; city: string; email: string };
     items: {
@@ -106,6 +122,8 @@ export type Order = {
         pack_units: number | null;
     }[];
     payment: Payment | null;
+    /** Todos los abonos del pedido, del último al primero. */
+    payments: Payment[];
     can_request_qr: boolean;
     can_upload_voucher: boolean;
     placed_at: string;
@@ -130,6 +148,10 @@ export type CheckoutInput = {
     delivery_note?: string;
 };
 
+/** Lo que el cliente debe en total, que es lo primero que quiere saber al
+    entrar a sus pedidos. */
+export type Debt = { balance: string; orders: number };
+
 /** The order a customer found again, with the new key to it. */
 export type FoundOrder = { id: number; token: string };
 
@@ -149,7 +171,10 @@ export type OrderCard = {
     id: number;
     code: string;
     status: OrderStatus;
+    kind: OrderKind;
     total: string;
+    paid: string;
+    balance: string;
     currency: string;
     units: number;
     payment: Payment | null;

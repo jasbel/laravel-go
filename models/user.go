@@ -18,6 +18,7 @@ type User struct {
 	Password        string     `json:"-"`
 	RememberToken   *string    `json:"-"`
 	IsAdmin         bool       `json:"is_admin" db:"is_admin"`
+	AdminScope      *string    `json:"admin_scope"`
 	Phone           *string    `json:"phone"`
 	City            *string    `json:"city"`
 	CI              *string    `json:"ci" db:"ci"`
@@ -69,11 +70,54 @@ func (u User) VerificationHash() string {
 	return HashToken(u.Email)[:32]
 }
 
+// EffectiveAdminScope devuelve el alcance del usuario en el backoffice. Un
+// administrador sin alcance explícito hereda acceso total para mantener
+// compatibilidad con las cuentas ya creadas.
+func (u *User) EffectiveAdminScope() string {
+	if u == nil || !u.IsAdmin {
+		return ""
+	}
+	if u.AdminScope == nil || *u.AdminScope == "" {
+		return AdminScopeAll
+	}
+
+	return *u.AdminScope
+}
+
+func (u *User) CanAccessSection(section StoreSection) bool {
+	switch u.EffectiveAdminScope() {
+	case AdminScopeAll:
+		return true
+	case AdminScopeApparel:
+		return section == SectionApparel
+	case AdminScopePerfumes:
+		return section == SectionPerfumes
+	default:
+		return false
+	}
+}
+
+func (u *User) IsPerfumesOnly() bool {
+	return u.EffectiveAdminScope() == AdminScopePerfumes
+}
+
 // ManageStore allows the actions of the backoffice, which only administrators use.
 func ManageStore() auth.Ability[User] {
 	return func(_ context.Context, user *User) error {
 		if !user.IsAdmin {
 			return auth.Deny("Solo los administradores pueden usar el panel.")
+		}
+
+		return nil
+	}
+}
+
+// ManageSection restringe un grupo del backoffice a los administradores que
+// tienen acceso a esa sección del negocio.
+func ManageSection(section StoreSection) auth.Ability[User] {
+	return func(_ context.Context, user *User) error {
+		if !user.CanAccessSection(section) {
+			return auth.Deny("No tienes permiso para entrar a esta sección del panel.")
 		}
 
 		return nil

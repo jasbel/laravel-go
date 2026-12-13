@@ -80,6 +80,26 @@ func notifyOrderPaid(ctx context.Context, order *models.Order) {
 	}
 }
 
+// notifyPaymentReceived avisa de un abono que dejó saldo: a la tienda, porque
+// la deuda que queda la cobra ella, y al cliente cuando tiene correo.
+func notifyPaymentReceived(ctx context.Context, order *models.Order, payment *models.Payment) {
+	if admin := services.From(ctx).AdminEmail; admin != "" {
+		notice := mails.PaymentReceived{Order: *order, Payment: *payment, AdminEmail: admin}
+		if err := mail.Queue(ctx, notice); err != nil {
+			slog.ErrorContext(ctx, "The installment notice could not be queued.", "payment_id", payment.ID, "error", err)
+		}
+	}
+
+	if order.CustomerEmail == "" {
+		return
+	}
+
+	receipt := mails.InstallmentPaid{Order: *order, Payment: *payment, StoreURL: services.From(ctx).StorefrontURL}
+	if err := mail.Queue(ctx, receipt); err != nil {
+		slog.ErrorContext(ctx, "The installment receipt could not be queued.", "payment_id", payment.ID, "error", err)
+	}
+}
+
 // notifyOrderSold avisa a la tienda de la venta. Sin esto, un pedido pagado por
 // un cliente sin correo no le avisa a nadie, y la venta espera a que alguien la
 // vea en el backoffice.

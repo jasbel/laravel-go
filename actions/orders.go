@@ -61,7 +61,10 @@ func PlaceOrder(ctx context.Context, customer Customer, basket Basket) (models.O
 	// doesn't depend on how the customer typed it that day.
 	phone := models.NormalizePhone(customer.Phone)
 	order := models.Order{
+		Section:              models.SectionApparel,
 		Status:               models.OrderPending,
+		Kind:                 models.OrderStore,
+		PaymentMode:          models.PaymentModePrepaid,
 		UserID:               customer.UserID,
 		CustomerName:         customer.Name,
 		CustomerEmail:        customer.Email,
@@ -120,12 +123,12 @@ func ReissueToken(ctx context.Context, order *models.Order) (string, error) {
 	return token, nil
 }
 
-// MarkDelivered anota que el pedido llegó a las manos del cliente. Es lo último
-// que le pasa a una venta: se entrega en persona, en el viaje, así que un pedido
-// pagado sigue pendiente hasta que alguien lo marca aquí.
+// MarkDelivered anota que el pedido llegó a las manos del cliente. Se entrega
+// en persona, en el viaje, y los clientes de la tienda pagan por partes: un
+// pedido se puede entregar con saldo, y la deuda sigue viva después.
 func MarkDelivered(ctx context.Context, order *models.Order) error {
-	if order.Status != models.OrderPaid {
-		return web.Errorf(http.StatusConflict, "El pedido %s no está pagado, así que no se entrega todavía.", order.Code())
+	if order.Status == models.OrderCancelled {
+		return web.Errorf(http.StatusConflict, "El pedido %s está cancelado, así que no hay nada que entregar.", order.Code())
 	}
 	if order.IsDelivered() {
 		return web.Errorf(http.StatusConflict, "El pedido %s ya estaba entregado.", order.Code())
@@ -212,7 +215,7 @@ func reserve(ctx context.Context, lines []Line) ([]models.OrderItem, error) {
 		if err != nil {
 			return nil, fmt.Errorf("loading product %d: %w", variant.ProductID, err)
 		}
-		if !product.Active {
+		if !product.Active || product.IsPerfume() {
 			invalid.Add(field, fmt.Sprintf("%s ya no está disponible.", product.Name))
 			continue
 		}

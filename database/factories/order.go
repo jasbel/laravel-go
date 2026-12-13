@@ -15,6 +15,7 @@ var Order = factory.New(func(fake *factory.Faker) models.Order {
 	phone := strconv.Itoa(fake.Number(60000000, 79999999))
 
 	return models.Order{
+		Kind:          models.OrderStore,
 		CustomerName:  fake.Name(),
 		CustomerPhone: &phone,
 		CustomerEmail: fake.Email(),
@@ -33,12 +34,21 @@ var Payment = factory.New(func(_ *factory.Faker) models.Payment {
 }).For("order", Order)
 
 func Admin(_ *factory.Faker, user *models.User) {
+	scope := models.AdminScopeAll
 	user.IsAdmin = true
+	user.AdminScope = &scope
+}
+
+func PerfumeAdmin(_ *factory.Faker, user *models.User) {
+	scope := models.AdminScopePerfumes
+	user.IsAdmin = true
+	user.AdminScope = &scope
 }
 
 func Paid(_ *factory.Faker, order *models.Order) {
 	now := order.CreatedAt
 	order.Status = models.OrderPaid
+	order.PaidAmount = order.Total
 	order.PaidAt = &now
 }
 

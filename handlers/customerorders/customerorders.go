@@ -4,6 +4,7 @@ package customerorders
 
 import (
 	"go.laravel.com/model"
+	"go.laravel.com/numeric"
 	"go.laravel.com/web"
 
 	"app/models"
@@ -24,9 +25,20 @@ func Index(r *web.Request) *web.Response {
 	}
 
 	cards := make([]storefront.OrderCard, len(orders))
+	owing := 0
+	balance := numeric.Decimal{}
 	for i, order := range orders {
 		cards[i] = storefront.NewOrderCard(order)
+		if order.HasDebt() {
+			owing++
+			balance = balance.Add(order.Balance())
+		}
 	}
 
-	return web.JSON(map[string]any{"orders": cards})
+	// La deuda total es lo primero que el cliente quiere saber al entrar a sus
+	// pedidos: paga por partes, así que casi siempre debe algo.
+	return web.JSON(map[string]any{
+		"orders": cards,
+		"debt":   map[string]any{"balance": models.Bolivianos(balance), "orders": owing},
+	})
 }

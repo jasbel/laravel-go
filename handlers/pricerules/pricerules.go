@@ -46,7 +46,7 @@ func Index(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	categories, err := model.Query[models.Category]().OrderBy("name").Get(r)
+	categories, err := model.Query[models.Category]().Scope(models.ApparelCategories).OrderBy("name").Get(r)
 	if err != nil {
 		return web.Fail(err)
 	}

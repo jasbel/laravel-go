@@ -2,7 +2,7 @@ import { Link } from '@inertiajs/react';
 import { Camera, ChevronRight } from 'lucide-react';
 import AppLayout from '@/layouts/AppLayout';
 import { Badge, Card, EmptyState, List, PageHeader, Stat, Thumb, type Column } from '@/components/ui';
-import { useAsset, dateTime, money, orderCode, orderStatus, paymentStatus } from '@/lib/format';
+import { useAsset, balanceOf, dateTime, money, orderCode, orderState, paymentStatus } from '@/lib/format';
 import type { Order, Payment } from '@/types';
 
 const recent: Column<Order>[] = [
@@ -30,11 +30,23 @@ const recent: Column<Order>[] = [
             </>
         ),
     },
-    { label: 'Total', slot: 'amount', className: 'tabular-nums', cell: (order) => money(order.total) },
+    {
+        label: 'Total',
+        slot: 'amount',
+        className: 'tabular-nums',
+        cell: (order) => (
+            <>
+                {money(order.total)}
+                {balanceOf(order) > 0 && order.status !== 'cancelled' && (
+                    <span className="block text-xs font-normal text-ink-soft">debe {money(balanceOf(order))}</span>
+                )}
+            </>
+        ),
+    },
     {
         label: 'Estado',
         slot: 'badge',
-        cell: (order) => <Badge tone={orderStatus[order.status].tone}>{orderStatus[order.status].label}</Badge>,
+        cell: (order) => <Badge tone={orderState(order).tone}>{orderState(order).label}</Badge>,
     },
     {
         label: 'Fecha',
@@ -47,8 +59,9 @@ const recent: Column<Order>[] = [
 type Props = {
     pendingOrders: number;
     awaitingReview: number;
-    paidOrders: number;
     paidTotal: string;
+    owedTotal: string;
+    owingCustomers: number;
     recentOrders: Order[];
     reviews: Payment[];
 };
@@ -56,8 +69,9 @@ type Props = {
 export default function Dashboard({
     pendingOrders,
     awaitingReview,
-    paidOrders,
     paidTotal,
+    owedTotal,
+    owingCustomers,
     recentOrders,
     reviews,
 }: Props) {
@@ -65,7 +79,7 @@ export default function Dashboard({
         <AppLayout title="Panel">
             <PageHeader
                 title="Buen día"
-                description="Lo que pasa en la tienda: pedidos por atender y pagos que esperan tu confirmación."
+                description="Lo que pasa en la tienda: lo que falta cobrar, los pedidos por atender y los pagos que esperan tu confirmación."
             />
 
             <Link
@@ -84,11 +98,12 @@ export default function Dashboard({
                 <ChevronRight className="ml-auto size-5 shrink-0 text-thread-dark" aria-hidden />
             </Link>
 
-            <div className="mb-8 grid grid-cols-2 gap-x-4 gap-y-5 sm:gap-6 lg:grid-cols-4">
-                <Stat label="Pedidos pendientes" value={pendingOrders} to="/orders?status=pending" />
+            <div className="mb-8 grid grid-cols-2 gap-x-4 gap-y-5 sm:gap-6 lg:grid-cols-5">
+                <Stat label="Por cobrar" value={money(owedTotal)} to="/debts" />
+                <Stat label="Clientes que deben" value={owingCustomers} to="/debts" />
                 <Stat label="Por verificar" value={awaitingReview} to="/payments?status=review" />
-                <Stat label="Pedidos pagados" value={paidOrders} to="/orders?status=paid" />
-                <Stat label="Cobrado" value={money(paidTotal)} />
+                <Stat label="Pedidos pendientes" value={pendingOrders} to="/orders?status=pending" />
+                <Stat label="Cobrado" value={money(paidTotal)} to="/orders?status=paid" />
             </div>
 
             <div className="grid gap-6 lg:grid-cols-[3fr_2fr]">

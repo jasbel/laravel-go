@@ -29,6 +29,7 @@ type CreateUser struct {
 	email        string
 	passwordFile string
 	admin        bool
+	scope        string
 }
 
 func (*CreateUser) Name() string        { return "user:create" }
@@ -41,6 +42,7 @@ func (u *CreateUser) Flags(flags *flag.FlagSet) {
 	// un proceso los lee cualquiera con un ps, y el intérprete los recuerda.
 	flags.StringVar(&u.passwordFile, "password-file", "", "Read the password from this `file`, instead of asking")
 	flags.BoolVar(&u.admin, "admin", true, "Whether the user administers the store")
+	flags.StringVar(&u.scope, "scope", models.AdminScopeAll, "Backoffice scope: all, apparel, or perfumes")
 }
 
 // Run pregunta lo que no venga en una bandera. Sin terminal —un despliegue, un
@@ -66,6 +68,18 @@ func (u *CreateUser) Run(ctx context.Context, c *console.Console) error {
 		return err
 	}
 
+	var adminScope *string
+	if u.admin {
+		scope := strings.TrimSpace(u.scope)
+		if scope == "" {
+			scope = models.AdminScopeAll
+		}
+		if scope != models.AdminScopeAll && scope != models.AdminScopeApparel && scope != models.AdminScopePerfumes {
+			return fmt.Errorf("alcance no válido %q (usa all, apparel o perfumes)", scope)
+		}
+		adminScope = &scope
+	}
+
 	// El correo queda verificado porque esta persona no recibe el enlace: la crea
 	// quien tiene acceso al servidor, que es prueba de sobra.
 	now := date.Now(ctx)
@@ -75,6 +89,7 @@ func (u *CreateUser) Run(ctx context.Context, c *console.Console) error {
 		Password:        hashed,
 		EmailVerifiedAt: &now,
 		IsAdmin:         u.admin,
+		AdminScope:      adminScope,
 	}
 	if err := model.Create(ctx, &user); err != nil {
 		return err

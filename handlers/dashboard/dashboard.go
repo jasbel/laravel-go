@@ -6,17 +6,24 @@ import (
 	"go.laravel.com/numeric"
 	"go.laravel.com/web"
 
+	"app/actions"
 	"app/models"
 )
 
 func Show(r *web.Request) *web.Response {
-	pending, err := model.Query[models.Order]().WhereEq("status", models.OrderPending).Count(r)
+	if user := models.CurrentUser(r); user != nil && user.IsPerfumesOnly() {
+		return web.RedirectRoute("perfumes.dashboard")
+	}
+
+	pending, err := model.Query[models.Order]().WhereEq("section", models.SectionApparel).WhereEq("status", models.OrderPending).Count(r)
 	if err != nil {
 		return web.Fail(err)
 	}
 
+	apparelOrders := model.Query[models.Order]().WhereEq("section", models.SectionApparel).Select("id")
 	reviews, err := model.Query[models.Payment]().
 		WhereEq("status", models.PaymentReview).
+		WhereIn("order_id", apparelOrders).
 		With("order").
 		Oldest("created_at").
 		Limit(5).
@@ -24,22 +31,35 @@ func Show(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	awaitingReview, err := model.Query[models.Payment]().WhereEq("status", models.PaymentReview).Count(r)
+	awaitingReview, err := model.Query[models.Payment]().
+		WhereEq("status", models.PaymentReview).
+		WhereIn("order_id", apparelOrders).
+		Count(r)
 	if err != nil {
 		return web.Fail(err)
 	}
 
-	paid := model.Query[models.Order]().WhereEq("status", models.OrderPaid)
-	paidOrders, err := paid.Count(r)
-	if err != nil {
-		return web.Fail(err)
-	}
-	paidTotal, err := paid.Sum[numeric.Decimal](r, "total")
+	// Lo cobrado es la suma de los abonos, no el total de los pedidos pagados:
+	// los clientes pagan por partes, así que casi siempre hay plata cobrada en
+	// pedidos que todavía deben.
+	paidTotal, err := model.Query[models.Order]().
+		WhereEq("section", models.SectionApparel).
+		WhereNe("status", models.OrderCancelled).
+		Sum[numeric.Decimal](r, "paid_amount")
 	if err != nil {
 		return web.Fail(err)
 	}
 
-	recent, err := model.Query[models.Order]().Latest("created_at").Limit(8).Get(r)
+	owing, err := actions.Debts(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+	owed := numeric.Decimal{}
+	for _, debt := range owing {
+		owed = owed.Add(debt.Balance)
+	}
+
+	recent, err := model.Query[models.Order]().WhereEq("section", models.SectionApparel).Latest("created_at").Limit(8).Get(r)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -47,8 +67,9 @@ func Show(r *web.Request) *web.Response {
 	return inertia.Render("Dashboard", inertia.Props{
 		"pendingOrders":  pending,
 		"awaitingReview": awaitingReview,
-		"paidOrders":     paidOrders,
-		"paidTotal":      paidTotal,
+		"paidTotal":      models.Bolivianos(paidTotal),
+		"owedTotal":      models.Bolivianos(owed),
+		"owingCustomers": len(owing),
 		"recentOrders":   recent,
 		"reviews":        reviews,
 	})

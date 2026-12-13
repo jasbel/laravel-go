@@ -65,6 +65,10 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
+	if user.IsPerfumesOnly() {
+		return auth.RedirectIntendedRoute("perfumes.dashboard")
+	}
+
 	return auth.RedirectIntendedRoute("dashboard")
 }
 

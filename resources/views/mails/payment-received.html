@@ -1,0 +1,16 @@
+{{template "mail::layout" .}}
+
+{{define "content"}}
+<h1>Entró un abono</h1>
+<p>
+    {{.Order.CustomerName}} abonó <strong>Bs {{.Payment.Amount}}</strong> al pedido
+    <strong>{{.Order.Code}}</strong>, de Bs {{.Order.Total}}.
+</p>
+
+{{template "mail::panel" (render "account" .)}}
+{{end}}
+
+{{define "account"}}
+<strong>Abonado</strong>: Bs {{.Order.PaidAmount}}<br>
+<strong>Saldo por cobrar</strong>: Bs {{.Order.Balance}}
+{{end}}

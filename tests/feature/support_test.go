@@ -186,12 +186,17 @@ type paymentView struct {
 }
 
 type orderView struct {
-	ID               int64        `json:"id"`
-	Status           string       `json:"status"`
-	Total            string       `json:"total"`
-	CanRequestQR     bool         `json:"can_request_qr"`
-	CanUploadVoucher bool         `json:"can_upload_voucher"`
-	Payment          *paymentView `json:"payment"`
+	ID               int64         `json:"id"`
+	Status           string        `json:"status"`
+	Kind             string        `json:"kind"`
+	Total            string        `json:"total"`
+	Paid             string        `json:"paid"`
+	Balance          string        `json:"balance"`
+	MinPayment       string        `json:"min_payment"`
+	CanRequestQR     bool          `json:"can_request_qr"`
+	CanUploadVoucher bool          `json:"can_upload_voucher"`
+	Payment          *paymentView  `json:"payment"`
+	Payments         []paymentView `json:"payments"`
 }
 
 func orderPath(order placedOrder, suffix string) string {
@@ -208,6 +213,13 @@ func viewOrder(client *laraveltest.Client, order placedOrder) orderView {
 
 func requestQR(client *laraveltest.Client, order placedOrder) paymentView {
 	return asCustomer(client, order).PostJSON(orderPath(order, "/qr"), nil).AssertSuccessful().JSON[paymentView]()
+}
+
+// requestInstallmentQR pide el QR de un abono, que es como paga el cliente que
+// cubre su pedido por partes.
+func requestInstallmentQR(client *laraveltest.Client, order placedOrder, amount string) paymentView {
+	return asCustomer(client, order).PostJSON(orderPath(order, "/qr"), map[string]any{"amount": amount}).
+		AssertSuccessful().JSON[paymentView]()
 }
 
 func image(name string) webtest.File {

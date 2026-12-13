@@ -17,6 +17,7 @@ var All = []laravel.Seeder{
 	{Name: "catalog", Run: catalog},
 	{Name: "presets", Run: presets},
 	{Name: "prices", Run: prices},
+	{Name: "perfumes", Run: perfumes},
 }
 
 // admin creates the first user of the backoffice, whose password is "password".
@@ -134,4 +135,99 @@ func newProduct(ctx context.Context, category models.Category, name, price, doze
 		{Size: "10", Stock: 12},
 		{Size: "12", Stock: 12},
 	})
+}
+
+// perfumes carga categorías iniciales, algunos perfumes de ejemplo de Yanbal y
+// la cuenta de prueba de perfumería (perfumes@hilo.test / password).
+func perfumes(ctx context.Context) error {
+	exists, err := model.Query[models.User]().WhereEq("email", "perfumes@hilo.test").Exists(ctx)
+	if err != nil {
+		return err
+	}
+	if !exists {
+		scope := models.AdminScopePerfumes
+		if _, err := factories.User.Create(ctx, func(user *models.User) {
+			user.Name = "Perfumería"
+			user.Email = "perfumes@hilo.test"
+			user.IsAdmin = true
+			user.AdminScope = &scope
+		}); err != nil {
+			return err
+		}
+	}
+
+	hasCategories, err := model.Query[models.Category]().Scope(models.PerfumeCategories).Exists(ctx)
+	if err != nil || hasCategories {
+		return err
+	}
+
+	return db.Transaction(ctx, func(ctx context.Context) error {
+		women, err := newPerfumeCategory(ctx, "Perfumes Mujer")
+		if err != nil {
+			return err
+		}
+		men, err := newPerfumeCategory(ctx, "Perfumes Hombre")
+		if err != nil {
+			return err
+		}
+		if _, err := newPerfumeCategory(ctx, "Perfumes Unisex"); err != nil {
+			return err
+		}
+		if _, err := newPerfumeCategory(ctx, "Sets y Regalos"); err != nil {
+			return err
+		}
+
+		for _, item := range []struct {
+			category      models.Category
+			name          string
+			brand         string
+			gender        string
+			fragranceType string
+			volume        string
+			catalogPrice  string
+			price         string
+			costPrice     string
+			minPrice      string
+			stock         int64
+		}{
+			{women, "Ccori Rosé", "Yanbal", "mujer", "Eau de Parfum", "50 ml", "320.00", "255.00", "165.00", "220.00", 4},
+			{women, "Temptation Mujer", "Yanbal", "mujer", "Eau de Parfum", "50 ml", "290.00", "230.00", "150.00", "200.00", 3},
+			{men, "Ohm", "Yanbal", "hombre", "Eau de Parfum", "100 ml", "350.00", "280.00", "180.00", "240.00", 5},
+			{men, "Solo", "Yanbal", "hombre", "Eau de Parfum", "75 ml", "310.00", "245.00", "160.00", "210.00", 2},
+		} {
+			catPrice := numeric.MustParse(item.catalogPrice)
+			cost := numeric.MustParse(item.costPrice)
+			minP := numeric.MustParse(item.minPrice)
+			p := models.Product{
+				Section:           models.SectionPerfumes,
+				CategoryID:        item.category.ID,
+				Name:              item.name,
+				Brand:             &item.brand,
+				Gender:            &item.gender,
+				FragranceType:     &item.fragranceType,
+				Volume:            &item.volume,
+				CatalogPrice:      &catPrice,
+				Price:             numeric.MustParse(item.price),
+				CostPrice:         &cost,
+				MinPrice:          &minP,
+				AutoApproveOffers: true,
+				Active:            true,
+				OnOrder:           true,
+			}
+			if err := model.Create(ctx, &p); err != nil {
+				return err
+			}
+			if err := model.CreateManyRelated(ctx, &p, "variants", []models.ProductVariant{{Size: item.volume, Stock: item.stock}}); err != nil {
+				return err
+			}
+		}
+
+		return nil
+	})
+}
+
+func newPerfumeCategory(ctx context.Context, name string) (models.Category, error) {
+	category := models.Category{Section: models.SectionPerfumes, Name: name}
+
+	return category, model.Create(ctx, &category)
 }

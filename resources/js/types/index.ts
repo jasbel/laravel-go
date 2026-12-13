@@ -1,12 +1,18 @@
+export type AdminScope = 'all' | 'apparel' | 'perfumes';
+
+export type StoreSection = 'apparel' | 'perfumes';
+
 export type User = {
     id: number;
     name: string;
     email: string;
     is_admin: boolean;
+    admin_scope?: AdminScope | null;
 };
 
 export type Category = {
     id: number;
+    section?: StoreSection;
     name: string;
     slug: string;
     products_count?: number;
@@ -30,11 +36,20 @@ export type ProductStatus = 'draft' | 'published';
 
 export type Product = {
     id: number;
+    section?: StoreSection;
     category_id: number;
     name: string;
     slug: string;
+    brand?: string | null;
+    gender?: string | null;
+    fragrance_type?: string | null;
+    volume?: string | null;
     description: string | null;
+    catalog_price?: string | null;
     price: string;
+    cost_price?: string | null;
+    min_price?: string | null;
+    auto_approve_offers?: boolean;
     /** Lo que cuesta la docena surtida. «0» significa que el producto no se vende por mayor. */
     dozen_price: string;
     active: boolean;
@@ -84,7 +99,9 @@ export type OrderItem = {
     product_id: number | null;
     product_name: string;
     size: string;
+    original_unit_price?: string | null;
     unit_price: string;
+    cost_unit_price?: string | null;
     quantity: number;
     subtotal: string;
     /** De qué paquete salió la línea: 12 en una docena surtida, vacío en una venta por unidad. */
@@ -112,11 +129,17 @@ export type PaymentMethod = {
 
 export type PaymentStatus = 'pending' | 'review' | 'paid' | 'rejected' | 'expired';
 
+/** Por dónde entró el abono: el QR del banco, un comprobante del cliente, o
+    plata que la tienda cobró en mano. */
+export type PaymentKind = 'qr' | 'voucher' | 'manual';
+
 export type Payment = {
     id: number;
     order_id: number;
+    /** El abono de este pago, que puede ser una parte del pedido. */
     amount: string;
     status: PaymentStatus;
+    kind: PaymentKind;
     qr_payload: string | null;
     expires_at: string | null;
     voucher_note: string | null;
@@ -133,10 +156,73 @@ export type Payment = {
     payment_method?: PaymentMethod;
 };
 
+/** Un pedido de la tienda, o una deuda cargada a mano de antes del sistema. */
+export type OrderKind = 'store' | 'carryover';
+
+export type PaymentMode = 'prepaid' | 'on_delivery';
+
+export type AgreementSource = 'customer_request' | 'seller_offer' | 'order_adjustment';
+
+export type AgreementStatus = 'pending' | 'approved' | 'countered' | 'rejected' | 'redeemed' | 'expired' | 'cancelled';
+
+export type PriceAgreementItem = {
+    id: number;
+    price_agreement_id: number;
+    product_id: number;
+    variant_id: number | null;
+    product_name: string;
+    presentation: string;
+    quantity: number;
+    regular_unit_price: string;
+    agreed_unit_price: string;
+    cost_unit_price: string | null;
+    product?: Product;
+};
+
+export type PriceAgreement = {
+    id: number;
+    code: string;
+    token: string | null;
+    section: StoreSection;
+    source: AgreementSource;
+    status: AgreementStatus;
+    auto_approved: boolean;
+    user_id: number | null;
+    customer_name: string | null;
+    customer_phone: string | null;
+    original_total: string;
+    proposed_total: string | null;
+    agreed_total: string | null;
+    cost_total: string | null;
+    customer_note: string | null;
+    seller_note: string | null;
+    reviewed_by_id: number | null;
+    reviewed_at: string | null;
+    expires_at: string | null;
+    redeemed_order_id: number | null;
+    redeemed_at: string | null;
+    created_at: string;
+    reviewed_by?: User;
+    redeemed_order?: Order;
+    items?: PriceAgreementItem[];
+};
+
+export type PerfumeSettings = {
+    seller_name: string;
+    whatsapp: string;
+    allowed_cities: string[];
+    allow_on_delivery: boolean;
+    agreement_hours: number;
+};
+
 export type Order = {
     id: number;
+    section?: StoreSection;
     status: OrderStatus;
+    kind: OrderKind;
+    payment_mode?: PaymentMode;
     user_id: number | null;
+    price_agreement_id?: number | null;
     customer_name: string;
     customer_email: string;
     customer_phone: string | null;
@@ -146,13 +232,19 @@ export type Order = {
     delivery_option_name: string | null;
     delivery_option_detail: string | null;
     delivery_note: string | null;
+    original_total?: string | null;
+    discount_amount?: string;
+    agreement_note?: string | null;
     total: string;
+    /** La suma de los abonos confirmados: el saldo es el total menos esto. */
+    paid_amount: string;
     currency: string;
     paid_at: string | null;
     cancelled_at: string | null;
     delivered_at: string | null;
     created_at: string;
     user?: User;
+    price_agreement?: PriceAgreement;
     items?: OrderItem[];
     payments?: Payment[];
 };
@@ -160,11 +252,33 @@ export type Order = {
 /** Una opción fija de entrega que la tienda ofrece por ciudad o para todo el país. */
 export type DeliveryOption = {
     id: number;
+    section?: StoreSection | null;
     city: string | null;
     name: string;
     description: string | null;
     position: number;
+    is_personal?: boolean;
     active: boolean;
+};
+
+/** Lo que un cliente le debe a la tienda, sumando todos sus pedidos con saldo. */
+export type Debt = {
+    phone: string;
+    name: string;
+    city: string | null;
+    user_id: number | null;
+    orders: number;
+    total: string;
+    paid: string;
+    balance: string;
+    last_order_at: string;
+    last_payment_at: string | null;
+};
+
+/** Los ajustes de cobranza de la tienda. */
+export type StoreSettings = {
+    /** Qué porcentaje del total pide el primer abono para reservar. Cero no pide anticipo. */
+    min_deposit_percent: number;
 };
 
 /** Las tallas que la tienda maneja, en los grupos en los que las vende. */

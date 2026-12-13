@@ -1,6 +1,6 @@
 import { usePage } from '@inertiajs/react';
 
-import type { OrderStatus, PaymentStatus } from '@/types';
+import type { AgreementStatus, Order, OrderStatus, PaymentKind, PaymentMode, PaymentStatus } from '@/types';
 
 const cents = new Intl.NumberFormat('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -59,10 +59,46 @@ export const orderStatus: Record<OrderStatus, { label: string; tone: Tone }> = {
     cancelled: { label: 'Cancelado', tone: 'ink' },
 };
 
+/** Cómo se lee el estado de un pedido cuando el cliente paga por partes: lo
+    que tiene algo abonado y todavía debe es «Abonado», no «Pendiente». */
+export function orderState(order: Pick<Order, 'status' | 'total' | 'paid_amount'>): { label: string; tone: Tone } {
+    if (order.status === 'pending' && Number(order.paid_amount) > 0) {
+        return { label: 'Abonado', tone: 'denim' };
+    }
+
+    return orderStatus[order.status];
+}
+
+/** El saldo que falta cobrar de un pedido, nunca negativo. */
+export function balanceOf(order: Pick<Order, 'total' | 'paid_amount'>): number {
+    return Math.max(0, Number(order.total) - Number(order.paid_amount));
+}
+
+export const paymentKind: Record<PaymentKind, string> = {
+    qr: 'QR del banco',
+    voucher: 'Comprobante',
+    manual: 'Cobrado en mano',
+};
+
 export const paymentStatus: Record<PaymentStatus, { label: string; tone: Tone; hint: string }> = {
     pending: { label: 'Esperando pago', tone: 'denim', hint: 'El cliente aún no completa el cobro del QR.' },
     review: { label: 'Para revisar', tone: 'thread', hint: 'Una persona debe confirmar que el dinero llegó.' },
     paid: { label: 'Verificado', tone: 'moss', hint: 'El pedido quedó pagado.' },
     rejected: { label: 'Rechazado', tone: 'ink', hint: 'El cliente puede volver a intentar el pago.' },
     expired: { label: 'Vencido', tone: 'ochre', hint: 'El QR caducó sin pago; el cliente puede pedir otro.' },
+};
+
+export const agreementStatus: Record<AgreementStatus, { label: string; tone: Tone }> = {
+    pending: { label: 'Por revisar', tone: 'thread' },
+    approved: { label: 'Aprobado', tone: 'moss' },
+    countered: { label: 'Contraoferta', tone: 'denim' },
+    rejected: { label: 'Rechazado', tone: 'ink' },
+    redeemed: { label: 'Canjeado', tone: 'denim' },
+    expired: { label: 'Vencido', tone: 'ochre' },
+    cancelled: { label: 'Cancelado', tone: 'ink' },
+};
+
+export const paymentModeLabel: Record<PaymentMode, string> = {
+    prepaid: 'QR / Transferencia',
+    on_delivery: 'Contra entrega',
 };

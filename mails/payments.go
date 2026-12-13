@@ -45,6 +45,41 @@ func (m OrderSold) Build() mail.Message {
 	}
 }
 
+// PaymentReceived le avisa a la tienda de un abono que dejó saldo. La deuda que
+// queda la cobra ella, así que es el aviso de que hay algo que seguir cobrando.
+type PaymentReceived struct {
+	Order   models.Order
+	Payment models.Payment
+	// AdminEmail es donde la tienda lee sus avisos; vacío no manda nada.
+	AdminEmail string
+}
+
+func (m PaymentReceived) Build() mail.Message {
+	return mail.Message{
+		To:      []mail.Address{{Email: m.AdminEmail}},
+		Subject: fmt.Sprintf("Abono de Bs %s en el pedido %s", m.Payment.Amount, m.Order.Code()),
+		View:    "mails.payment-received",
+		Data:    m,
+	}
+}
+
+// InstallmentPaid es el recibo del abono para el cliente, con el saldo que le
+// queda, que es lo único que de verdad quiere saber.
+type InstallmentPaid struct {
+	Order    models.Order
+	Payment  models.Payment
+	StoreURL string
+}
+
+func (m InstallmentPaid) Build() mail.Message {
+	return mail.Message{
+		To:      []mail.Address{{Name: m.Order.CustomerName, Email: m.Order.CustomerEmail}},
+		Subject: fmt.Sprintf("Recibimos tu abono del pedido %s", m.Order.Code()),
+		View:    "mails.installment-paid",
+		Data:    m,
+	}
+}
+
 // PaymentRejected tells the customer their payment was declined, and that they
 // can ask for another QR from their order's page.
 type PaymentRejected struct {

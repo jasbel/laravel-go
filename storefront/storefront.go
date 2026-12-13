@@ -4,6 +4,7 @@ package storefront
 
 import (
 	"context"
+	"log/slog"
 	"strconv"
 	"time"
 
@@ -202,36 +203,56 @@ type Item struct {
 
 // Payment is the one the customer should act on: the open one, or the last one once it closed.
 type Payment struct {
-	ID              int64                `json:"id"`
-	Status          models.PaymentStatus `json:"status"`
-	Amount          numeric.Decimal      `json:"amount"`
-	QRPayload       *string              `json:"qr_payload"`
-	ExpiresAt       *time.Time           `json:"expires_at"`
-	VoucherURL      *string              `json:"voucher_url"`
-	Note            *string              `json:"note"`
-	ReviewReason    *string              `json:"review_reason"`
-	RejectionReason *string              `json:"rejection_reason"`
+	ID     int64                `json:"id"`
+	Status models.PaymentStatus `json:"status"`
+	Kind   models.PaymentKind   `json:"kind"`
+	// Amount es el abono de este pago, que puede ser una parte del pedido.
+	Amount          numeric.Decimal `json:"amount"`
+	QRPayload       *string         `json:"qr_payload"`
+	ExpiresAt       *time.Time      `json:"expires_at"`
+	PaidAt          *time.Time      `json:"paid_at"`
+	VoucherURL      *string         `json:"voucher_url"`
+	Note            *string         `json:"note"`
+	ReviewReason    *string         `json:"review_reason"`
+	RejectionReason *string         `json:"rejection_reason"`
 }
 
 type Order struct {
-	ID                   int64              `json:"id"`
-	Code                 string             `json:"code"`
-	Status               models.OrderStatus `json:"status"`
-	Total                numeric.Decimal    `json:"total"`
-	Currency             string             `json:"currency"`
-	Customer             Customer           `json:"customer"`
-	Items                []Item             `json:"items"`
-	Payment              *Payment           `json:"payment"`
-	CanRequestQR         bool               `json:"can_request_qr"`
-	CanUploadVoucher     bool               `json:"can_upload_voucher"`
-	PlacedAt             time.Time          `json:"placed_at"`
-	DeliveryOptionName   *string            `json:"delivery_option_name"`
-	DeliveryOptionDetail *string            `json:"delivery_option_detail"`
+	ID          int64               `json:"id"`
+	Code        string              `json:"code"`
+	Section     models.StoreSection `json:"section"`
+	Status      models.OrderStatus  `json:"status"`
+	Kind        models.OrderKind    `json:"kind"`
+	PaymentMode models.PaymentMode  `json:"payment_mode"`
+	Total       numeric.Decimal     `json:"total"`
+	// OriginalTotal y DiscountAmount muestran cuánto se rebajó cuando hubo acuerdo.
+	OriginalTotal  *numeric.Decimal `json:"original_total,omitempty"`
+	DiscountAmount numeric.Decimal  `json:"discount_amount"`
+	AgreementNote  *string          `json:"agreement_note,omitempty"`
+	Currency       string           `json:"currency"`
+	// Paid es lo que el cliente ya abonó, y Balance lo que todavía debe: la
+	// tienda cobra por partes.
+	Paid    numeric.Decimal `json:"paid"`
+	Balance numeric.Decimal `json:"balance"`
+	// MinPayment es el abono más chico que la tienda acepta ahora, que es el
+	// anticipo que pide para reservar un pedido que nadie pagó todavía.
+	MinPayment           numeric.Decimal `json:"min_payment"`
+	Customer             Customer        `json:"customer"`
+	Items                []Item          `json:"items"`
+	Payment              *Payment        `json:"payment"`
+	Payments             []Payment       `json:"payments"`
+	CanRequestQR         bool            `json:"can_request_qr"`
+	CanUploadVoucher     bool            `json:"can_upload_voucher"`
+	PlacedAt             time.Time       `json:"placed_at"`
+	DeliveryOptionName   *string         `json:"delivery_option_name"`
+	DeliveryOptionDetail *string         `json:"delivery_option_detail"`
 	// DeliveryNote es una aclaración u horario opcional que el cliente dejó para la entrega.
 	DeliveryNote *string `json:"delivery_note"`
 	// DeliveredAt le dice al cliente que su pedido ya está en sus manos, que es
 	// lo último que le pasa: la entrega es en persona y la marca la tienda.
 	DeliveredAt *time.Time `json:"delivered_at"`
+	// SectionWhatsApp indica el WhatsApp de la sección cuando difiere del principal (ej. perfumería).
+	SectionWhatsApp *string `json:"section_whatsapp,omitempty"`
 }
 
 // NewOrder needs the order with its items (and their products) and its payments loaded.
@@ -244,19 +265,46 @@ func NewOrder(ctx context.Context, order models.Order) Order {
 		customer.City = *order.CustomerCity
 	}
 
+	section := order.Section
+	if section == "" {
+		section = models.SectionApparel
+	}
+	paymentMode := order.PaymentMode
+	if paymentMode == "" {
+		paymentMode = models.PaymentModePrepaid
+	}
+
 	page := Order{
 		ID:                   order.ID,
 		Code:                 order.Code(),
+		Section:              section,
 		Status:               order.Status,
+		Kind:                 order.Kind,
+		PaymentMode:          paymentMode,
 		Total:                money(order.Total),
-		Currency:             order.Currency,
+		DiscountAmount:       money(order.DiscountAmount),
+		AgreementNote:        order.AgreementNote,
+		Paid:                 money(order.PaidAmount),
+		Balance:              money(order.Balance()),
 		Customer:             customer,
+		Currency:             order.Currency,
 		Items:                []Item{},
+		Payments:             []Payment{},
 		PlacedAt:             order.CreatedAt,
 		DeliveryOptionName:   order.DeliveryOptionName,
 		DeliveryOptionDetail: order.DeliveryOptionDetail,
 		DeliveryNote:         order.DeliveryNote,
 		DeliveredAt:          order.DeliveredAt,
+	}
+	if order.OriginalTotal != nil && order.OriginalTotal.Sign() > 0 {
+		orig := money(*order.OriginalTotal)
+		page.OriginalTotal = &orig
+	}
+	if order.IsPerfumeOrder() {
+		if settings, err := models.LoadPerfumeSettings(ctx); err == nil && settings.WhatsApp != "" {
+			wa := settings.WhatsApp
+			page.SectionWhatsApp = &wa
+		}
 	}
 
 	for _, item := range order.Items {
@@ -285,23 +333,46 @@ func NewOrder(ctx context.Context, order models.Order) Order {
 		page.Payment = &view
 	}
 
+	// El histórico de abonos, del último al primero: es lo que le dice al
+	// cliente cuánto lleva pagado y cuándo.
+	for i := len(order.Payments) - 1; i >= 0; i-- {
+		page.Payments = append(page.Payments, NewPayment(order.Payments[i]))
+	}
+
 	open := order.OpenPayment()
 	waitingForCustomer := open == nil || open.Status == models.PaymentPending
 	// Sin adquirente no hay QR automático que pedir, así que la vitrina no lo
 	// ofrece: mientras el banco no habilite el cobro, se paga a mano.
-	page.CanRequestQR = order.IsPending() && waitingForCustomer && services.From(ctx).QR != nil
-	page.CanUploadVoucher = order.IsPending() && waitingForCustomer
+	page.CanRequestQR = order.HasDebt() && waitingForCustomer && services.From(ctx).QR != nil
+	page.CanUploadVoucher = order.HasDebt() && waitingForCustomer
+	page.MinPayment = money(minimumPayment(ctx, order))
 
 	return page
+}
+
+// minimumPayment es el anticipo que la tienda pide para reservar este pedido.
+// Un fallo al leer el ajuste no puede voltear la página de pago: sin mínimo, el
+// cliente abona lo que quiera y la acción lo vuelve a revisar al cobrar.
+func minimumPayment(ctx context.Context, order models.Order) numeric.Decimal {
+	minimum, err := models.MinimumInstallment(ctx, &order)
+	if err != nil {
+		slog.ErrorContext(ctx, "The minimum deposit could not be read.", "order_id", order.ID, "error", err)
+
+		return numeric.Decimal{}
+	}
+
+	return minimum
 }
 
 func NewPayment(payment models.Payment) Payment {
 	view := Payment{
 		ID:              payment.ID,
 		Status:          payment.Status,
+		Kind:            payment.Kind,
 		Amount:          money(payment.Amount),
 		QRPayload:       payment.QRPayload,
 		ExpiresAt:       payment.ExpiresAt,
+		PaidAt:          payment.PaidAt,
 		Note:            payment.VoucherNote,
 		ReviewReason:    payment.ReviewReason,
 		RejectionReason: payment.RejectionReason,

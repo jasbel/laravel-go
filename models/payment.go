@@ -19,16 +19,31 @@ const (
 	PaymentExpired  PaymentStatus = "expired"
 )
 
+// PaymentKind dice por dónde entró el abono, que es lo primero que pregunta
+// quien revisa la cuenta de un cliente.
+type PaymentKind string
+
+const (
+	PaymentQR      PaymentKind = "qr"
+	PaymentVoucher PaymentKind = "voucher"
+	// PaymentManual es la plata que la tienda cobró en mano y anotó ella misma.
+	PaymentManual PaymentKind = "manual"
+)
+
 type Payment struct {
-	ID          int64           `json:"id"`
-	OrderID     int64           `json:"order_id"`
+	ID      int64 `json:"id"`
+	OrderID int64 `json:"order_id"`
+	// Amount es el abono: lo que este pago cobra del pedido, no el total.
 	Amount      numeric.Decimal `json:"amount"`
 	Status      PaymentStatus   `json:"status"`
+	Kind        PaymentKind     `json:"kind"`
 	QRReference *string         `json:"qr_reference"`
 	QRPayload   *string         `json:"qr_payload"`
 	ExpiresAt   *time.Time      `json:"expires_at"`
 	VoucherPath *string         `json:"-"`
-	VoucherNote *string         `json:"voucher_note"`
+	// VoucherNote es el número de operación que escribió el cliente, y en un
+	// abono cobrado en mano, la nota de la tienda sobre cómo lo recibió.
+	VoucherNote *string `json:"voucher_note"`
 	// PaymentMethodID es la cuenta o el QR al que el cliente dice haber pagado,
 	// que es por dónde empieza quien revisa el comprobante.
 	PaymentMethodID *int64     `json:"payment_method_id"`

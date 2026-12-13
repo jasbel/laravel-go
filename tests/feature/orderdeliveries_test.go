@@ -37,16 +37,37 @@ func TestTheStoreMarksAnOrderDelivered(t *testing.T) {
 	}
 }
 
-// Entregar lo que nadie pagó sería regalar la prenda.
-func TestAnUnpaidOrderIsNotDelivered(t *testing.T) {
+// Los clientes de la tienda pagan por partes: se llevan la ropa con un abono y
+// pagan el saldo después, así que un pedido con deuda se entrega igual.
+func TestAnOrderWithABalanceIsDelivered(t *testing.T) {
+	client := tests.New(t, laraveltest.FakeDisk("local"))
+	user := admin(client)
+	order := orderedShirt(t, client)
+	recordInstallment(t, client, user, order.Order.ID, "50.00")
+
+	client.ActingAs(&user).Post(fmt.Sprintf("/orders/%d/delivery", order.Order.ID), nil).
+		AssertRedirectToRoute("orders.show", "order", order.Order.ID)
+
+	stored := storedOrder(t, client, order.Order.ID)
+	if stored.DeliveredAt == nil {
+		t.Error("un pedido con saldo no se pudo entregar")
+	}
+	if stored.Status != models.OrderPending || !stored.HasDebt() {
+		t.Errorf("la deuda se perdió al entregar: %s, saldo Bs %s", stored.Status, stored.Balance())
+	}
+}
+
+// Lo cancelado no se entrega: su stock volvió a la tienda.
+func TestACancelledOrderIsNotDelivered(t *testing.T) {
 	client := tests.New(t)
 	user := admin(client)
 	order := placeOrder(client, actions.Line{VariantID: shirt(client).ID, Quantity: 1})
 
+	client.ActingAs(&user).Post(fmt.Sprintf("/orders/%d/cancel", order.Order.ID), nil).AssertRedirectContains("/orders")
 	client.ActingAs(&user).Post(fmt.Sprintf("/orders/%d/delivery", order.Order.ID), nil).AssertConflict()
 
 	if stored := storedOrder(t, client, order.Order.ID); stored.DeliveredAt != nil {
-		t.Error("un pedido sin pagar quedó entregado")
+		t.Error("un pedido cancelado quedó entregado")
 	}
 }
 

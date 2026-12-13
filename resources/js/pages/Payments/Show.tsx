@@ -6,6 +6,7 @@ import {
     Button,
     Card,
     Field,
+    Input,
     List,
     PageHeader,
     Textarea,
@@ -13,7 +14,17 @@ import {
     useConfirm,
     type Column,
 } from '@/components/ui';
-import { useAsset, dateTime, money, orderCode, orderStatus, paymentStatus, type Asset } from '@/lib/format';
+import {
+    useAsset,
+    balanceOf,
+    dateTime,
+    money,
+    orderCode,
+    orderState,
+    paymentKind,
+    paymentStatus,
+    type Asset,
+} from '@/lib/format';
 import type { OrderItem, Payment } from '@/types';
 
 const simulations = [
@@ -63,7 +74,10 @@ export default function Show({
 }) {
     const asset = useAsset();
     const order = payment.order;
-    const confirmVerify = useConfirm('¿Confirmar que el dinero llegó? El pedido pasará a pagado.');
+    // El saldo que el pedido tiene antes de este abono: es el techo del monto
+    // que se puede confirmar.
+    const balance = order ? balanceOf(order) : Number(payment.amount);
+    const confirmVerify = useConfirm('¿Confirmar que el dinero llegó? Se suma a la cuenta del pedido.');
     const confirmReject = useConfirm('¿Rechazar el pago? El cliente podrá intentar de nuevo.');
     const open = payment.status === 'pending' || payment.status === 'review';
 
@@ -109,19 +123,27 @@ export default function Show({
                             <dt className="text-ink-soft">Correo</dt>
                             <dd className="font-semibold">{order?.customer_email}</dd>
                         </div>
-                        <div className="flex items-baseline justify-between gap-4 pt-2">
-                            <dt className="text-ink-soft">Total del pedido</dt>
-                            <dd className="font-display text-2xl font-bold tabular-nums">{money(payment.amount)}</dd>
-                        </div>
                         {order && (
-                            <div className="flex items-center gap-2 pt-1">
-                                <dt className="text-ink-soft">Estado</dt>
-                                <dd>
-                                    <Badge tone={orderStatus[order.status].tone}>
-                                        {orderStatus[order.status].label}
-                                    </Badge>
-                                </dd>
-                            </div>
+                            <>
+                                <div className="flex justify-between gap-4 pt-2">
+                                    <dt className="text-ink-soft">Total del pedido</dt>
+                                    <dd className="font-semibold tabular-nums">{money(order.total)}</dd>
+                                </div>
+                                <div className="flex justify-between gap-4">
+                                    <dt className="text-ink-soft">Ya abonado</dt>
+                                    <dd className="font-semibold tabular-nums">{money(order.paid_amount)}</dd>
+                                </div>
+                                <div className="flex items-baseline justify-between gap-4 border-t border-ink/15 pt-2">
+                                    <dt className="text-ink-soft">Saldo por cobrar</dt>
+                                    <dd className="font-display text-2xl font-bold tabular-nums">{money(balance)}</dd>
+                                </div>
+                                <div className="flex items-center gap-2 pt-1">
+                                    <dt className="text-ink-soft">Estado</dt>
+                                    <dd>
+                                        <Badge tone={orderState(order).tone}>{orderState(order).label}</Badge>
+                                    </dd>
+                                </div>
+                            </>
                         )}
                     </dl>
                 </Card>
@@ -136,7 +158,9 @@ export default function Show({
                                 {money(payment.amount)}
                             </span>
                         </div>
-                        <p className="mt-2 text-sm text-ink-soft">{paymentStatus[payment.status].hint}</p>
+                        <p className="mt-2 text-sm text-ink-soft">
+                            {paymentKind[payment.kind]} · {paymentStatus[payment.status].hint}
+                        </p>
 
                         <dl className="mt-4 space-y-1.5 border-t border-ink/15 pt-4 text-sm">
                             <div className="flex justify-between gap-4">
@@ -249,11 +273,36 @@ export default function Show({
                                 method="post"
                                 onBefore={confirmVerify}
                             >
-                                {({ processing }) => (
-                                    <Button type="submit" variant="primary" disabled={processing} className="w-full">
-                                        <Check className="size-4" aria-hidden />
-                                        Marcar como verificado
-                                    </Button>
+                                {({ errors, processing }) => (
+                                    <>
+                                        {/* El cliente declara un monto y el comprobante
+                                            muestra otro: acá se anota el que llegó. */}
+                                        <Field
+                                            label="Monto que llegó"
+                                            error={errors.amount}
+                                            hint={`El cliente declaró ${money(payment.amount)}. Como máximo, el saldo de ${money(balance)}.`}
+                                        >
+                                            <Input
+                                                type="number"
+                                                name="amount"
+                                                min="0.01"
+                                                max={balance}
+                                                step="0.01"
+                                                inputMode="decimal"
+                                                defaultValue={payment.amount}
+                                                required
+                                            />
+                                        </Field>
+                                        <Button
+                                            type="submit"
+                                            variant="primary"
+                                            disabled={processing}
+                                            className="mt-3 w-full"
+                                        >
+                                            <Check className="size-4" aria-hidden />
+                                            Confirmar el abono
+                                        </Button>
+                                    </>
                                 )}
                             </Form>
                             <Form action={`/payments/${payment.id}/rejection`} method="post" onBefore={confirmReject}>

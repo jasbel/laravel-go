@@ -1,7 +1,7 @@
 import { Link } from '@inertiajs/react';
 import AppLayout from '@/layouts/AppLayout';
 import { Badge, EmptyState, List, PageHeader, Tabs, Thumb, type Column } from '@/components/ui';
-import { useAsset, dateTime, money, orderCode, paymentStatus } from '@/lib/format';
+import { useAsset, dateTime, money, orderCode, paymentKind, paymentStatus } from '@/lib/format';
 import type { Payment, PaymentStatus } from '@/types';
 
 const tabs: PaymentStatus[] = ['review', 'pending', 'paid', 'rejected', 'expired'];
@@ -51,15 +51,25 @@ export default function Index({
             cell: (payment) => (
                 <>
                     <span className="block font-semibold text-ink">{payment.order?.customer_name}</span>
-                    <span className="block text-xs text-ink-soft">{dateTime(payment.created_at)}</span>
+                    <span className="block text-xs text-ink-soft">
+                        {paymentKind[payment.kind]} · {dateTime(payment.created_at)}
+                    </span>
                 </>
             ),
         },
         {
-            label: 'Monto',
+            label: 'Abono',
             slot: 'amount',
             className: 'font-semibold tabular-nums',
-            cell: (payment) => money(payment.amount),
+            cell: (payment) => (
+                <>
+                    {money(payment.amount)}
+                    {/* Casi nunca es el total: el cliente abona por partes. */}
+                    {payment.order && Number(payment.amount) < Number(payment.order.total) && (
+                        <span className="block text-xs font-normal text-ink-soft">de {money(payment.order.total)}</span>
+                    )}
+                </>
+            ),
         },
         {
             label: 'Estado',

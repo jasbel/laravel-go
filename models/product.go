@@ -16,18 +16,27 @@ const (
 )
 
 type Product struct {
-	ID          int64           `json:"id"`
-	CategoryID  int64           `json:"category_id"`
-	Name        string          `json:"name"`
-	Slug        string          `json:"slug"`
-	Description *string         `json:"description"`
-	Price       numeric.Decimal `json:"price"`
-	DozenPrice  numeric.Decimal `json:"dozen_price" db:",default"`
-	Active      bool            `json:"active" db:"is_active"`
-	OnOrder     bool            `json:"on_order" db:",default"`
-	Status      string          `json:"status" db:",default"`
-	CreatedAt   time.Time       `json:"created_at"`
-	UpdatedAt   time.Time       `json:"updated_at"`
+	ID                int64            `json:"id"`
+	Section           StoreSection     `json:"section" db:",default"`
+	CategoryID        int64            `json:"category_id"`
+	Name              string           `json:"name"`
+	Slug              string           `json:"slug"`
+	Brand             *string          `json:"brand"`
+	Gender            *string          `json:"gender"`
+	FragranceType     *string          `json:"fragrance_type"`
+	Volume            *string          `json:"volume"`
+	Description       *string          `json:"description"`
+	CatalogPrice      *numeric.Decimal `json:"catalog_price"`
+	Price             numeric.Decimal  `json:"price"`
+	CostPrice         *numeric.Decimal `json:"cost_price"`
+	MinPrice          *numeric.Decimal `json:"min_price"`
+	AutoApproveOffers bool             `json:"auto_approve_offers" db:",default"`
+	DozenPrice        numeric.Decimal  `json:"dozen_price" db:",default"`
+	Active            bool             `json:"active" db:"is_active"`
+	OnOrder           bool             `json:"on_order" db:",default"`
+	Status            string           `json:"status" db:",default"`
+	CreatedAt         time.Time        `json:"created_at"`
+	UpdatedAt         time.Time        `json:"updated_at"`
 
 	Category *Category        `json:"category,omitzero" model:"belongs_to"`
 	Variants []ProductVariant `json:"variants,omitzero" model:"has_many"`
@@ -100,6 +109,37 @@ func (p *Product) Sizes() []string {
 // OnSale narrows a query to the products the storefront may show.
 func OnSale(q *model.Builder[Product]) *model.Builder[Product] {
 	return q.WhereEq("status", ProductPublished).WhereEq("is_active", true)
+}
+
+func Apparel(q *model.Builder[Product]) *model.Builder[Product] {
+	return q.WhereEq("section", SectionApparel)
+}
+
+func Perfumes(q *model.Builder[Product]) *model.Builder[Product] {
+	return q.WhereEq("section", SectionPerfumes)
+}
+
+func (p *Product) IsPerfume() bool {
+	return p.Section == SectionPerfumes
+}
+
+func (p *Product) Presentation() string {
+	if p.Volume != nil && *p.Volume != "" {
+		return *p.Volume
+	}
+	if len(p.Variants) > 0 && p.Variants[0].Size != "" {
+		return p.Variants[0].Size
+	}
+
+	return "Único"
+}
+
+func (p *Product) DefaultVariant() *ProductVariant {
+	if len(p.Variants) == 0 {
+		return nil
+	}
+
+	return &p.Variants[0]
 }
 
 // WithGallery loads what every product page shows: its category, its sizes in

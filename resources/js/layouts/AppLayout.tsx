@@ -1,8 +1,10 @@
 import { useEffect, useState, type ComponentType, type ReactNode } from 'react';
 import { Form, Head, Link, usePage } from '@inertiajs/react';
 import {
+    BadgePercent,
     BookOpen,
     Coins,
+    HandCoins,
     LayoutDashboard,
     LogOut,
     MapPin,
@@ -11,6 +13,8 @@ import {
     QrCode,
     ShieldCheck,
     ShoppingBag,
+    SlidersHorizontal,
+    Sparkles,
     Spool,
     Tag,
     Users,
@@ -19,31 +23,44 @@ import {
 
 type Destination = { href: string; label: string; icon: ComponentType<{ className?: string }> };
 
-/** Lo que se atiende todos los días va en la barra de abajo del celular; el
-    resto, que se configura una vez, vive en «Más». */
-const daily: Destination[] = [
+const apparelDaily: Destination[] = [
     { href: '/', label: 'Panel', icon: LayoutDashboard },
     { href: '/orders', label: 'Pedidos', icon: ShoppingBag },
     { href: '/products', label: 'Productos', icon: Package },
+    { href: '/debts', label: 'Deudas', icon: HandCoins },
     { href: '/payments?status=review', label: 'Verificar', icon: ShieldCheck },
 ];
 
-const setup: Destination[] = [
+const apparelSetup: Destination[] = [
     { href: '/catalogs', label: 'Catálogo', icon: BookOpen },
     { href: '/categories', label: 'Categorías', icon: Tag },
     { href: '/pricerules', label: 'Precios', icon: Coins },
     { href: '/customerprices', label: 'Mayoristas', icon: Users },
     { href: '/deliveryoptions', label: 'Entregas', icon: MapPin },
     { href: '/paymentmethods', label: 'Formas de pago', icon: QrCode },
+    { href: '/settings', label: 'Ajustes', icon: SlidersHorizontal },
 ];
 
-const nav = [...daily, ...setup];
+const perfumesDaily: Destination[] = [
+    { href: '/perfumes', label: 'Panel', icon: LayoutDashboard },
+    { href: '/perfumes/orders', label: 'Pedidos', icon: ShoppingBag },
+    { href: '/perfumes/products', label: 'Perfumes', icon: Sparkles },
+    { href: '/perfumes/agreements', label: 'Acuerdos', icon: BadgePercent },
+];
 
-/** Un destino está activo si la pantalla cuelga de él: /products/3/edit es Productos. */
+const perfumesSetup: Destination[] = [
+    { href: '/perfumes/categories', label: 'Categorías', icon: Tag },
+    { href: '/perfumes/settings', label: 'Ajustes y entregas', icon: SlidersHorizontal },
+];
+
 function matches(href: string, path: string): boolean {
     const target = href.split('?')[0];
 
-    return target === '/' ? path === '/' : path === target || path.startsWith(`${target}/`);
+    if (target === '/' || target === '/perfumes') {
+        return path === target;
+    }
+
+    return path === target || path.startsWith(`${target}/`);
 }
 
 export default function AppLayout({ title, children }: { title: string; children: ReactNode }) {
@@ -52,10 +69,18 @@ export default function AppLayout({ title, children }: { title: string; children
     const path = url.split('?')[0];
     const toast = props.flash?.toast;
     const [menu, setMenu] = useState(false);
-    const inSetup = setup.some((destination) => matches(destination.href, path));
 
-    // La hoja de «Más» tapa la pantalla: se cierra con Escape como cualquier
-    // diálogo, y al navegar la página se desmonta con ella abierta.
+    const scope = user?.admin_scope ?? 'all';
+    const canSwitch = scope === 'all';
+    const inPerfumes = scope === 'perfumes' || path === '/perfumes' || path.startsWith('/perfumes/');
+
+    const daily = inPerfumes ? perfumesDaily : apparelDaily;
+    const setup = inPerfumes ? perfumesSetup : apparelSetup;
+    const nav = [...daily, ...setup];
+    const inSetup = setup.some((destination) => matches(destination.href, path));
+    const brandName = inPerfumes ? 'Perfumería' : 'Hilo';
+    const BrandIcon = inPerfumes ? Sparkles : Spool;
+
     useEffect(() => {
         if (!menu) {
             return;
@@ -69,18 +94,41 @@ export default function AppLayout({ title, children }: { title: string; children
 
     return (
         <div className="grain flex min-h-screen flex-col md:flex-row">
-            <Head title={`${title} · Hilo`} />
+            <Head title={`${title} · ${brandName}`} />
 
             <aside className="relative z-10 hidden w-60 shrink-0 flex-col bg-denim text-paper md:flex">
                 <div className="flex items-center gap-3 border-b border-paper/10 px-5 py-5">
                     <span className="flex size-9 items-center justify-center rounded-full border border-paper/30">
-                        <Spool className="size-4" aria-hidden />
+                        <BrandIcon className="size-4" aria-hidden />
                     </span>
                     <span>
-                        <span className="block font-display text-xl font-bold leading-none">Hilo</span>
+                        <span className="block font-display text-xl font-bold leading-none">{brandName}</span>
                         <span className="block text-[11px] tracking-[0.2em] text-paper/60 uppercase">Backoffice</span>
                     </span>
                 </div>
+
+                {canSwitch && (
+                    <div className="grid grid-cols-2 gap-1 border-b border-paper/10 px-3 py-2.5 text-xs font-semibold">
+                        <Link
+                            href="/"
+                            className={`flex items-center justify-center gap-1.5 px-2 py-1.5 transition-colors ${
+                                !inPerfumes ? 'bg-paper text-denim' : 'text-paper/70 hover:bg-paper/10 hover:text-paper'
+                            }`}
+                        >
+                            <Spool className="size-3.5" aria-hidden />
+                            Hilo
+                        </Link>
+                        <Link
+                            href="/perfumes"
+                            className={`flex items-center justify-center gap-1.5 px-2 py-1.5 transition-colors ${
+                                inPerfumes ? 'bg-paper text-denim' : 'text-paper/70 hover:bg-paper/10 hover:text-paper'
+                            }`}
+                        >
+                            <Sparkles className="size-3.5" aria-hidden />
+                            Perfumes
+                        </Link>
+                    </div>
+                )}
 
                 <nav className="flex-1 space-y-1 px-3 py-5">
                     {nav.map(({ href, label, icon: Icon }) => {
@@ -126,9 +174,9 @@ export default function AppLayout({ title, children }: { title: string; children
             </aside>
 
             <header className="sticky top-0 z-20 flex items-center gap-3 bg-denim px-4 py-3 text-paper md:hidden">
-                <Spool className="size-5 shrink-0" aria-hidden />
+                <BrandIcon className="size-5 shrink-0" aria-hidden />
                 <span className="min-w-0 flex-1 truncate font-display text-lg font-bold leading-none">{title}</span>
-                <span className="shrink-0 text-[11px] tracking-[0.18em] text-paper/50 uppercase">Hilo</span>
+                <span className="shrink-0 text-[11px] tracking-[0.18em] text-paper/50 uppercase">{brandName}</span>
             </header>
 
             <main className="relative z-10 min-w-0 flex-1 px-4 pt-5 pb-28 md:px-8 md:py-8">
@@ -170,6 +218,31 @@ export default function AppLayout({ title, children }: { title: string; children
                                 <X className="size-5" aria-hidden />
                             </button>
                         </div>
+
+                        {canSwitch && (
+                            <div className="grid grid-cols-2 gap-2 border-b border-ink/15 p-3">
+                                <Link
+                                    href="/"
+                                    onClick={() => setMenu(false)}
+                                    className={`flex min-h-11 items-center justify-center gap-2 border text-sm font-semibold ${
+                                        !inPerfumes ? 'border-denim bg-denim text-paper' : 'border-ink/20 text-ink'
+                                    }`}
+                                >
+                                    <Spool className="size-4" aria-hidden />
+                                    Hilo (Ropa)
+                                </Link>
+                                <Link
+                                    href="/perfumes"
+                                    onClick={() => setMenu(false)}
+                                    className={`flex min-h-11 items-center justify-center gap-2 border text-sm font-semibold ${
+                                        inPerfumes ? 'border-denim bg-denim text-paper' : 'border-ink/20 text-ink'
+                                    }`}
+                                >
+                                    <Sparkles className="size-4" aria-hidden />
+                                    Perfumería
+                                </Link>
+                            </div>
+                        )}
 
                         <nav className="p-2">
                             {setup.map(({ href, label, icon: Icon }) => {
@@ -218,7 +291,9 @@ export default function AppLayout({ title, children }: { title: string; children
 
             <nav
                 aria-label="Navegación principal"
-                className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 border-t border-paper/10 bg-denim pb-[env(safe-area-inset-bottom)] text-paper md:hidden"
+                className={`fixed inset-x-0 bottom-0 z-20 grid border-t border-paper/10 bg-denim pb-[env(safe-area-inset-bottom)] text-paper md:hidden ${
+                    inPerfumes ? 'grid-cols-5' : 'grid-cols-6'
+                }`}
             >
                 {daily.map(({ href, label, icon: Icon }) => {
                     const active = matches(href, path);
@@ -229,7 +304,7 @@ export default function AppLayout({ title, children }: { title: string; children
                             href={href}
                             onClick={() => setMenu(false)}
                             aria-current={active ? 'page' : undefined}
-                            className={`flex flex-col items-center gap-1 py-2.5 text-[11px] font-semibold ${
+                            className={`flex flex-col items-center gap-1 py-2.5 text-[10px] font-semibold ${
                                 active ? 'text-paper' : 'text-paper/55'
                             }`}
                         >
@@ -247,7 +322,7 @@ export default function AppLayout({ title, children }: { title: string; children
                     type="button"
                     onClick={() => setMenu(true)}
                     aria-expanded={menu}
-                    className={`flex flex-col items-center gap-1 py-2.5 text-[11px] font-semibold ${
+                    className={`flex flex-col items-center gap-1 py-2.5 text-[10px] font-semibold ${
                         inSetup || menu ? 'text-paper' : 'text-paper/55'
                     }`}
                 >

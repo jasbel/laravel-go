@@ -21,6 +21,9 @@ import (
 	"app/handlers/emailverifications"
 	"app/handlers/orderlookup"
 	"app/handlers/paymentinstructions"
+	"app/handlers/perfumecatalog"
+	"app/handlers/perfumecheckout"
+	"app/handlers/perfumeoffers"
 	"app/handlers/productpacks"
 	"app/handlers/qrpayments"
 	"app/handlers/registrations"
@@ -35,6 +38,18 @@ func API(route *routing.Router, cfg *config.Config) {
 	route.Get("/catalog", catalog.Index)
 	route.Get("/catalog/{product:slug}", catalog.Show)
 	route.Get("/catalog/{product:slug}/packs", productpacks.Index)
+
+	// Sección de perfumería (Yanbal y otras marcas): entrega personal en Cochabamba
+	// y negociación/acuerdos de precio automatizados.
+	route.Get("/perfumes/config", perfumecatalog.Config)
+	route.Get("/perfumes", perfumecatalog.Index)
+	route.Get("/perfumes/{product:slug}", perfumecatalog.Show)
+	route.Post("/perfumes/offers", perfumeoffers.Store).
+		Middleware(middleware.ThrottlePerMinute(3).WithLimits(rate.PerHour(10)).WithBucket("perfume-offers"))
+	route.Get("/perfumes/agreements/{key}", perfumeoffers.Show).
+		Middleware(middleware.ThrottlePerMinute(15).WithBucket("perfume-agreements"))
+	route.Post("/perfumes/orders", perfumecheckout.Store).
+		Middleware(middleware.ThrottlePerMinute(10).WithLimits(rate.PerHour(30)).WithBucket("perfume-orders"))
 
 	// A dónde puede pagar un cliente por su cuenta. Son datos públicos: un QR
 	// simple y el número de una cuenta no prueban nada por sí solos.

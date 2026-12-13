@@ -17,11 +17,13 @@ import (
 
 	"app/acquirer"
 	"app/models"
+	"app/rules"
 	"app/services"
 )
 
-// CreateQR asks the acquirer for a QR the customer can scan, or returns the one still valid.
-func CreateQR(ctx context.Context, order *models.Order) (models.Payment, bool, error) {
+// CreateQR asks the acquirer for a QR the customer can scan, or returns the one
+// still valid. amount es cuánto quiere abonar el cliente, y nil es todo el saldo.
+func CreateQR(ctx context.Context, order *models.Order, amount *numeric.Decimal) (models.Payment, bool, error) {
 	provider, err := acquirerOf(ctx)
 	if err != nil {
 		return models.Payment{}, false, err
@@ -30,25 +32,23 @@ func CreateQR(ctx context.Context, order *models.Order) (models.Payment, bool, e
 	if err := Sync(ctx, order); err != nil {
 		return models.Payment{}, false, err
 	}
-	if !order.IsPending() {
-		return models.Payment{}, false, web.Errorf(http.StatusConflict, "El pedido %s ya no espera un pago.", order.Code())
-	}
 
-	open, err := OpenPayment(ctx, order)
+	open, err := payable(ctx, order)
 	if err != nil {
 		return models.Payment{}, false, err
 	}
 	if open != nil {
-		if open.Status == models.PaymentReview {
-			return models.Payment{}, false, web.Errorf(http.StatusConflict, "El comprobante del pedido %s está en revisión.", order.Code())
-		}
-
 		return *open, false, nil
+	}
+
+	installment, err := installment(ctx, order, amount)
+	if err != nil {
+		return models.Payment{}, false, err
 	}
 
 	expiresAt := date.Now(ctx).Add(services.From(ctx).QRExpiresIn)
 	charge, err := provider.Create(ctx, acquirer.Charge{
-		Amount:    order.Total,
+		Amount:    installment,
 		Currency:  order.Currency,
 		Order:     order.Code(),
 		ExpiresAt: expiresAt,
@@ -59,8 +59,9 @@ func CreateQR(ctx context.Context, order *models.Order) (models.Payment, bool, e
 
 	payment := models.Payment{
 		OrderID:     order.ID,
-		Amount:      order.Total,
+		Amount:      installment,
 		Status:      models.PaymentPending,
+		Kind:        models.PaymentQR,
 		QRReference: &charge.Reference,
 		QRPayload:   &charge.Payload,
 		ExpiresAt:   &expiresAt,
@@ -70,6 +71,56 @@ func CreateQR(ctx context.Context, order *models.Order) (models.Payment, bool, e
 	}
 
 	return payment, true, nil
+}
+
+// payable reports whether an order can take another installment right now, and
+// returns the payment the customer should finish instead of starting a new one.
+func payable(ctx context.Context, order *models.Order) (*models.Payment, error) {
+	if !order.HasDebt() {
+		if order.Status == models.OrderCancelled {
+			return nil, web.Errorf(http.StatusConflict, "El pedido %s está cancelado.", order.Code())
+		}
+
+		return nil, web.Errorf(http.StatusConflict, "El pedido %s ya está pagado.", order.Code())
+	}
+
+	open, err := OpenPayment(ctx, order)
+	if err != nil {
+		return nil, err
+	}
+	if open != nil && open.Status == models.PaymentReview {
+		return nil, web.Errorf(http.StatusConflict, "El comprobante del pedido %s está en revisión.", order.Code())
+	}
+
+	return open, nil
+}
+
+// installment es el abono que se va a cobrar: el monto que pidió el cliente, o
+// todo el saldo cuando no pidió ninguno. Un abono tiene que caber en el saldo, y
+// el primero de un pedido de la tienda tiene que cubrir el anticipo que pide.
+func installment(ctx context.Context, order *models.Order, amount *numeric.Decimal) (numeric.Decimal, error) {
+	balance := models.Bolivianos(order.Balance())
+	if amount == nil {
+		return balance, nil
+	}
+
+	wanted := models.Bolivianos(*amount)
+	if wanted.Sign() <= 0 {
+		return numeric.Decimal{}, rules.Fail("amount", "Escribe cuánto vas a abonar.")
+	}
+	if wanted.Cmp(balance) > 0 {
+		return numeric.Decimal{}, rules.Fail("amount", fmt.Sprintf("Del pedido %s solo falta Bs %s.", order.Code(), balance))
+	}
+
+	minimum, err := models.MinimumInstallment(ctx, order)
+	if err != nil {
+		return numeric.Decimal{}, err
+	}
+	if wanted.Cmp(minimum) < 0 {
+		return numeric.Decimal{}, rules.Fail("amount", fmt.Sprintf("El primer abono de este pedido es de Bs %s o más.", minimum))
+	}
+
+	return wanted, nil
 }
 
 // Sync asks the acquirer about the order's payments that may still be waiting for
@@ -134,21 +185,21 @@ func Reconcile(ctx context.Context, payment *models.Payment) error {
 
 // AttachVoucher keeps the receipt the customer paid with and queues the payment
 // for a person to confirm. method es la forma de pago a la que el cliente dice
-// haber pagado, cuando eligió una de las que la tienda atiende a mano.
-func AttachVoucher(ctx context.Context, order *models.Order, voucher *web.Upload, note *string, method *int64) (models.Payment, error) {
+// haber pagado, cuando eligió una de las que la tienda atiende a mano, y amount
+// es cuánto abonó, o nil cuando pagó todo el saldo.
+func AttachVoucher(ctx context.Context, order *models.Order, amount *numeric.Decimal, voucher *web.Upload, note *string, method *int64) (models.Payment, error) {
 	if err := Sync(ctx, order); err != nil {
 		return models.Payment{}, err
 	}
-	if !order.IsPending() {
-		return models.Payment{}, web.Errorf(http.StatusConflict, "El pedido %s ya no espera un pago.", order.Code())
-	}
 
-	open, err := OpenPayment(ctx, order)
+	open, err := payable(ctx, order)
 	if err != nil {
 		return models.Payment{}, err
 	}
-	if open != nil && open.Status == models.PaymentReview {
-		return models.Payment{}, web.Errorf(http.StatusConflict, "Ya recibimos el comprobante del pedido %s y está en revisión.", order.Code())
+
+	installment, err := installment(ctx, order, amount)
+	if err != nil {
+		return models.Payment{}, err
 	}
 
 	path, err := voucher.Store(ctx, storage.From(ctx), "vouchers")
@@ -156,12 +207,13 @@ func AttachVoucher(ctx context.Context, order *models.Order, voucher *web.Upload
 		return models.Payment{}, fmt.Errorf("storing the voucher of order %s: %w", order.Code(), err)
 	}
 
-	reason := voucherReason(ctx, method)
+	reason := voucherReason(ctx, order, installment, method)
 	if open == nil {
 		payment := models.Payment{
 			OrderID:         order.ID,
-			Amount:          order.Total,
+			Amount:          installment,
 			Status:          models.PaymentReview,
+			Kind:            models.PaymentVoucher,
 			VoucherPath:     &path,
 			VoucherNote:     note,
 			PaymentMethodID: method,
@@ -177,7 +229,11 @@ func AttachVoucher(ctx context.Context, order *models.Order, voucher *web.Upload
 		return payment, nil
 	}
 
+	// El QR que el cliente dejó esperando se convierte en su comprobante, con
+	// el monto que dice haber pagado.
 	open.Status = models.PaymentReview
+	open.Kind = models.PaymentVoucher
+	open.Amount = installment
 	open.VoucherPath = &path
 	open.VoucherNote = note
 	open.PaymentMethodID = method
@@ -192,28 +248,90 @@ func AttachVoucher(ctx context.Context, order *models.Order, voucher *web.Upload
 	return *open, nil
 }
 
-// voucherReason dice a quien revisa por dónde entró el dinero, que es lo
-// primero que necesita para buscarlo.
-func voucherReason(ctx context.Context, method *int64) string {
+// RecordPayment anota un abono que la tienda cobró ella misma, en efectivo o en
+// mano. Nadie lo revisa: lo está registrando quien recibió la plata.
+func RecordPayment(ctx context.Context, order *models.Order, amount numeric.Decimal, method *int64, note *string, by *models.User) (models.Payment, error) {
+	if err := Sync(ctx, order); err != nil {
+		return models.Payment{}, err
+	}
+	if order.Status == models.OrderCancelled {
+		return models.Payment{}, web.Errorf(http.StatusConflict, "El pedido %s está cancelado.", order.Code())
+	}
+	if order.IsSettled() {
+		return models.Payment{}, web.Errorf(http.StatusConflict, "El pedido %s ya está pagado.", order.Code())
+	}
+
+	recorded := models.Bolivianos(amount)
+	if recorded.Sign() <= 0 {
+		return models.Payment{}, rules.Fail("amount", "Escribe cuánto cobraste.")
+	}
+	if balance := models.Bolivianos(order.Balance()); recorded.Cmp(balance) > 0 {
+		return models.Payment{}, rules.Fail("amount", fmt.Sprintf("Del pedido %s solo falta Bs %s.", order.Code(), balance))
+	}
+
+	payment := models.Payment{
+		OrderID:         order.ID,
+		Amount:          recorded,
+		Status:          models.PaymentPending,
+		Kind:            models.PaymentManual,
+		VoucherNote:     note,
+		PaymentMethodID: method,
+	}
+	if err := model.Create(ctx, &payment); err != nil {
+		return models.Payment{}, err
+	}
+	if err := applyPayment(ctx, &payment, by); err != nil {
+		return models.Payment{}, err
+	}
+
+	return payment, nil
+}
+
+// voucherReason dice a quien revisa cuánto dice haber abonado el cliente y por
+// dónde entró el dinero, que es lo primero que necesita para buscarlo.
+func voucherReason(ctx context.Context, order *models.Order, amount numeric.Decimal, method *int64) string {
+	abono := "su comprobante"
+	if amount.Cmp(models.Bolivianos(order.Balance())) < 0 {
+		abono = fmt.Sprintf("su comprobante de un abono de Bs %s", amount)
+	}
 	if method == nil {
-		return "El cliente envió su comprobante."
+		return "El cliente envió " + abono + "."
 	}
 
 	chosen, err := model.Find[models.PaymentMethod](ctx, *method)
 	if err != nil {
-		return "El cliente envió su comprobante."
+		return "El cliente envió " + abono + "."
 	}
 
-	return "El cliente envió su comprobante de un pago a " + chosen.Label() + "."
+	return "El cliente envió " + abono + " de un pago a " + chosen.Label() + "."
 }
 
-// VerifyPayment is the reviewer's word that the money arrived, when the acquirer can't confirm it.
-func VerifyPayment(ctx context.Context, payment *models.Payment, reviewer *models.User) error {
+// VerifyPayment is the reviewer's word that the money arrived, when the acquirer
+// can't confirm it. amount corrige el monto cuando el comprobante muestra otro
+// que el que el cliente declaró; nil deja el declarado.
+func VerifyPayment(ctx context.Context, payment *models.Payment, reviewer *models.User, amount *numeric.Decimal) error {
 	if !payment.IsOpen() {
 		return web.Errorf(http.StatusConflict, "Este pago ya fue resuelto.")
 	}
 
-	return markPaid(ctx, payment, reviewer)
+	if amount != nil {
+		order, err := model.Find[models.Order](ctx, payment.OrderID)
+		if err != nil {
+			return err
+		}
+
+		corrected := models.Bolivianos(*amount)
+		if corrected.Sign() <= 0 {
+			return rules.Fail("amount", "Escribe el monto que llegó.")
+		}
+		if balance := models.Bolivianos(order.Balance()); corrected.Cmp(balance) > 0 {
+			return rules.Fail("amount", fmt.Sprintf("Del pedido %s solo falta Bs %s.", order.Code(), balance))
+		}
+
+		payment.Amount = corrected
+	}
+
+	return applyPayment(ctx, payment, reviewer)
 }
 
 // RejectPayment is the reviewer's word that the money never arrived in full.
@@ -262,12 +380,18 @@ func Sweep(ctx context.Context) error {
 	return cancelAbandoned(ctx)
 }
 
+// cancelAbandoned libera el stock de los pedidos que nadie pagó. Un pedido con
+// un abono encima no se abandona: es una deuda que la tienda va a cobrar, igual
+// que las deudas cargadas a mano, que no reservan ningún stock.
 func cancelAbandoned(ctx context.Context) error {
 	underReview := model.Query[models.Payment]().WhereEq("status", models.PaymentReview).Select("order_id")
 	deadline := date.Now(ctx).Add(-services.From(ctx).AbandonAfter)
 
 	orders, err := model.Query[models.Order]().
 		WhereEq("status", models.OrderPending).
+		WhereEq("kind", models.OrderStore).
+		WhereEq("payment_mode", models.PaymentModePrepaid).
+		WhereEq("paid_amount", 0).
 		WhereLt("created_at", deadline).
 		WhereNotIn("id", underReview).
 		Get(ctx)
@@ -304,17 +428,20 @@ func settle(ctx context.Context, payment *models.Payment, paid numeric.Decimal) 
 	if err != nil {
 		return err
 	}
-	if !order.IsPending() {
+	if !order.HasDebt() {
 		return sendToReview(ctx, payment, fmt.Sprintf(
 			"El banco cobró un QR del pedido %s, que ya estaba resuelto. Revisa si hay que devolver el dinero.",
 			order.Code(),
 		))
 	}
 
-	return markPaid(ctx, payment, nil)
+	return applyPayment(ctx, payment, nil)
 }
 
-func markPaid(ctx context.Context, payment *models.Payment, reviewer *models.User) error {
+// applyPayment suma el abono a la cuenta del pedido. El pedido pasa a pagado
+// solo cuando los abonos cubren su total: hasta entonces sigue pendiente, con
+// el saldo que el cliente debe.
+func applyPayment(ctx context.Context, payment *models.Payment, reviewer *models.User) error {
 	now := date.Now(ctx)
 
 	return db.Transaction(ctx, func(ctx context.Context) error {
@@ -322,8 +449,11 @@ func markPaid(ctx context.Context, payment *models.Payment, reviewer *models.Use
 		if err != nil {
 			return err
 		}
-		if !order.IsPending() {
-			return web.Errorf(http.StatusConflict, "El pedido %s ya no espera un pago.", order.Code())
+		if order.Status == models.OrderCancelled {
+			return web.Errorf(http.StatusConflict, "El pedido %s está cancelado.", order.Code())
+		}
+		if order.IsSettled() {
+			return web.Errorf(http.StatusConflict, "El pedido %s ya está pagado.", order.Code())
 		}
 
 		payment.Status = models.PaymentPaid
@@ -333,14 +463,22 @@ func markPaid(ctx context.Context, payment *models.Payment, reviewer *models.Use
 			return err
 		}
 
-		order.Status = models.OrderPaid
-		order.PaidAt = &now
+		order.PaidAmount = models.Bolivianos(order.PaidAmount.Add(payment.Amount))
+		settled := order.IsSettled()
+		if settled {
+			order.Status = models.OrderPaid
+			order.PaidAt = &now
+		}
 		if err := model.Save(ctx, &order); err != nil {
 			return err
 		}
 
 		// Queued inside the transaction, so a rollback discards the email.
-		notifyOrderPaid(ctx, &order)
+		if settled {
+			notifyOrderPaid(ctx, &order)
+		} else {
+			notifyPaymentReceived(ctx, &order, payment)
+		}
 
 		return nil
 	})

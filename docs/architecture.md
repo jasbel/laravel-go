@@ -67,8 +67,8 @@ Paquetes de soporte: `storefront/` (formas JSON de la API pública), `services/`
 | --- | --- |
 | `bootstrap/app.go` | Ensamblaje: rutas, middleware, `sqlite.Driver`, migraciones, seeders, comandos, schedule, listeners, jobs y `services.New`. Laravel solo ejecuta lo que aquí se registra. `share` comparte `name`, `status`, `auth.user` y `assets` (la base de las URLs de las fotos) con toda página Inertia. `r2` reemplaza los discos `public`, `local` y `backups` por buckets de R2 cuando hay `R2_ENDPOINT`. |
 | `routes/` | Definición de rutas por grupo; sin lógica. |
-| `handlers/<recurso>/` | Una función por acción (`Index`, `Store`…). Validan con `r.Validate`, cargan el modelo de la ruta con `model.FromRoute`, delegan a `actions` y responden (`inertia.Render` para el panel, `web.JSON` para la API). Los verbos que no son CRUD van en sub-recursos (`ordercancellations`, `paymentverifications`, `paymentrejections`, `sandboxpayments`, `productdrafts`, `productimages`, `productsuggestions`, `productpublications`). |
-| `actions/` | Lógica de dominio reutilizable, en funciones: `PlaceOrder`, `CancelOrder` (pedidos); `CreateQR`, `Sync`, `Reconcile`, `AttachVoucher`, `VerifyPayment`, `RejectPayment`, `OpenPayment`, `Sweep` (pagos); `PublishProduct`, `PruneDrafts` (inventario); `Register`, `StartSession`, `EndSession`, `EndSessions`, `VerifyEmail`, `PruneTokens` (cuentas). Transacciones con `db.Transaction`. |
+| `handlers/<recurso>/` | Una función por acción (`Index`, `Store`…). Validan con `r.Validate`, cargan el modelo de la ruta con `model.FromRoute`, delegan a `actions` y responden (`inertia.Render` para el panel, `web.JSON` para la API). Los verbos que no son CRUD van en sub-recursos (`ordercancellations`, `orderpayments`, `paymentverifications`, `paymentrejections`, `sandboxpayments`, `productdrafts`, `productimages`, `productsuggestions`, `productpublications`). `debts` es el registro de deudas y `settings` los ajustes de cobranza. |
+| `actions/` | Lógica de dominio reutilizable, en funciones: `PlaceOrder`, `CancelOrder`, `MarkDelivered` (pedidos); `CreateQR`, `Sync`, `Reconcile`, `AttachVoucher`, `RecordPayment`, `VerifyPayment`, `RejectPayment`, `OpenPayment`, `Sweep` (pagos); `Debts`, `OrdersWithDebt`, `RecordDebt` (cobranza); `PublishProduct`, `PruneDrafts` (inventario); `Register`, `StartSession`, `EndSession`, `EndSessions`, `VerifyEmail`, `PruneTokens` (cuentas). Transacciones con `db.Transaction`. |
 | `models/` | Structs mapeados a tablas (`model:"has_many"`, `belongs_to`, `count`) + reglas de dominio: estados, token secreto del pedido, slugs auto-generados, `ManageStore()` (habilidad de administrador). |
 | `storefront/` | Formas JSON de la API pública (`ProductCard`, `Product`, `Order`, `Payment`…). Oculta lo interno (p. ej. el hash del token) y decide qué ve la vitrina. |
 | `acquirer/` | Abstracción del proveedor de cobros QR: interfaz `Provider{Create, Status}`, error `ErrNotFound`, `Baneco` (API «QR Simple» del Banco Económico) y `Sandbox` en memoria. Otro adquirente se agrega implementando la interfaz. |
@@ -95,9 +95,10 @@ Paquetes de soporte: `storefront/` (formas JSON de la API pública), `services/`
 | `product_images` | `product_id` (FK, cascade), `path`, `position` |
 | `product_presets` | `category_id` (FK nullable, cascade), `kind` (`base/tela/manga/corte/color`), `value`, `position` — las palabras que la pantalla de carga ofrece como chips |
 | `product_suggestions` | `product_id` (cascade), `image_path`, `name`, `description`, `color`, `category_id` (nullable), `created_at` — lo que el modelo de visión leyó en la portada; evita pagar dos veces por la misma foto |
-| `orders` | `status` enum `pending/paid/cancelled`, `user_id` (FK nullable, null on delete: el pedido de invitado no tiene cuenta), `customer_name/email/phone`, `customer_ci`, `customer_city`, `total` `decimal(10,2)`, `currency` (3), `token_hash`, `paid_at`, `cancelled_at` — los datos del comprador son una fotografía del momento de comprar |
+| `orders` | `status` enum `pending/paid/cancelled`, `kind` `store/carryover` (una venta, o una deuda de antes del sistema cargada a mano), `user_id` (FK nullable, null on delete: el pedido de invitado no tiene cuenta), `customer_name/email/phone`, `customer_ci`, `customer_city`, `total` `decimal(10,2)`, `paid_amount` `decimal(10,2)` (la suma de los abonos confirmados), `currency` (3), `token_hash`, `paid_at`, `cancelled_at`, `delivered_at` — los datos del comprador son una fotografía del momento de comprar |
+| `settings` | `key` (único), `value` — los ajustes que la tienda cambia desde `/settings`; hoy solo `min_deposit_percent` |
 | `order_items` | `order_id` (cascade), `product_id`/`variant_id` (nullable, null on delete: el ítem sobrevive al producto), `product_name`, `size`, `unit_price`, `quantity`, `subtotal` — **precios congelados al comprar** |
-| `payments` | `order_id` (cascade), `amount`, `status` enum `pending/review/paid/rejected/expired`, `qr_reference`, `qr_payload`, `expires_at`, `voucher_path`, `voucher_note`, `review_reason`, `rejection_reason`, `reviewed_by_id` (FK users), `reviewed_at`, `paid_at` |
+| `payments` | `order_id` (cascade), `amount` (el abono, no el total), `status` enum `pending/review/paid/rejected/expired`, `kind` `qr/voucher/manual`, `qr_reference`, `qr_payload`, `expires_at`, `voucher_path`, `voucher_note`, `review_reason`, `rejection_reason`, `reviewed_by_id` (FK users), `reviewed_at`, `paid_at` |
 
 Notas:
 
@@ -106,7 +107,12 @@ Notas:
 - En SQLite una columna `decimal` guarda las fracciones como float (~15 dígitos). Con
   `decimal(10,2)` se está dentro de la precisión segura; no ampliar la escala sin
   considerar columna de texto.
-- Un pedido puede tener varios `payments` (QR re-expedido, comprobante tras rechazo…).
+- Un pedido puede tener varios `payments` (QR re-expedido, comprobante tras rechazo, y
+  sobre todo **abonos**: los clientes pagan por partes).
+- **El saldo se deriva, no se guarda**: `balance = total - paid_amount`. No hay estado
+  `partial`; un pedido con abonos sigue `pending` y pasa a `paid` cuando los abonos
+  cubren el total. Lo que un cliente debe es la suma de los saldos de sus pedidos no
+  cancelados, agrupados por `customer_phone`.
 
 ## Acceso e identidad
 
@@ -192,24 +198,33 @@ que ya es absoluto.
 ### 3. Página del pedido (sondeo)
 
 `GET /api/orders/{order}` (con token) → `actions.Sync`: reconcilia los pagos
-pendientes con el adquirente, recarga y devuelve el pedido con `can_request_qr` y
-`can_upload_voucher`, pensado para que la página de pago haga *polling*.
+pendientes con el adquirente, recarga y devuelve el pedido con su cuenta (`total`,
+`paid`, `balance`, `min_payment`), el histórico de abonos y `can_request_qr` /
+`can_upload_voucher` (los dos miran el saldo, no el estado). La página de pago
+sondea mientras hay un pago esperando al banco o a una revisión.
 
 ### 4. Pago con QR
 
-`POST /api/orders/{order}/qr` → `actions.CreateQR`:
+`POST /api/orders/{order}/qr` con `{amount}` opcional (vacío = todo el saldo) →
+`actions.CreateQR`:
 
-- si hay un pago abierto en revisión → `409`; si hay uno pendiente vigente → lo
-  devuelve (`200`); si no, pide el QR al adquirente y crea un `payments` `pending`
-  con referencia, *payload* y vencimiento (`QR_EXPIRES_MINUTES`, 15 por defecto) → `201`;
+- pedido sin saldo o cancelado → `409`; pago abierto en revisión → `409`; pago
+  pendiente vigente → lo devuelve (`200`), con el monto por el que se creó;
+- el abono tiene que caber en el saldo, y el primero de un pedido de la tienda tiene
+  que cubrir el anticipo mínimo (`settings.min_deposit_percent`) → si no, `422` en
+  el campo `amount`;
+- si no, pide el QR al adquirente **por el monto del abono** y crea un `payments`
+  `pending` (`kind=qr`) con referencia, *payload* y vencimiento
+  (`QR_EXPIRES_MINUTES`, 15 por defecto) → `201`;
 - sin adquirente configurado (`QR_PROVIDER` fuera de `sandbox` y `baneco`) → `503`.
 
 ### 5. Verificación automática (la única prueba de pago es el adquirente)
 
 `actions.Reconcile` pregunta al adquirente por la referencia y mueve el pago:
 
-- **pagado por el monto justo** y pedido pendiente → pago `paid` + pedido `paid`
-  (transacción);
+- **pagado por el monto del cobro** y pedido con saldo → `actions.applyPayment`:
+  pago `paid` y el abono se suma a `orders.paid_amount`; el pedido pasa a `paid`
+  solo si los abonos cubren el total (todo en una transacción);
 - **pagado por otro monto** o pedido ya resuelto → `review` con el motivo;
 - **rechazado** → `rejected` (salvo que ya estuviera `expired`);
 - **pendiente** y vencido → `expired`.
@@ -220,33 +235,64 @@ interpreta como pendiente.
 
 ### 6. Respaldo manual (comprobante)
 
-`POST /api/orders/{order}/voucher` (con token): imagen obligatoria ≤ 5 MB y nota
-opcional ≤ 200 → `actions.AttachVoucher` guarda el archivo en el disco privado
-(`vouchers/`) y deja el pago en `review`. `GET /api/orders/{order}/voucher`
-(devuelve el último comprobante, también con token).
+`POST /api/orders/{order}/voucher` (con token): imagen obligatoria ≤ 5 MB, nota
+opcional ≤ 200 y `amount` opcional (vacío = todo el saldo) → `actions.AttachVoucher`
+guarda el archivo en el disco privado (`vouchers/`) y deja el pago en `review`
+(`kind=voucher`), con el monto que el cliente dice haber abonado. Un QR pendiente se
+convierte en ese comprobante. `GET /api/orders/{order}/voucher` devuelve el último
+comprobante, también con token.
 
 ### 7. Revisión en el backoffice
 
-- `POST /payments/{payment}/verification` → `VerifyPayment`: marca pagado (queda
-  registrado quién verificó).
+- `POST /payments/{payment}/verification` con `amount` opcional → `VerifyPayment`:
+  confirma el abono (queda registrado quién verificó) y lo suma a la cuenta del
+  pedido. El monto corrige lo que el cliente declaró cuando el comprobante muestra
+  otro; nunca puede pasar del saldo.
 - `POST /payments/{payment}/rejection` (motivo ≤ 500) → `RejectPayment`: rechaza; el
   cliente puede volver a pedir un QR.
+- `POST /orders/{order}/payments` → `RecordPayment`: el abono que la tienda cobró en
+  mano (`kind=manual`). No pasa por revisión: lo anota quien recibió la plata.
 
 ### 8. Cancelación y abandono
 
 - Manual: `POST /orders/{order}/cancel` → `actions.CancelOrder`: solo pedidos
   `pending`; vence sus pagos pendientes, **devuelve el stock** y marca `cancelled`.
+  Los abonos quedan como histórico y el saldo deja de contar como deuda.
 - Automática: el barrido cancela los `pending` más viejos que
-  `ORDER_ABANDON_HOURS` (24 h por defecto), excepto los que tienen un pago en revisión.
+  `ORDER_ABANDON_HOURS` (24 h por defecto), excepto los que tienen un pago en
+  revisión, los que ya tienen un abono encima (son deuda que la tienda va a cobrar)
+  y las deudas cargadas a mano (`kind=carryover`, que no reservan stock).
 
-### 9. Simulador (solo desarrollo)
+### 9. Cobranza: pagos por partes y deudas
+
+Los clientes de la tienda pagan por partes, así que un pedido entregado puede seguir
+debiendo:
+
+- `MarkDelivered` solo exige que el pedido no esté cancelado: se entrega con saldo y
+  la deuda sigue viva después. La lista del viaje (`/orders?delivery=pending`) es lo
+  que tiene algo abonado y falta llevar.
+- `/debts` (`actions.Debts`) es el registro de lo que cada cliente debe, agrupado por
+  `customer_phone`: pedidos con saldo, total, abonado, saldo y último abono, del que
+  más debe al que menos. Enlaza a `/orders?balance=with&phone=…` y al chat de cobro.
+- `POST /debts` (`actions.RecordDebt`) carga una deuda de antes del sistema: un pedido
+  `kind=carryover`, sin ítems, con `delivered_at` puesto y su token, para que el
+  cliente también la pueda abonar desde la vitrina. Si hay una cuenta con ese
+  teléfono, la deuda queda a su nombre.
+- `/settings` guarda el anticipo mínimo (`min_deposit_percent`): el porcentaje del
+  total que tiene que cubrir el **primer** abono de un pedido de la tienda. Los
+  siguientes son libres, y las deudas cargadas a mano no piden anticipo.
+- La vitrina muestra la cuenta del pedido y el histórico de abonos, y el cliente
+  elige cuánto abonar antes de pedir el QR o mandar su comprobante. «Mis pedidos»
+  abre con lo que debe en total.
+
+### 10. Simulador (solo desarrollo)
 
 `POST /payments/{payment}/sandbox` (registrada solo con `APP_ENV=local`) con
 `outcome` `paid` / `underpaid` (10 Bs menos) / `rejected`: hace que el banco
 sandbox actúe y luego reconcilia. Los cobros del sandbox viven en memoria: se pierden
 al reiniciar (y `Reconcile` los tratará como pendientes).
 
-### 10. Carga de inventario desde el celular
+### 11. Carga de inventario desde el celular
 
 1. El panel muestra «Agregar producto» en primera plana (`/products/capture`).
 2. Al sacar la primera foto, la pantalla crea el borrador (`POST /products/drafts`):
@@ -357,8 +403,8 @@ origen solo bajo `/api`):
 | `GET /api/catalog/{slug}` | — | ficha del producto |
 | `POST /api/orders` | — | `201 {order, token}` |
 | `GET /api/orders/{order}` | token | pedido (tras reconciliar) |
-| `POST /api/orders/{order}/qr` | token | `201` pago nuevo / `200` vigente / `409` / `503` |
-| `POST /api/orders/{order}/voucher` | token | `201` pago en revisión |
+| `POST /api/orders/{order}/qr` | token | `{amount}` opcional (vacío = el saldo) → `201` abono nuevo / `200` vigente / `409` / `422` / `503` |
+| `POST /api/orders/{order}/voucher` | token | `{amount}` opcional → `201` abono en revisión |
 | `GET /api/orders/{order}/voucher` | token | archivo del comprobante |
 
 Donde dice «token» también entra el cliente cuya cuenta hizo el pedido. `POST
@@ -377,7 +423,7 @@ en una cabecera que la página pueda poner):
 | `GET /api/account` | cookie | la cuenta |
 | `PATCH /api/account` | cookie | la cuenta, editada |
 | `DELETE /api/account/session` | cookie | `204` y la cookie vencida (solo ese navegador) |
-| `GET /api/account/orders` | cookie | `{orders}` — los 50 más nuevos |
+| `GET /api/account/orders` | cookie | `{orders, debt}` — los 50 más nuevos y lo que debe en total |
 | `POST /api/account/verification` | cookie | `200 {message}` / `204` si ya está verificada |
 
 **Webhook** (Bare, sin prefijo): `POST /webhooks/qr` o `POST /webhooks/qr/{secret}`
@@ -398,7 +444,9 @@ dirección que la tienda registró y no manda cabeceras nuestras. El webhook sol
 | `POST /products/{product}/images` · `PATCH /products/{product}/images/{image}` · `DELETE /products/{product}/images/{image}` | `productimages` (una foto por petición) |
 | `POST /products/{product}/suggestion` · `POST /products/{product}/publication` | `productsuggestions`, `productpublications` |
 | `GET /categories` · `POST /categories` · `POST/PUT /categories/{category}` · `DELETE /categories/{category}` | `categories` (resource parcial) |
-| `GET /orders` · `GET /orders/{order}` · `POST /orders/{order}/cancel` | `orders`, `ordercancellations` |
+| `GET /orders` (filtros `status`, `delivery`, `balance`, `phone`) · `GET /orders/{order}` · `POST /orders/{order}/cancel` · `POST /orders/{order}/payments` · `POST/DELETE /orders/{order}/delivery` | `orders`, `ordercancellations`, `orderpayments`, `orderdeliveries` |
+| `GET /debts` · `POST /debts` | `debts` (el registro de deudas y la carga de las de antes) |
+| `GET /settings` · `PATCH /settings` | `settings` (anticipo mínimo) |
 | `GET /payments` · `GET /payments/{payment}` · `GET /payments/{payment}/voucher` · `POST /payments/{payment}/verification` · `POST /payments/{payment}/rejection` | `payments`, `paymentverifications`, `paymentrejections` |
 | `POST /payments/{payment}/sandbox` (solo `local`) | `sandboxpayments` |
 

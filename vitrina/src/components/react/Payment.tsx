@@ -19,7 +19,7 @@ import {
 import QRCode from 'qrcode';
 import { knownAccount, orderStatus, paymentMethods, requestQr, uploadVoucher } from '../../lib/client';
 import { ApiError } from '../../lib/errors';
-import { asset, day, money, whatsappLink } from '../../lib/format';
+import { asset, day, money, paymentLabels, whatsappLink } from '../../lib/format';
 import Thumbnail from './Thumbnail';
 import type { Order, PaymentInstruction } from '../../lib/types';
 
@@ -46,6 +46,9 @@ export default function Payment({ id, order: initial, token = '' }: Props) {
     const [here, setHere] = useState('');
     const [methods, setMethods] = useState<PaymentInstruction[]>([]);
     const [chosen, setChosen] = useState<PaymentInstruction | null>(null);
+    // Cuánto va a abonar ahora: por omisión todo el saldo, porque quien puede
+    // pagar completo no tiene que tocar nada.
+    const [amount, setAmount] = useState('');
     const [voucherPreview, setVoucherPreview] = useState<string | null>(null);
     const voucherForm = useRef<HTMLFormElement>(null);
 
@@ -74,8 +77,17 @@ export default function Payment({ id, order: initial, token = '' }: Props) {
     useEffect(() => setHere(window.location.href), []);
 
     const payment = order?.payment;
-    const waiting = order?.status === 'pending' && payment?.status === 'pending';
+    const balance = Number(order?.balance ?? 0);
+    // Lo que falta cobrar es lo que manda en esta página: el cliente paga por
+    // partes, así que un pedido pendiente puede tener la mitad pagada.
+    const owes = order !== null && order.status !== 'cancelled' && balance > 0;
+    const minimum = Number(order?.min_payment ?? 0);
+    const waiting = owes && payment?.status === 'pending';
     const payload = waiting ? (payment?.qr_payload ?? null) : null;
+
+    // El monto del abono se reinicia con el saldo: después de cada abono, el
+    // campo vuelve a ofrecer lo que queda.
+    useEffect(() => setAmount(balance > 0 ? balance.toFixed(2) : ''), [balance]);
 
     const refresh = useCallback(async () => {
         try {
@@ -88,21 +100,26 @@ export default function Payment({ id, order: initial, token = '' }: Props) {
         }
     }, [id, token]);
 
-    // While the order waits for the bank, this page asks about it every few
-    // seconds. The effect watches a boolean, not the order, so each answer
-    // doesn't restart the clock.
-    const settled = order !== null && order.status !== 'pending';
+    // Mientras un pago espera al banco o a una revisión, esta página pregunta
+    // por él cada pocos segundos. El efecto mira un booleano, no el pedido, así
+    // que cada respuesta no reinicia el reloj. Un saldo sin pago en curso no se
+    // consulta: ahí la página espera al cliente, no al banco.
+    const pendingAnswer = payment?.status === 'pending' || payment?.status === 'review';
 
     useEffect(() => {
-        if (settled || lost) {
+        if (lost) {
             return;
         }
 
         void refresh();
+        if (!pendingAnswer) {
+            return;
+        }
+
         const timer = window.setInterval(() => void refresh(), 3000);
 
         return () => window.clearInterval(timer);
-    }, [settled, lost, refresh]);
+    }, [pendingAnswer, lost, refresh]);
 
     useEffect(() => {
         if (!waiting) {
@@ -150,7 +167,7 @@ export default function Payment({ id, order: initial, token = '' }: Props) {
         setProblem('');
 
         try {
-            const asked = await requestQr(id, token);
+            const asked = await requestQr(id, token, amount);
             setOrder((current) => (current ? { ...current, payment: asked } : current));
         } catch (error) {
             setProblem(error instanceof ApiError ? error.message : 'No pudimos generar el QR.');
@@ -169,6 +186,7 @@ export default function Payment({ id, order: initial, token = '' }: Props) {
         if (form.get('payment_method_id') === '') {
             form.delete('payment_method_id');
         }
+        form.set('amount', amount);
 
         try {
             const sent = await uploadVoucher(id, token, form);
@@ -220,8 +238,17 @@ export default function Payment({ id, order: initial, token = '' }: Props) {
                 bajar por todo el detalle antes de pagar. */}
             <div className="mb-6 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-ink/15 pb-4 lg:hidden">
                 <div className="min-w-0">
-                    <p className="text-xs font-semibold tracking-wider text-ink-soft uppercase">{order.code}</p>
-                    <h1 className="font-display text-3xl font-extrabold tracking-tight tabular-nums">{money(order.total)}</h1>
+                    <p className="text-xs font-semibold tracking-wider text-ink-soft uppercase">
+                        {order.kind === 'carryover' ? 'Tu cuenta' : order.code}
+                    </p>
+                    <h1 className="font-display text-3xl font-extrabold tracking-tight tabular-nums">
+                        {money(owes ? order.balance : order.total)}
+                    </h1>
+                    {owes && Number(order.paid) > 0 && (
+                        <p className="text-xs font-semibold text-ink-soft">
+                            Te falta · abonaste {money(order.paid)} de {money(order.total)}
+                        </p>
+                    )}
                 </div>
                 {order.customer.city && (
                     <p className="min-w-0 text-xs font-semibold text-ink-soft">
@@ -234,26 +261,72 @@ export default function Payment({ id, order: initial, token = '' }: Props) {
             <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:gap-10">
                 <aside className="order-2 min-w-0 border-t border-ink/15 pt-8 lg:order-1 lg:border-t-0 lg:pt-0">
                     <div className="hidden lg:block">
-                        <p className="text-xs font-semibold tracking-wider text-ink-soft uppercase">{order.code}</p>
+                        <p className="text-xs font-semibold tracking-wider text-ink-soft uppercase">
+                            {order.kind === 'carryover' ? 'Tu cuenta' : order.code}
+                        </p>
                         <h1 className="font-display text-4xl font-extrabold tracking-tight tabular-nums">{money(order.total)}</h1>
                     </div>
-                    <h2 className="font-display text-xl font-bold lg:hidden">Resumen del pedido</h2>
+                    <h2 className="font-display text-xl font-bold lg:hidden">
+                        {order.kind === 'carryover' ? 'Tu cuenta' : 'Resumen del pedido'}
+                    </h2>
 
-                    <ul className="mt-4 divide-y divide-ink/10 border-y border-ink/15 lg:mt-6">
-                        {order.items.map((item, index) => (
-                            <li key={index} className="flex items-center gap-3 py-3">
-                                <Thumbnail image={asset(item.image)} name={item.product_name} kind={item.kind} className="aspect-[3/4] w-12 shrink-0" />
-                                <div className="min-w-0 flex-1">
-                                    <p className="truncate font-semibold">{item.product_name}</p>
-                                    <p className="text-xs text-ink-soft break-words">
-                                        Talla {item.size} · {item.quantity} × {money(item.unit_price)}
-                                        {item.pack_units !== null && ` · de una ${packLabel(item.pack_units)} surtida`}
-                                    </p>
-                                </div>
-                                <p className="shrink-0 text-sm font-semibold whitespace-nowrap tabular-nums">{money(item.subtotal)}</p>
-                            </li>
-                        ))}
-                    </ul>
+                    {order.kind === 'carryover' ? (
+                        <div className="mt-4 border border-ink/15 bg-linen/50 p-3.5 text-sm lg:mt-6">
+                            <p className="font-semibold">Saldo de tus compras anteriores</p>
+                            <p className="mt-1 text-ink-soft break-words">
+                                {order.delivery_note ?? 'Lo que quedó pendiente de lo que ya te entregamos.'}
+                            </p>
+                        </div>
+                    ) : (
+                        <ul className="mt-4 divide-y divide-ink/10 border-y border-ink/15 lg:mt-6">
+                            {order.items.map((item, index) => (
+                                <li key={index} className="flex items-center gap-3 py-3">
+                                    <Thumbnail image={asset(item.image)} name={item.product_name} kind={item.kind} className="aspect-[3/4] w-12 shrink-0" />
+                                    <div className="min-w-0 flex-1">
+                                        <p className="truncate font-semibold">{item.product_name}</p>
+                                        <p className="text-xs text-ink-soft break-words">
+                                            Talla {item.size} · {item.quantity} × {money(item.unit_price)}
+                                            {item.pack_units !== null && ` · de una ${packLabel(item.pack_units)} surtida`}
+                                        </p>
+                                    </div>
+                                    <p className="shrink-0 text-sm font-semibold whitespace-nowrap tabular-nums">{money(item.subtotal)}</p>
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+
+                    {/* La cuenta del pedido: lo que cuesta, lo que ya pagó y lo
+                        que le falta, que es lo que el cliente viene a mirar. */}
+                    <dl className="mt-4 space-y-1.5 text-sm">
+                        <div className="flex justify-between gap-4">
+                            <dt className="text-ink-soft">Total</dt>
+                            <dd className="font-semibold tabular-nums">{money(order.total)}</dd>
+                        </div>
+                        <div className="flex justify-between gap-4">
+                            <dt className="text-ink-soft">Abonado</dt>
+                            <dd className="font-semibold tabular-nums">{money(order.paid)}</dd>
+                        </div>
+                        <div className="flex items-baseline justify-between gap-4 border-t border-ink/15 pt-1.5">
+                            <dt className="font-semibold">Te falta</dt>
+                            <dd className="font-display text-xl font-extrabold tabular-nums">{money(order.balance)}</dd>
+                        </div>
+                    </dl>
+
+                    {order.payments.length > 0 && (
+                        <div className="mt-4 border-t border-ink/15 pt-4">
+                            <h3 className="text-xs font-semibold tracking-wider text-ink-soft uppercase">Tus abonos</h3>
+                            <ul className="mt-2 space-y-1.5 text-sm">
+                                {order.payments.map((abono) => (
+                                    <li key={abono.id} className="flex items-baseline justify-between gap-3">
+                                        <span className="min-w-0 text-ink-soft">
+                                            {abono.paid_at ? day(abono.paid_at) : paymentLabels[abono.status]}
+                                        </span>
+                                        <span className="shrink-0 font-semibold tabular-nums">{money(abono.amount)}</span>
+                                    </li>
+                                ))}
+                            </ul>
+                        </div>
+                    )}
 
                     <p className="mt-4 text-sm text-ink-soft [overflow-wrap:anywhere]">
                         Para <strong className="font-semibold text-ink">{order.customer.name}</strong>
@@ -261,7 +334,7 @@ export default function Payment({ id, order: initial, token = '' }: Props) {
                         {order.customer.email && ` · ${order.customer.email}`}
                     </p>
 
-                    {(order.customer.city || order.delivery_option_name || order.delivery_note) && (
+                    {order.kind !== 'carryover' && (order.customer.city || order.delivery_option_name || order.delivery_note) && (
                         <div className="mt-4 border border-ink/15 bg-linen/50 p-3.5 text-sm">
                             <p className="flex items-center gap-1.5 text-xs font-semibold tracking-wider text-ink-soft uppercase">
                                 <MapPin className="size-3.5 shrink-0 text-thread" aria-hidden />
@@ -314,10 +387,10 @@ export default function Payment({ id, order: initial, token = '' }: Props) {
                         <div className="animate-rise border border-moss/40 bg-moss/8 p-6 text-center sm:p-10">
                             <BadgeCheck className="mx-auto size-12 text-moss sm:size-14" aria-hidden />
                             <h2 className="mt-4 font-display text-3xl font-extrabold tracking-tight break-words sm:text-5xl">
-                                {order.delivered_at ? '¡Pedido entregado!' : '¡Pago verificado!'}
+                                {order.delivered_at ? '¡Pedido entregado!' : '¡Pedido pagado!'}
                             </h2>
                             <p className="mx-auto mt-3 max-w-md text-ink-soft">
-                                Confirmamos tu pago de {money(order.total)}. Tu pedido <strong className="text-ink">{order.code}</strong>{' '}
+                                Está pagado por completo: {money(order.total)}. Tu pedido <strong className="text-ink">{order.code}</strong>{' '}
                                 {order.delivered_at ? 'está en tus manos.' : 'ya está en preparación.'}
                             </p>
                             {order.delivered_at ? (
@@ -362,6 +435,18 @@ export default function Payment({ id, order: initial, token = '' }: Props) {
                         </div>
                     )}
 
+                    {/* Entregado con saldo: la deuda sigue, y es lo primero
+                        que la página tiene que decir. */}
+                    {owes && order.delivered_at && (
+                        <div className="mb-6 border border-ochre/40 bg-ochre/8 p-5 sm:p-6">
+                            <h2 className="font-display text-2xl font-extrabold tracking-tight">Tu pedido ya está en tus manos</h2>
+                            <p className="mt-2 text-ink-soft">
+                                Te queda un saldo de <strong className="text-ink">{money(order.balance)}</strong> de{' '}
+                                {money(order.total)}. Abónalo cuando quieras, de una vez o por partes.
+                            </p>
+                        </div>
+                    )}
+
                     {order.status === 'cancelled' && (
                         <div className="border border-ink/20 bg-linen p-6 text-center sm:p-10">
                             <XCircle className="mx-auto size-12 text-ink-soft" aria-hidden />
@@ -372,7 +457,7 @@ export default function Payment({ id, order: initial, token = '' }: Props) {
                         </div>
                     )}
 
-                    {order.status === 'pending' && payment?.status === 'review' && (
+                    {owes && payment?.status === 'review' && (
                         <div className="border border-ochre/40 bg-ochre/8 p-5 sm:p-8">
                             <Clock3 className="size-10 text-ochre" aria-hidden />
                             <h2 className="mt-4 font-display text-2xl font-extrabold tracking-tight sm:text-3xl">Estamos revisando tu pago</h2>
@@ -391,7 +476,7 @@ export default function Payment({ id, order: initial, token = '' }: Props) {
                         </div>
                     )}
 
-                    {order.status === 'pending' && (payment?.status === 'rejected' || payment?.status === 'expired') && (
+                    {owes && (payment?.status === 'rejected' || payment?.status === 'expired') && (
                         <p className="mb-6 border border-ink/20 bg-linen px-4 py-3 text-sm break-words">
                             {payment.status === 'rejected'
                                 ? `Tu pago fue rechazado${payment.rejection_reason ? `: ${payment.rejection_reason}` : '.'}`
@@ -400,10 +485,10 @@ export default function Payment({ id, order: initial, token = '' }: Props) {
                         </p>
                     )}
 
-                    {order.status === 'pending' && !waiting && payment?.status !== 'review' && chosen !== null && (
+                    {owes && !waiting && payment?.status !== 'review' && chosen !== null && (
                         <Instructions
                             method={chosen}
-                            amount={order.total}
+                            amount={amount}
                             code={order.code}
                             onBack={() => {
                                 setChosen(null);
@@ -413,12 +498,23 @@ export default function Payment({ id, order: initial, token = '' }: Props) {
                         />
                     )}
 
-                    {order.status === 'pending' && !waiting && payment?.status !== 'review' && chosen === null && (
+                    {owes && !waiting && payment?.status !== 'review' && chosen === null && (
                         <>
-                            <h2 className="font-display text-3xl font-extrabold tracking-tight sm:text-4xl">Elige cómo pagar</h2>
+                            <h2 className="font-display text-3xl font-extrabold tracking-tight sm:text-4xl">
+                                {Number(order.paid) > 0 ? 'Abona tu saldo' : 'Elige cómo pagar'}
+                            </h2>
                             <p className="mt-2 text-ink-soft">
-                                Todos los caminos terminan igual: pagas {money(order.total)} y confirmamos tu pago antes de preparar el pedido.
+                                {Number(order.paid) > 0
+                                    ? `Te falta ${money(order.balance)} de ${money(order.total)}. Puedes abonar todo o una parte.`
+                                    : `Puedes pagar los ${money(order.total)} de una vez, o abonar una parte ahora y el resto después.`}
                             </p>
+
+                            <Installment
+                                amount={amount}
+                                balance={balance}
+                                minimum={minimum}
+                                onChange={setAmount}
+                            />
 
                             <div className="mt-6 grid grid-cols-1 gap-4 sm:mt-8 sm:gap-5 md:grid-cols-2">
                                 {order.can_request_qr && (
@@ -426,7 +522,7 @@ export default function Payment({ id, order: initial, token = '' }: Props) {
                                         <QrCode className="size-8 text-thread" aria-hidden />
                                         <h3 className="mt-3 font-display text-xl font-bold">QR del banco</h3>
                                         <p className="mt-1 flex-1 text-sm text-ink-soft">
-                                            Escaneas con la app de tu banco, pagas el monto exacto y lo confirmamos con el banco en segundos.
+                                            Escaneas con la app de tu banco, pagas {money(amount)} y lo confirmamos con el banco en segundos.
                                         </p>
                                         <button type="button" onClick={() => void askQr()} disabled={busy !== null} className="btn btn-primary mt-5 w-full">
                                             {busy === 'qr' ? (
@@ -486,7 +582,7 @@ export default function Payment({ id, order: initial, token = '' }: Props) {
                         </>
                     )}
 
-                    {order.status === 'pending' && waiting && (
+                    {waiting && (
                         <div className="grid grid-cols-1 gap-6 md:grid-cols-[auto_minmax(0,1fr)] md:items-center md:gap-8">
                             <div className="mx-auto flex w-full max-w-64 flex-col items-center md:w-80 md:max-w-80">
                                 <div className="w-full border-4 border-paper bg-paper p-2 shadow-xl shadow-ink/15">
@@ -511,6 +607,12 @@ export default function Payment({ id, order: initial, token = '' }: Props) {
                                 <p className="mt-2 text-sm text-ink-soft">
                                     Si pagas desde este mismo celular, toca <strong className="text-ink">Guardar imagen QR</strong> y súbela desde la app de tu banco.
                                 </p>
+                                {Number(payment.amount) < balance && (
+                                    <p className="mt-2 text-sm text-ink-soft">
+                                        Este QR cobra {money(payment.amount)} de los {money(order.balance)} que te faltan. Si querías abonar
+                                        otro monto, espera que venza o mándanos tu comprobante.
+                                    </p>
+                                )}
                                 <p className="mt-3 flex items-center gap-2 font-semibold">
                                     <span className="size-2.5 shrink-0 animate-breathe rounded-full bg-thread" aria-hidden />
                                     Esperando el pago…
@@ -529,7 +631,7 @@ export default function Payment({ id, order: initial, token = '' }: Props) {
                         </div>
                     )}
 
-                    {order.status === 'pending' && showVoucher && payment?.status !== 'review' && (
+                    {owes && showVoucher && payment?.status !== 'review' && (
                         <form
                             ref={voucherForm}
                             onSubmit={(event) => void (event.preventDefault(), sendVoucher())}
@@ -537,7 +639,10 @@ export default function Payment({ id, order: initial, token = '' }: Props) {
                         >
                             <div className="min-w-0">
                                 <h3 className="font-display text-xl font-bold">Tu comprobante</h3>
-                                <p className="mt-1 text-sm text-ink-soft">Sube la captura o foto desde tu galería donde se vea el monto y el número de operación.</p>
+                                <p className="mt-1 text-sm text-ink-soft">
+                                    Sube la captura o foto desde tu galería donde se vea el monto y el número de operación. Nos dices
+                                    que abonaste <strong className="text-ink">{money(amount)}</strong>.
+                                </p>
                             </div>
                             <div className="min-w-0 space-y-4">
                                 <label className="block min-w-0">
@@ -609,6 +714,80 @@ export default function Payment({ id, order: initial, token = '' }: Props) {
                     )}
                 </section>
             </div>
+        </div>
+    );
+}
+
+/**
+ * Cuánto va a abonar el cliente ahora. Casi todos los clientes de la tienda
+ * pagan por partes, así que el monto es parte de elegir cómo pagar: los atajos
+ * resuelven los dos casos de siempre —todo o la mitad— sin escribir nada en el
+ * teclado del teléfono.
+ */
+function Installment({
+    amount,
+    balance,
+    minimum,
+    onChange,
+}: {
+    amount: string;
+    balance: number;
+    minimum: number;
+    onChange: (amount: string) => void;
+}) {
+    const shortcuts = [
+        { label: 'Todo', value: balance },
+        { label: 'La mitad', value: Math.round((balance / 2) * 100) / 100 },
+    ].filter((shortcut) => shortcut.value >= minimum && shortcut.value > 0);
+
+    const chosen = Number(amount);
+    const tooLittle = amount !== '' && chosen > 0 && chosen < minimum;
+    const tooMuch = chosen > balance;
+
+    return (
+        <div className="mt-6 border border-ink/15 bg-linen/50 p-4 sm:p-5">
+            <label htmlFor="abono" className="block font-display text-lg font-bold">
+                ¿Cuánto vas a abonar?
+            </label>
+            <p className="mt-1 text-sm text-ink-soft">
+                {minimum > 0
+                    ? `Lo que quieras, desde ${money(minimum)} y hasta ${money(balance)}.`
+                    : `Lo que quieras, hasta ${money(balance)}.`}
+            </p>
+
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+                <div className="flex min-w-0 flex-1 items-center border border-ink/25 bg-paper">
+                    <span className="shrink-0 px-3 text-sm font-semibold text-ink-soft">Bs</span>
+                    <input
+                        id="abono"
+                        name="abono"
+                        type="number"
+                        inputMode="decimal"
+                        min={minimum > 0 ? minimum : 1}
+                        max={balance}
+                        step="0.01"
+                        value={amount}
+                        onChange={(event) => onChange(event.target.value)}
+                        className="min-h-12 w-full min-w-0 bg-transparent py-2 pr-3 font-display text-xl font-bold tabular-nums outline-none"
+                    />
+                </div>
+                {shortcuts.map((shortcut) => (
+                    <button
+                        key={shortcut.label}
+                        type="button"
+                        onClick={() => onChange(shortcut.value.toFixed(2))}
+                        className="min-h-12 shrink-0 border border-ink/25 px-3.5 text-sm font-semibold transition-colors hover:border-ink hover:bg-linen"
+                    >
+                        {shortcut.label}
+                    </button>
+                ))}
+            </div>
+
+            {(tooLittle || tooMuch) && (
+                <p role="alert" className="mt-2 text-sm font-semibold text-thread-dark">
+                    {tooMuch ? `De este pedido solo falta ${money(balance)}.` : `El primer abono es de ${money(minimum)} o más.`}
+                </p>
+            )}
         </div>
     );
 }

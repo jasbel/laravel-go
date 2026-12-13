@@ -2,6 +2,7 @@ package qrpayments
 
 import (
 	"go.laravel.com/model"
+	"go.laravel.com/numeric"
 	"go.laravel.com/web"
 
 	"app/actions"
@@ -9,13 +10,24 @@ import (
 	"app/storefront"
 )
 
+// AskQR es el cobro que el cliente quiere escanear. Amount es cuánto va a
+// abonar; vacío pide el saldo completo.
+type AskQR struct {
+	Amount *numeric.Decimal `json:"amount"`
+}
+
 func Store(r *web.Request) *web.Response {
 	order, err := model.FromRoute[models.Order](r, "order")
 	if err != nil {
 		return web.Fail(err)
 	}
 
-	payment, created, err := actions.CreateQR(r, &order)
+	form, err := r.Validate[AskQR]()
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	payment, created, err := actions.CreateQR(r, &order, form.Amount)
 	if err != nil {
 		return web.Fail(err)
 	}

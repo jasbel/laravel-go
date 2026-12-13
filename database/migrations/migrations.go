@@ -25,4 +25,11 @@ var All = []db.Migration{
 	{Name: "2026_12_12_140000_add_delivery_note_to_orders_table", Run: addDeliveryNoteToOrdersTable},
 	{Name: "2026_12_12_140001_add_on_order_to_products_table", Run: addOnOrderToProductsTable},
 	{Name: "2026_12_12_150000_create_delivery_options_table", Run: createDeliveryOptionsTable},
+	{Name: "2026_12_13_120000_add_installments_to_orders_table", Run: addInstallmentsToOrdersTable},
+	{Name: "2026_12_13_120001_add_kind_to_payments_table", Run: addKindToPaymentsTable},
+	{Name: "2026_12_13_120002_create_settings_table", Run: createSettingsTable},
+	{Name: "2026_12_14_120000_add_admin_scope_to_users_table", Run: addAdminScopeToUsersTable},
+	{Name: "2026_12_14_120001_add_perfumes_section_to_catalog", Run: addPerfumesSectionToCatalog},
+	{Name: "2026_12_14_120002_create_price_agreements_table", Run: createPriceAgreementsTable},
+	{Name: "2026_12_14_120003_add_perfumes_to_orders_table", Run: addPerfumesToOrdersTable},
 }

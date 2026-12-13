@@ -2,8 +2,9 @@ package migrations
 
 import (
 	"context"
+	"time"
 
-	"go.laravel.com/model"
+	"go.laravel.com/db"
 	"go.laravel.com/schema"
 
 	"app/models"
@@ -37,8 +38,17 @@ func createDeliveryOptionsTable(ctx context.Context) error {
 		return err
 	}
 
+	now := time.Now().UTC()
 	for _, option := range models.DefaultDeliveryOptions() {
-		if err := model.Create(ctx, &option); err != nil {
+		if err := db.Table("delivery_options").Insert(ctx, db.Values{
+			"city":        option.City,
+			"name":        option.Name,
+			"description": option.Description,
+			"position":    option.Position,
+			"active":      option.Active,
+			"created_at":  now,
+			"updated_at":  now,
+		}); err != nil {
 			return err
 		}
 	}

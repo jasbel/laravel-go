@@ -49,7 +49,7 @@ func nameIsFree(except int64) func(context.Context, validation.Field) error {
 }
 
 func Index(r *web.Request) *web.Response {
-	categories, err := model.Query[models.Category]().WithCount("products").OrderBy("name").Get(r)
+	categories, err := model.Query[models.Category]().Scope(models.ApparelCategories).WithCount("products").OrderBy("name").Get(r)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -63,7 +63,7 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	category := models.Category{Name: form.Name, Slug: form.Slug}
+	category := models.Category{Section: models.SectionApparel, Name: form.Name, Slug: form.Slug}
 	if err := model.Create(r, &category); err != nil {
 		return web.Fail(taken(err))
 	}

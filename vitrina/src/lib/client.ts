@@ -2,6 +2,7 @@ import { ApiError } from './errors';
 import type {
     Account,
     CheckoutInput,
+    Debt,
     DeliveryOption,
     FoundOrder,
     Order,
@@ -94,8 +95,13 @@ export function orderStatus(id: number, token: string): Promise<Order> {
     return call<Order>(`/api/orders/${id}`, { token });
 }
 
-export function requestQr(id: number, token: string): Promise<Payment> {
-    return call<Payment>(`/api/orders/${id}/qr`, { method: 'POST', token });
+/** Pide el QR de un abono. Sin monto, el QR cobra todo el saldo. */
+export function requestQr(id: number, token: string, amount?: string): Promise<Payment> {
+    return call<Payment>(`/api/orders/${id}/qr`, {
+        method: 'POST',
+        body: JSON.stringify(amount ? { amount } : {}),
+        token,
+    });
 }
 
 export function uploadVoucher(id: number, token: string, form: FormData): Promise<Payment> {
@@ -150,8 +156,8 @@ export function saveProfile(input: ProfileInput): Promise<Account> {
     return call<Account>('/api/account', { method: 'PATCH', body: JSON.stringify(input) });
 }
 
-export function myOrders(): Promise<{ orders: OrderCard[] }> {
-    return call<{ orders: OrderCard[] }>('/api/account/orders');
+export function myOrders(): Promise<{ orders: OrderCard[]; debt: Debt }> {
+    return call<{ orders: OrderCard[]; debt: Debt }>('/api/account/orders');
 }
 
 export function resendVerification(): Promise<unknown> {

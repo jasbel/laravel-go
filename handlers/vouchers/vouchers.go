@@ -2,6 +2,7 @@ package vouchers
 
 import (
 	"go.laravel.com/model"
+	"go.laravel.com/numeric"
 	"go.laravel.com/storage"
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
@@ -19,6 +20,8 @@ type UploadVoucher struct {
 	// Method es la forma de pago a la que el cliente dice haber pagado, de las
 	// que la tienda ofrece. Llega vacía cuando pagó por otro lado.
 	Method *int64 `json:"payment_method_id"`
+	// Amount es cuánto abonó el cliente. Vacío es todo el saldo del pedido.
+	Amount *numeric.Decimal `json:"amount"`
 }
 
 func (f *UploadVoucher) Rules() validation.Rules {
@@ -40,7 +43,7 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	payment, err := actions.AttachVoucher(r, &order, form.Voucher, form.Note, form.Method)
+	payment, err := actions.AttachVoucher(r, &order, form.Amount, form.Voucher, form.Note, form.Method)
 	if err != nil {
 		return web.Fail(err)
 	}

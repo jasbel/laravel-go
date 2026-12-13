@@ -83,6 +83,7 @@ func Create(r *web.Request) *web.Response {
 	// The products left halfway through wait here, so an interrupted capture is
 	// continued instead of started over.
 	drafts, err := model.Query[models.Product]().
+		Scope(models.Apparel).
 		WhereEq("status", models.ProductDraft).
 		WithQuery("images", models.ImagesInOrder).
 		Latest("updated_at").
@@ -118,7 +119,7 @@ func openDraft(r *web.Request, id string) (models.Product, error) {
 // captureProps is what the capture screen always needs, whether it starts a
 // product or reopens one.
 func captureProps(r *web.Request) (inertia.Props, error) {
-	categories, err := model.Query[models.Category]().OrderBy("name").Get(r)
+	categories, err := model.Query[models.Category]().Scope(models.ApparelCategories).OrderBy("name").Get(r)
 	if err != nil {
 		return nil, err
 	}
@@ -234,7 +235,7 @@ func fromRoute(r *web.Request) (models.Product, error) {
 // startingCategory is the category a new draft opens with: the one the last
 // product used, or the first of the store. It is nil when the store has none.
 func startingCategory(ctx context.Context) (*int64, error) {
-	recent, err := model.Query[models.Product]().Latest("id").Limit(1).Get(ctx)
+	recent, err := model.Query[models.Product]().Scope(models.Apparel).Latest("id").Limit(1).Get(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -242,7 +243,7 @@ func startingCategory(ctx context.Context) (*int64, error) {
 		return &recent[0].CategoryID, nil
 	}
 
-	categories, err := model.Query[models.Category]().OrderBy("name").Limit(1).Get(ctx)
+	categories, err := model.Query[models.Category]().Scope(models.ApparelCategories).OrderBy("name").Limit(1).Get(ctx)
 	if err != nil || len(categories) == 0 {
 		return nil, err
 	}
@@ -253,6 +254,7 @@ func startingCategory(ctx context.Context) (*int64, error) {
 // lastPublished is the product the capture screen copies its defaults from.
 func lastPublished(ctx context.Context) (*models.Product, error) {
 	recent, err := model.Query[models.Product]().
+		Scope(models.Apparel).
 		Scope(models.OnSale).
 		WithQuery("variants", func(q *model.Builder[models.ProductVariant]) *model.Builder[models.ProductVariant] {
 			return q.OrderBy("id")
