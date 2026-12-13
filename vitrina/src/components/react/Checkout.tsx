@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, LoaderCircle, MapPin } from 'lucide-react';
-import { cart, isEmpty, total, useCart } from '../../lib/cart';
-import { account, deliveryOptions as fetchDeliveryOptions, placeOrder, rememberAccount, rememberOrder } from '../../lib/client';
+import { ArrowRight, ChevronDown, LoaderCircle, MapPin } from 'lucide-react';
+import { cart, isEmpty, total, units, useCart } from '../../lib/cart';
+import { account, deliveryOptions as fetchDeliveryOptions, knownAccount, placeOrder, rememberAccount, rememberOrder } from '../../lib/client';
 import { noProblem, problemOf, text, type Problem } from '../../lib/form';
 import { asset, money } from '../../lib/format';
 import type { Account, DeliveryOption } from '../../lib/types';
@@ -21,30 +21,72 @@ export default function Checkout({ cities, deliveryOptions: initialOptions }: Pr
     const [mounted, setMounted] = useState(false);
     const [customer, setCustomer] = useState<Account | null>(null);
     const [options, setOptions] = useState<DeliveryOption[]>(initialOptions);
+    const [name, setName] = useState('');
+    const [phone, setPhone] = useState('');
+    const [email, setEmail] = useState('');
     const [city, setCity] = useState('');
     const [selectedOptionId, setSelectedOptionId] = useState<number | null>(null);
     const [sending, setSending] = useState(false);
     const [problem, setProblem] = useState<Problem>(noProblem);
     const form = useRef<HTMLFormElement>(null);
+    const touched = useRef({ name: false, phone: false, email: false, city: false });
 
-    // The form waits for the API to say who is buying: the fields are filled
-    // once, when they first draw, so a session that already ended must not
-    // prefill somebody's old data into them.
+    // Pintamos el formulario enseguida (sin bloquear en /api/account y causar CLS)
+    // y rellenamos con los datos de la sesión si llega confirmada en segundo plano.
     useEffect(() => {
         let wanted = true;
+        const cached = knownAccount();
+        if (cached) {
+            setCustomer(cached);
+            setName([cached.name, cached.last_name].filter(Boolean).join(' '));
+            setPhone(cached.phone ?? '');
+            setEmail(cached.email ?? '');
+            if (cached.city) {
+                setCity(cached.city);
+            }
+        }
+        setMounted(true);
 
         account()
             .then((found) => {
-                if (wanted) {
-                    setCustomer(found);
-                    rememberAccount(found);
-                    if (found.city) {
-                        setCity(found.city);
-                    }
+                if (!wanted) {
+                    return;
+                }
+                setCustomer(found);
+                rememberAccount(found);
+                if (!touched.current.name) {
+                    setName([found.name, found.last_name].filter(Boolean).join(' '));
+                }
+                if (!touched.current.phone && found.phone) {
+                    setPhone(found.phone);
+                }
+                if (!touched.current.email && found.email) {
+                    setEmail(found.email);
+                }
+                if (!touched.current.city && found.city) {
+                    setCity(found.city);
                 }
             })
-            .catch(() => wanted && setCustomer(null))
-            .finally(() => wanted && setMounted(true));
+            .catch(() => {
+                if (!wanted) {
+                    return;
+                }
+                setCustomer(null);
+                if (cached) {
+                    if (!touched.current.name) {
+                        setName('');
+                    }
+                    if (!touched.current.phone) {
+                        setPhone('');
+                    }
+                    if (!touched.current.email) {
+                        setEmail('');
+                    }
+                    if (!touched.current.city) {
+                        setCity('');
+                    }
+                }
+            });
 
         return () => {
             wanted = false;
@@ -87,8 +129,20 @@ export default function Checkout({ cities, deliveryOptions: initialOptions }: Pr
         });
     }, [cityOptions]);
 
+    function focusField(fieldName: string) {
+        const target =
+            form.current?.querySelector<HTMLElement>(`[name="${fieldName}"]`) ??
+            (fieldName === 'delivery_option_id' ? form.current?.querySelector<HTMLElement>('#delivery-options') : null);
+        if (target) {
+            target.focus({ preventScroll: false });
+            target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        } else {
+            form.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+    }
+
     if (!mounted) {
-        return <p className="px-6 py-24 text-center text-ink-soft">Preparando tu pedido…</p>;
+        return <div className="mx-auto min-h-[70vh] w-full max-w-6xl px-4 py-8 sm:px-6 sm:py-12" aria-busy="true" />;
     }
 
     if (isEmpty(contents)) {
@@ -96,15 +150,45 @@ export default function Checkout({ cities, deliveryOptions: initialOptions }: Pr
             <div className="mx-auto max-w-xl px-6 py-24 text-center">
                 <h1 className="font-display text-3xl font-extrabold tracking-tight sm:text-4xl">No hay nada para pagar</h1>
                 <p className="mt-3 text-ink-soft">Tu carrito está vacío.</p>
-                <a href="/productos" className="btn btn-primary mt-8">
+                <a href="/productos" className="btn btn-primary mt-8 w-full sm:w-auto">
                     Ver la tienda
                 </a>
             </div>
         );
     }
 
+    const totalItems = units(contents);
+    const totalAmount = money(total(contents));
+
     async function submit() {
         const data = new FormData(form.current ?? undefined);
+        const cleanName = name.trim() || text(data, 'name');
+        const cleanPhone = phone.trim() || text(data, 'phone');
+        const cleanCity = city || text(data, 'city');
+        const cleanEmail = email.trim() || text(data, 'email');
+
+        // Validación local rápida para evitar esperar a la red ante campos vacíos en datos móviles.
+        const localErrors: Record<string, string> = {};
+        if (!cleanName) {
+            localErrors.name = 'Escribe tu nombre para saber a quién entregamos.';
+        }
+        const digits = cleanPhone.replace(/\D/g, '');
+        if (!cleanPhone) {
+            localErrors.phone = 'Escribe tu número de WhatsApp.';
+        } else if (digits.length < 7) {
+            localErrors.phone = 'Escribe un número de WhatsApp válido (8 dígitos).';
+        }
+        if (!cleanCity) {
+            localErrors.city = 'Elige tu ciudad.';
+        } else if (cityOptions.length > 0 && selectedOptionId === null) {
+            localErrors.delivery_option_id = 'Elige cómo prefieres recibir tu pedido.';
+        }
+
+        if (Object.keys(localErrors).length > 0) {
+            setProblem({ message: 'Revisa los campos marcados antes de continuar.', fields: localErrors });
+            focusField(Object.keys(localErrors)[0]);
+            return;
+        }
 
         setSending(true);
         setProblem(noProblem);
@@ -114,10 +198,10 @@ export default function Checkout({ cities, deliveryOptions: initialOptions }: Pr
             // every call, and the API reads the buyer from it.
             const placed = await placeOrder({
                 customer: {
-                    name: text(data, 'name'),
-                    phone: text(data, 'phone'),
-                    city: city || text(data, 'city'),
-                    email: text(data, 'email') || undefined,
+                    name: cleanName,
+                    phone: cleanPhone,
+                    city: cleanCity,
+                    email: cleanEmail || undefined,
                 },
                 items: lines.map((line) => ({ variant_id: line.variantId, quantity: line.quantity })),
                 packs: packs.map((pack) => ({
@@ -138,22 +222,57 @@ export default function Checkout({ cities, deliveryOptions: initialOptions }: Pr
             setSending(false);
 
             const firstField = Object.keys(next.fields)[0];
-            const target = firstField
-                ? (form.current?.querySelector<HTMLElement>(`[name="${firstField}"]`) ??
-                      (firstField === 'delivery_option_id' ? form.current?.querySelector<HTMLElement>('#delivery-options') : null))
-                : null;
-            if (target) {
-                target.focus({ preventScroll: false });
-                target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            if (firstField) {
+                focusField(firstField);
             } else {
                 form.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
             }
         }
     }
 
+    const summaryList = (
+        <ul className="divide-y divide-ink/10">
+            {packs.map((pack) => (
+                <li key={pack.id} className="flex items-center gap-3 py-3">
+                    <Thumbnail image={asset(pack.image)} name={pack.name} kind={pack.kind} className="aspect-[3/4] w-12 shrink-0" />
+                    <div className="min-w-0 flex-1">
+                        <p className="truncate font-semibold">{pack.name}</p>
+                        <p className="text-xs text-ink-soft break-words">
+                            {pack.label} surtida · {pack.sizes.map((size) => `${size.quantity} de la ${size.size}`).join(' · ')}
+                        </p>
+                    </div>
+                    <p className="shrink-0 text-sm font-semibold whitespace-nowrap tabular-nums">{money(pack.price)}</p>
+                </li>
+            ))}
+            {lines.map((line) => (
+                <li key={line.variantId} className="flex items-center gap-3 py-3">
+                    <Thumbnail image={asset(line.image)} name={line.name} kind={line.kind} className="aspect-[3/4] w-12 shrink-0" />
+                    <div className="min-w-0 flex-1">
+                        <p className="truncate font-semibold">{line.name}</p>
+                        <p className="text-xs text-ink-soft">
+                            Talla {line.size} · {line.quantity} × {money(line.price)}
+                        </p>
+                    </div>
+                    <p className="shrink-0 text-sm font-semibold whitespace-nowrap tabular-nums">{money(Number(line.price) * line.quantity)}</p>
+                </li>
+            ))}
+        </ul>
+    );
+
     return (
-        <div className="mx-auto grid w-full max-w-6xl grid-cols-1 gap-8 px-4 py-8 sm:px-6 sm:py-12 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:gap-10">
+        <div className="mx-auto grid w-full max-w-6xl grid-cols-1 gap-8 px-4 py-6 sm:px-6 sm:py-12 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:gap-10">
             <section className="min-w-0">
+                <details className="mb-5 border border-ink/15 bg-linen/50 lg:hidden">
+                    <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-semibold">
+                        <span className="flex items-center gap-1.5">
+                            <span>Tu pedido ({totalItems} {totalItems === 1 ? 'prenda' : 'prendas'})</span>
+                            <ChevronDown className="size-4 text-ink-soft" aria-hidden />
+                        </span>
+                        <span className="font-display text-lg font-extrabold whitespace-nowrap tabular-nums">{totalAmount}</span>
+                    </summary>
+                    <div className="border-t border-ink/10 px-4 pb-3">{summaryList}</div>
+                </details>
+
                 <h1 className="font-display text-3xl font-extrabold tracking-tight sm:text-4xl">¿Para quién es?</h1>
                 {customer ? (
                     <p className="mt-2 text-ink-soft">
@@ -166,7 +285,7 @@ export default function Checkout({ cities, deliveryOptions: initialOptions }: Pr
                 ) : (
                     <p className="mt-2 text-ink-soft">
                         No necesitas cuenta. Con tu nombre y tu número basta: con ellos encuentras tu pedido cuando quieras. Si ya tienes cuenta,{' '}
-                        <a href="/cuenta/ingresar?seguir=/checkout" className="font-semibold underline underline-offset-4 hover:text-thread-dark">
+                        <a href="/cuenta/ingresar?seguir=/checkout" className="inline-block py-1 font-semibold underline underline-offset-4 hover:text-thread-dark">
                             ingresa
                         </a>{' '}
                         y lo guardamos ahí.
@@ -183,7 +302,11 @@ export default function Checkout({ cities, deliveryOptions: initialOptions }: Pr
                     <Field
                         label="¿Cómo te llamas?"
                         name="name"
-                        defaultValue={customer ? [customer.name, customer.last_name].filter(Boolean).join(' ') : ''}
+                        value={name}
+                        onChange={(event) => {
+                            touched.current.name = true;
+                            setName(event.target.value);
+                        }}
                         error={problem.fields.name}
                         required
                         autoComplete="name"
@@ -195,14 +318,26 @@ export default function Checkout({ cities, deliveryOptions: initialOptions }: Pr
                         type="tel"
                         inputMode="numeric"
                         maxLength={16}
-                        defaultValue={customer?.phone ?? ''}
+                        value={phone}
+                        onChange={(event) => {
+                            touched.current.phone = true;
+                            setPhone(event.target.value);
+                        }}
                         error={problem.fields.phone}
                         hint="Ocho dígitos, el número de tu WhatsApp."
                         required
                         autoComplete="tel"
                         placeholder="70712345"
                     />
-                    <CityField cities={cities} error={problem.fields.city} value={city} onChange={setCity} />
+                    <CityField
+                        cities={cities}
+                        error={problem.fields.city}
+                        value={city}
+                        onChange={(nextCity) => {
+                            touched.current.city = true;
+                            setCity(nextCity);
+                        }}
+                    />
 
                     <fieldset id="delivery-options" tabIndex={-1} className="min-w-0 space-y-2.5 outline-none">
                         <legend className="text-sm font-semibold text-ink">¿Cómo prefieres recibir tu pedido?</legend>
@@ -233,8 +368,8 @@ export default function Checkout({ cities, deliveryOptions: initialOptions }: Pr
                                                 className="mt-0.5 size-5 shrink-0 accent-thread"
                                             />
                                             <span className="min-w-0 flex-1">
-                                                <span className="flex items-center gap-1.5 text-sm font-semibold text-ink sm:text-base">
-                                                    <MapPin className="size-4 shrink-0 text-thread" aria-hidden />
+                                                <span className="flex items-start gap-1.5 text-sm font-semibold text-ink sm:text-base">
+                                                    <MapPin className="mt-0.5 size-4 shrink-0 text-thread" aria-hidden />
                                                     <span className="break-words">{option.name}</span>
                                                 </span>
                                                 {option.description && (
@@ -251,7 +386,9 @@ export default function Checkout({ cities, deliveryOptions: initialOptions }: Pr
                             </p>
                         )}
                         {problem.fields.delivery_option_id && (
-                            <span className="block text-xs font-semibold text-thread-dark">{problem.fields.delivery_option_id}</span>
+                            <span role="alert" className="block text-xs font-semibold text-thread-dark">
+                                {problem.fields.delivery_option_id}
+                            </span>
                         )}
                     </fieldset>
 
@@ -275,7 +412,11 @@ export default function Checkout({ cities, deliveryOptions: initialOptions }: Pr
                         name="email"
                         type="email"
                         optional
-                        defaultValue={customer?.email ?? ''}
+                        value={email}
+                        onChange={(event) => {
+                            touched.current.email = true;
+                            setEmail(event.target.value);
+                        }}
                         error={problem.fields.email}
                         hint="Si no tienes correo, no hay problema."
                         autoComplete="email"
@@ -290,7 +431,7 @@ export default function Checkout({ cities, deliveryOptions: initialOptions }: Pr
                             </>
                         ) : (
                             <>
-                                Continuar al pago
+                                Continuar al pago · {totalAmount}
                                 <ArrowRight className="size-4 shrink-0" aria-hidden />
                             </>
                         )}
@@ -298,37 +439,12 @@ export default function Checkout({ cities, deliveryOptions: initialOptions }: Pr
                 </form>
             </section>
 
-            <aside className="seam min-w-0 self-start pt-6 lg:sticky lg:top-28">
+            <aside className="seam hidden min-w-0 self-start pt-6 lg:sticky lg:top-28 lg:block">
                 <h2 className="font-display text-2xl font-bold">Tu pedido</h2>
-                <ul className="mt-4 divide-y divide-ink/10">
-                    {packs.map((pack) => (
-                        <li key={pack.id} className="flex items-center gap-3 py-3">
-                            <Thumbnail image={asset(pack.image)} name={pack.name} kind={pack.kind} className="aspect-[3/4] w-12 shrink-0" />
-                            <div className="min-w-0 flex-1">
-                                <p className="truncate font-semibold">{pack.name}</p>
-                                <p className="text-xs text-ink-soft break-words">
-                                    {pack.label} surtida · {pack.sizes.map((size) => `${size.quantity} de la ${size.size}`).join(' · ')}
-                                </p>
-                            </div>
-                            <p className="shrink-0 text-sm font-semibold whitespace-nowrap tabular-nums">{money(pack.price)}</p>
-                        </li>
-                    ))}
-                    {lines.map((line) => (
-                        <li key={line.variantId} className="flex items-center gap-3 py-3">
-                            <Thumbnail image={asset(line.image)} name={line.name} kind={line.kind} className="aspect-[3/4] w-12 shrink-0" />
-                            <div className="min-w-0 flex-1">
-                                <p className="truncate font-semibold">{line.name}</p>
-                                <p className="text-xs text-ink-soft">
-                                    Talla {line.size} · {line.quantity} × {money(line.price)}
-                                </p>
-                            </div>
-                            <p className="shrink-0 text-sm font-semibold whitespace-nowrap tabular-nums">{money(Number(line.price) * line.quantity)}</p>
-                        </li>
-                    ))}
-                </ul>
+                <div className="mt-4">{summaryList}</div>
                 <p className="mt-4 flex items-baseline justify-between gap-4 border-t border-ink/15 pt-4">
                     <span className="font-display text-lg font-bold">Total</span>
-                    <span className="font-display text-2xl font-extrabold whitespace-nowrap tabular-nums">{money(total(contents))}</span>
+                    <span className="font-display text-2xl font-extrabold whitespace-nowrap tabular-nums">{totalAmount}</span>
                 </p>
             </aside>
         </div>

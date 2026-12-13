@@ -69,7 +69,7 @@ export default function SignIn({ next = '/cuenta' }: { next?: string }) {
                     )}
                 </button>
 
-                <a href="/cuenta/clave" className="block text-center text-sm font-semibold underline underline-offset-4 hover:text-thread-dark">
+                <a href="/cuenta/clave" className="inline-flex min-h-11 w-full items-center justify-center text-sm font-semibold underline underline-offset-4 hover:text-thread-dark">
                     Olvidé mi contraseña
                 </a>
             </form>

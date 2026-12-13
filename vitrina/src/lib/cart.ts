@@ -11,6 +11,8 @@ export type CartLine = {
     price: string;
     image: string | null;
     quantity: number;
+    /** Último stock conocido al agregar desde la ficha; la API siempre vuelve a validar al confirmar. */
+    stock?: number;
 };
 
 /**
@@ -116,7 +118,11 @@ export const cart = {
         write({
             ...current,
             lines: known
-                ? current.lines.map((item) => (item === known ? { ...item, quantity: item.quantity + quantity } : item))
+                ? current.lines.map((item) =>
+                      item === known
+                          ? { ...item, quantity: item.quantity + quantity, stock: line.stock ?? item.stock }
+                          : item,
+                  )
                 : [...current.lines, { ...line, quantity }],
         });
     },

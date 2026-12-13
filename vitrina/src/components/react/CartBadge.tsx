@@ -14,7 +14,7 @@ export default function CartBadge({ variant = 'header' }: Props) {
         }
 
         return (
-            <span className="absolute -top-1.5 -right-2.5 flex min-w-4.5 items-center justify-center rounded-full bg-thread px-1 font-display text-[10px] leading-4 font-bold text-paper tabular-nums">
+            <span className="absolute -top-1.5 -right-2.5 flex min-w-5 items-center justify-center rounded-full bg-thread px-1 font-display text-xs leading-4.5 font-bold text-paper tabular-nums">
                 {count > 99 ? '99+' : count}
             </span>
         );

@@ -89,17 +89,17 @@ const filterHref = (change: FilterChange) => {
 ---
 
 <Base title={title} categories={catalog.categories}>
-    <div class="relative isolate mx-auto max-w-7xl px-6 py-10 sm:py-12">
+    <div class="relative isolate mx-auto max-w-7xl overflow-x-clip px-4 py-6 sm:px-6 sm:py-12">
         <span class="blob -top-6 -left-10 h-40 w-60" style="--blob-from: var(--color-thread); --blob-to: var(--color-ochre)"></span>
         <span class="blob top-96 right-0 hidden h-40 w-64 md:block" style="--blob-from: var(--color-ochre); --blob-to: var(--color-moss)"></span>
         <p class="text-xs font-semibold tracking-wider text-ink-soft uppercase">Tienda</p>
-        <h1 class="ctitle mt-1 font-display text-4xl font-extrabold tracking-tight sm:text-5xl md:text-6xl">{title}</h1>
+        <h1 class="ctitle mt-1 font-display text-3xl font-extrabold tracking-tight sm:text-5xl md:text-6xl">{title}</h1>
 
-        <form action="/productos" method="get" role="search" data-catalog-filters class="mt-6 space-y-4">
+        <form action="/productos" method="get" role="search" data-catalog-filters class="mt-4 space-y-3 sm:mt-6 sm:space-y-4">
             {category && <input type="hidden" name="categoria" value={category} />}
             {available && <input type="hidden" name="disponibilidad" value={available} />}
 
-            <div class="grid gap-3 md:grid-cols-[minmax(0,1fr)_auto]">
+            <div class="grid gap-2.5 md:grid-cols-[minmax(0,1fr)_auto] md:gap-3">
                 <div class="relative flex gap-2">
                     <div class="relative flex-1">
                         <svg
@@ -114,11 +114,11 @@ const filterHref = (change: FilterChange) => {
                             <path d="m20 20-3.5-3.5"></path>
                         </svg>
                         <input
-                            class="input pr-10 pl-10"
+                            class="input pr-12 pl-10"
                             type="search"
                             name="q"
                             value={query}
-                            placeholder="Buscar por nombre, tela o color…"
+                            placeholder="Buscar prendas…"
                             aria-label="Buscar en el catálogo"
                         />
                         {
@@ -126,14 +126,14 @@ const filterHref = (change: FilterChange) => {
                                 <a
                                     href={filterHref({ q: '', page: null })}
                                     aria-label="Limpiar búsqueda"
-                                    class="absolute top-1/2 right-2 flex size-8 -translate-y-1/2 items-center justify-center text-ink-soft hover:text-ink"
+                                    class="absolute top-1/2 right-0.5 flex size-11 -translate-y-1/2 items-center justify-center text-lg text-ink-soft hover:text-ink"
                                 >
                                     ×
                                 </a>
                             )
                         }
                     </div>
-                    <button type="submit" class="btn btn-denim px-5">Buscar</button>
+                    <button type="submit" class="btn btn-denim px-4 sm:px-5">Buscar</button>
                 </div>
 
                 <label class="flex items-center gap-2 text-sm font-semibold">
@@ -152,11 +152,12 @@ const filterHref = (change: FilterChange) => {
             </div>
         </form>
 
-        <div class="mt-5 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+        <div class="mt-4 flex flex-col gap-2.5 sm:mt-5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-3">
             <nav class="no-scrollbar flex items-center gap-2 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0" aria-label="Categorías">
                 <a
                     href={filterHref({ categoria: '', page: null })}
-                    class:list={['btn min-h-10 shrink-0 px-4 py-1.5 text-sm', !category ? 'btn-denim' : 'btn-secondary']}
+                    aria-current={!category ? 'page' : undefined}
+                    class:list={['inline-flex min-h-11 shrink-0 items-center border px-4 text-sm font-semibold transition-colors', !category ? 'border-denim bg-denim text-paper' : 'border-ink/25 bg-paper text-ink hover:border-ink hover:bg-linen']}
                 >
                     Todo
                 </a>
@@ -164,7 +165,8 @@ const filterHref = (change: FilterChange) => {
                     catalog.categories.map((item) => (
                         <a
                             href={filterHref({ categoria: item.slug, page: null })}
-                            class:list={['btn min-h-10 shrink-0 px-4 py-1.5 text-sm', category === item.slug ? 'btn-denim' : 'btn-secondary']}
+                            aria-current={category === item.slug ? 'page' : undefined}
+                            class:list={['inline-flex min-h-11 shrink-0 items-center border px-4 text-sm font-semibold transition-colors', category === item.slug ? 'border-denim bg-denim text-paper' : 'border-ink/25 bg-paper text-ink hover:border-ink hover:bg-linen']}
                         >
                             {item.name}
                         </a>
@@ -172,22 +174,22 @@ const filterHref = (change: FilterChange) => {
                 }
             </nav>
 
-            <nav class="flex flex-wrap items-center gap-2" aria-label="Disponibilidad">
+            <nav class="no-scrollbar flex items-center gap-2 overflow-x-auto sm:flex-wrap sm:overflow-visible" aria-label="Disponibilidad">
                 <a
                     href={filterHref({ disponibilidad: '', page: null })}
-                    class:list={['inline-flex min-h-10 items-center border px-3 text-xs font-semibold transition-colors', available === '' ? 'border-ink bg-linen text-ink' : 'border-ink/20 text-ink-soft hover:border-ink hover:text-ink']}
+                    class:list={['inline-flex min-h-11 shrink-0 items-center border px-3.5 text-sm font-semibold transition-colors sm:text-xs', available === '' ? 'border-ink bg-linen text-ink' : 'border-ink/20 text-ink-soft hover:border-ink hover:text-ink']}
                 >
                     Todas
                 </a>
                 <a
                     href={filterHref({ disponibilidad: 'stock', page: null })}
-                    class:list={['inline-flex min-h-10 items-center border px-3 text-xs font-semibold transition-colors', available === 'stock' ? 'border-moss bg-moss text-paper' : 'border-ink/20 text-ink-soft hover:border-moss hover:text-moss']}
+                    class:list={['inline-flex min-h-11 shrink-0 items-center border px-3.5 text-sm font-semibold transition-colors sm:text-xs', available === 'stock' ? 'border-moss bg-moss text-paper' : 'border-ink/20 text-ink-soft hover:border-moss hover:text-moss']}
                 >
                     En stock
                 </a>
                 <a
                     href={filterHref({ disponibilidad: 'order', page: null })}
-                    class:list={['inline-flex min-h-10 items-center border px-3 text-xs font-semibold transition-colors', available === 'order' ? 'border-ochre bg-ochre text-paper' : 'border-ink/20 text-ink-soft hover:border-ochre hover:text-ochre']}
+                    class:list={['inline-flex min-h-11 shrink-0 items-center border px-3.5 text-sm font-semibold transition-colors sm:text-xs', available === 'order' ? 'border-ochre bg-ochre text-paper' : 'border-ink/20 text-ink-soft hover:border-ochre hover:text-ochre']}
                 >
                     Por encargo
                 </a>
@@ -196,16 +198,16 @@ const filterHref = (change: FilterChange) => {
 
         {
             catalog.products.length === 0 ? (
-                <div class="mt-14 max-w-xl border border-ink/15 bg-paper p-8">
+                <div class="mt-10 max-w-xl border border-ink/15 bg-paper p-6 sm:mt-14 sm:p-8">
                     <p class="font-display text-2xl font-bold">No encontramos prendas{query ? ` con «${query}»` : ''}.</p>
                     <p class="mt-2 text-ink-soft">Prueba quitando algún filtro, buscando otra palabra o pregúntanos directo por WhatsApp.</p>
                     <div class="mt-6 flex flex-wrap gap-3">
-                        <a href="/productos" class="btn btn-secondary">
+                        <a href="/productos" class="btn btn-secondary w-full sm:w-auto">
                             Ver todos los productos
                         </a>
                         {
                             help && (
-                                <a href={help} target="_blank" rel="noreferrer" class="btn btn-whatsapp">
+                                <a href={help} target="_blank" rel="noreferrer" class="btn btn-whatsapp w-full sm:w-auto">
                                     Preguntar por WhatsApp
                                 </a>
                             )
@@ -214,28 +216,28 @@ const filterHref = (change: FilterChange) => {
                 </div>
             ) : (
                 <>
-                    <div class="mt-8 flex flex-wrap items-center justify-between gap-2 text-sm text-ink-soft">
+                    <div class="mt-5 flex flex-wrap items-center justify-between gap-2 text-sm text-ink-soft sm:mt-8">
                         <p>
                             {catalog.page.total} producto{catalog.page.total === 1 ? '' : 's'}
                         </p>
                         {
                             hasFilters && (
-                                <a href="/productos" class="font-semibold text-thread-dark underline-offset-4 hover:underline">
+                                <a href="/productos" class="inline-flex min-h-11 items-center font-semibold text-thread-dark underline-offset-4 hover:underline">
                                     Limpiar filtros
                                 </a>
                             )
                         }
                     </div>
-                    <div class="mt-4 grid gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                    <div class="mt-3 grid gap-x-6 gap-y-8 sm:mt-4 sm:grid-cols-2 sm:gap-y-10 lg:grid-cols-3 xl:grid-cols-4">
                         {catalog.products.map((product, index) => (
-                            <ProductCard product={product} index={Math.min(index, 8)} />
+                            <ProductCard product={product} index={Math.min(index, 8)} headingTag="h2" eager={index < 2} />
                         ))}
                     </div>
                     {
                         catalog.page.last > 1 && (
-                            <nav class="mt-12 flex flex-wrap items-center justify-center gap-2" aria-label="Páginas">
+                            <nav class="mt-10 flex flex-wrap items-center justify-center gap-2 sm:mt-12" aria-label="Páginas">
                                 {catalog.page.current > 1 && (
-                                    <a href={filterHref({ page: catalog.page.current - 1 })} class="btn btn-secondary px-4 py-1.5 text-sm">
+                                    <a href={filterHref({ page: catalog.page.current - 1 })} class="btn btn-secondary min-w-12 px-4 py-1.5 text-sm">
                                         Anterior
                                     </a>
                                 )}
@@ -243,13 +245,13 @@ const filterHref = (change: FilterChange) => {
                                     <a
                                         href={filterHref({ page: number })}
                                         aria-current={number === catalog.page.current ? 'page' : undefined}
-                                        class:list={['btn px-4 py-1.5 text-sm', number === catalog.page.current ? 'btn-denim' : 'btn-secondary']}
+                                        class:list={['btn min-w-12 px-3 py-1.5 text-sm', number === catalog.page.current ? 'btn-denim' : 'btn-secondary']}
                                     >
                                         {number}
                                     </a>
                                 ))}
                                 {catalog.page.current < catalog.page.last && (
-                                    <a href={filterHref({ page: catalog.page.current + 1 })} class="btn btn-secondary px-4 py-1.5 text-sm">
+                                    <a href={filterHref({ page: catalog.page.current + 1 })} class="btn btn-secondary min-w-12 px-4 py-1.5 text-sm">
                                         Siguiente
                                     </a>
                                 )}

@@ -52,7 +52,7 @@ export default function AccountBadge({ variant = 'header', active = false }: Pro
             <a
                 href={href}
                 aria-current={active ? 'page' : undefined}
-                className={`relative flex min-h-14 flex-col items-center justify-center gap-1 px-1 text-[11px] font-semibold transition-colors ${
+                className={`relative flex min-h-14 flex-col items-center justify-center gap-1 px-1 text-xs font-semibold transition-colors ${
                     active ? 'text-thread-dark' : 'text-ink-soft hover:text-ink'
                 }`}
             >

@@ -76,6 +76,7 @@ export default function Register({ email = '', cities }: { email?: string; citie
                         label="Teléfono"
                         name="phone"
                         type="tel"
+                        inputMode="numeric"
                         error={problem.fields.phone}
                         required
                         autoComplete="tel"

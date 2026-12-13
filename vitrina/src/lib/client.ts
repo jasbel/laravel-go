@@ -110,8 +110,40 @@ export function signIn(email: string, password: string): Promise<Account> {
     return call<Account>('/api/account/session', { method: 'POST', body: JSON.stringify({ email, password }) });
 }
 
+let inflightAccount: Promise<Account> | null = null;
+let settledAccount: { ok: true; value: Account; at: number } | { ok: false; error: unknown; at: number } | null = null;
+
+function clearAccountCache(): void {
+    inflightAccount = null;
+    settledAccount = null;
+}
+
+/**
+ * Deduplica las consultas a `/api/account` dentro de la misma página para no
+ * disparar múltiples 401 simultáneos cuando conviven AccountBadge, Checkout y Pedidos.
+ */
 export function account(): Promise<Account> {
-    return call<Account>('/api/account');
+    if (settledAccount && Date.now() - settledAccount.at < 5000) {
+        return settledAccount.ok ? Promise.resolve(settledAccount.value) : Promise.reject(settledAccount.error);
+    }
+    if (inflightAccount) {
+        return inflightAccount;
+    }
+
+    inflightAccount = call<Account>('/api/account')
+        .then((found) => {
+            settledAccount = { ok: true, value: found, at: Date.now() };
+            return found;
+        })
+        .catch((error: unknown) => {
+            settledAccount = { ok: false, error, at: Date.now() };
+            throw error;
+        })
+        .finally(() => {
+            inflightAccount = null;
+        });
+
+    return inflightAccount;
 }
 
 export function saveProfile(input: ProfileInput): Promise<Account> {
@@ -153,11 +185,17 @@ export function knownAccount(): Account | null {
 }
 
 export function rememberAccount(known: Account): void {
+    clearAccountCache();
     window.localStorage.setItem(ACCOUNT, JSON.stringify(known));
     window.dispatchEvent(new Event(ACCOUNT));
 }
 
 export function forgetAccount(): void {
+    const had = window.localStorage.getItem(ACCOUNT) !== null;
+    if (!had) {
+        return;
+    }
+    clearAccountCache();
     window.localStorage.removeItem(ACCOUNT);
     window.dispatchEvent(new Event(ACCOUNT));
 }
@@ -170,7 +208,9 @@ export async function signOut(): Promise<void> {
         // A browser that can't reach the store still stops drawing the customer.
     }
 
-    forgetAccount();
+    clearAccountCache();
+    window.localStorage.removeItem(ACCOUNT);
+    window.dispatchEvent(new Event(ACCOUNT));
 }
 
 /** onAccount runs whenever this browser signs in or out, in any tab. */

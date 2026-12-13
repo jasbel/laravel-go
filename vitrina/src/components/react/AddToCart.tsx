@@ -1,22 +1,24 @@
-import { useEffect, useRef, useState } from 'react';
-import { Check, MessageCircle, Package, ShoppingBag } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowRight, Check, MessageCircle, Package, ShoppingBag } from 'lucide-react';
 import { cart, useCart, type Contents } from '../../lib/cart';
 import { packs as askPacks } from '../../lib/client';
-import { money, whatsappLink } from '../../lib/format';
+import { compareSizes, money, whatsappLink } from '../../lib/format';
 import type { Pack, Product } from '../../lib/types';
 
 /** Picks a size and how many, adds them to the cart, or opens WhatsApp with the chosen garment details. */
 export default function AddToCart({ product }: { product: Product }) {
     const contents = useCart();
+    const variants = useMemo(() => [...product.variants].sort((a, b) => compareSizes(a.size, b.size)), [product.variants]);
     const [options, setOptions] = useState<Pack[]>(product.packs);
     const [byPack, setByPack] = useState(false);
     const [size, setSize] = useState(
-        () => product.variants.find((variant) => variant.stock > 0)?.size ?? (product.on_order ? (product.variants[0]?.size ?? '') : ''),
+        () => variants.find((variant) => variant.stock > 0)?.size ?? (product.on_order ? (variants[0]?.size ?? '') : ''),
     );
     const [quantity, setQuantity] = useState(1);
     const [units, setUnits] = useState(0);
     const [split, setSplit] = useState<Record<number, number>>({});
     const [added, setAdded] = useState('');
+    const [addedBanner, setAddedBanner] = useState('');
     const [here, setHere] = useState('');
     const reset = useRef<number | undefined>(undefined);
 
@@ -40,7 +42,7 @@ export default function AddToCart({ product }: { product: Product }) {
     const wholesale = options.length > 0;
     const pack = options.find((option) => option.units === units) ?? options[options.length - 1] ?? null;
 
-    const variant = product.variants.find((item) => item.size === size);
+    const variant = variants.find((item) => item.size === size);
     const available = variant ? left(contents, variant.id, variant.stock) : 0;
     const isVariantOnOrder = Boolean(variant && variant.stock === 0 && product.on_order);
     const allInCart = Boolean(variant && variant.stock > 0 && available === 0);
@@ -82,7 +84,7 @@ export default function AddToCart({ product }: { product: Product }) {
         if (!pack) {
             return null;
         }
-        const pickedSizes = product.variants
+        const pickedSizes = variants
             .filter((item) => (split[item.id] ?? 0) > 0)
             .map((item) => `${split[item.id]} de ${item.size}`);
         const detail = pickedSizes.length > 0 ? ` — tallas: ${pickedSizes.join(', ')}` : '';
@@ -92,8 +94,9 @@ export default function AddToCart({ product }: { product: Product }) {
         );
     })();
 
-    function announce(message: string) {
-        setAdded(message);
+    function announce(buttonMessage: string, detailMessage: string) {
+        setAdded(buttonMessage);
+        setAddedBanner(detailMessage);
         window.clearTimeout(reset.current);
         reset.current = window.setTimeout(() => setAdded(''), 2500);
     }
@@ -113,11 +116,13 @@ export default function AddToCart({ product }: { product: Product }) {
                 size: variant.size,
                 price: product.price,
                 image: product.images[0]?.url ?? null,
+                stock: variant.stock,
             },
             wanted,
         );
 
-        announce('Agregado');
+        const unitsText = wanted === 1 ? '1 unidad' : `${wanted} unidades`;
+        announce('Agregado', `Agregaste ${unitsText} talla ${variant.size} al carrito.`);
     }
 
     function addPack() {
@@ -134,13 +139,13 @@ export default function AddToCart({ product }: { product: Product }) {
             units: pack.units,
             label: pack.label,
             price: pack.price,
-            sizes: product.variants
+            sizes: variants
                 .filter((item) => (split[item.id] ?? 0) > 0)
                 .map((item) => ({ variantId: item.id, size: item.size, quantity: split[item.id] })),
         });
 
         setSplit({});
-        announce(`${pack.label} agregada`);
+        announce(`${pack.label} agregada`, `Agregaste ${pack.label.toLocaleLowerCase()} (${pack.units} prendas) al carrito.`);
     }
 
     /** Reparte las unidades del paquete entre las tallas que tienen stock, de a una. */
@@ -155,7 +160,7 @@ export default function AddToCart({ product }: { product: Product }) {
         while (placed < pack.units) {
             const before = placed;
 
-            for (const item of product.variants) {
+            for (const item of variants) {
                 if (placed === pack.units) {
                     break;
                 }
@@ -181,7 +186,7 @@ export default function AddToCart({ product }: { product: Product }) {
                         type="button"
                         onClick={() => setByPack(false)}
                         aria-pressed={!byPack}
-                        className={`flex-1 px-3 py-2.5 text-sm font-semibold ${byPack ? 'text-ink-soft' : 'bg-denim text-paper'}`}
+                        className={`min-h-12 flex-1 px-3 py-2.5 text-sm font-semibold ${byPack ? 'text-ink-soft' : 'bg-denim text-paper'}`}
                     >
                         Por unidad
                     </button>
@@ -189,7 +194,7 @@ export default function AddToCart({ product }: { product: Product }) {
                         type="button"
                         onClick={() => setByPack(true)}
                         aria-pressed={byPack}
-                        className={`flex flex-1 items-center justify-center gap-1.5 px-3 py-2.5 text-sm font-semibold ${byPack ? 'bg-denim text-paper' : 'text-ink-soft'}`}
+                        className={`flex min-h-12 flex-1 items-center justify-center gap-1.5 px-3 py-2.5 text-sm font-semibold ${byPack ? 'bg-denim text-paper' : 'text-ink-soft'}`}
                     >
                         <Package className="size-4" aria-hidden />
                         Por docena
@@ -214,7 +219,7 @@ export default function AddToCart({ product }: { product: Product }) {
                                             setSplit({});
                                         }}
                                         aria-pressed={selected}
-                                        className={`border px-3 py-2.5 text-left text-sm font-semibold ${
+                                        className={`min-h-14 border px-3 py-2.5 text-left text-sm font-semibold ${
                                             selected ? 'border-denim bg-denim text-paper' : 'border-ink/25 hover:border-ink'
                                         }`}
                                     >
@@ -240,24 +245,24 @@ export default function AddToCart({ product }: { product: Product }) {
                                       : `${pack.units} de ${pack.units}, listo`}
                             </span>
                         </legend>
-                        <button type="button" onClick={spread} className="btn btn-secondary mt-2 h-10 px-3 text-xs">
+                        <button type="button" onClick={spread} className="btn btn-secondary mt-2 min-h-11 px-4 text-sm">
                             Repartir parejo
                         </button>
                         <ul className="mt-3 divide-y divide-ink/10 border-y border-ink/10">
-                            {product.variants.map((item) => {
+                            {variants.map((item) => {
                                 const stock = left(contents, item.id, item.stock);
                                 const count = split[item.id] ?? 0;
 
                                 return (
                                     <li key={item.id} className="flex items-center gap-3 py-2.5">
-                                        <span className="w-14 shrink-0 font-semibold">{item.size}</span>
+                                        <span className="w-12 shrink-0 font-semibold">{item.size}</span>
                                         <span className="flex-1 text-xs text-ink-soft">
                                             {stock === 0 ? (product.on_order ? 'por encargo' : 'agotada') : `${stock} disponibles`}
                                         </span>
-                                        <div className="flex h-10 items-center border border-ink/25" role="group" aria-label={`Cuántas de la talla ${item.size}`}>
+                                        <div className="flex h-12 items-center border border-ink/25" role="group" aria-label={`Cuántas de la talla ${item.size}`}>
                                             <button
                                                 type="button"
-                                                className="h-full w-9 disabled:opacity-30"
+                                                className="h-full w-12 text-lg disabled:opacity-30"
                                                 onClick={() => setSplit({ ...split, [item.id]: count - 1 })}
                                                 disabled={count === 0}
                                                 aria-label={`Una menos de la talla ${item.size}`}
@@ -267,7 +272,7 @@ export default function AddToCart({ product }: { product: Product }) {
                                             <span className="w-8 text-center text-sm font-semibold tabular-nums">{count}</span>
                                             <button
                                                 type="button"
-                                                className="h-full w-9 disabled:opacity-30"
+                                                className="h-full w-12 text-lg disabled:opacity-30"
                                                 onClick={() => setSplit({ ...split, [item.id]: count + 1 })}
                                                 disabled={count >= stock || chosen >= pack.units}
                                                 aria-label={`Una más de la talla ${item.size}`}
@@ -282,23 +287,23 @@ export default function AddToCart({ product }: { product: Product }) {
                     </fieldset>
 
                     <div className="space-y-3">
-                        <button type="button" onClick={addPack} disabled={missing !== 0} className="btn btn-primary h-12 w-full px-8">
+                        <button type="button" onClick={addPack} disabled={missing !== 0} className="btn btn-primary min-h-12 w-full px-6">
                             {added ? (
                                 <>
-                                    <Check className="size-4" aria-hidden />
+                                    <Check className="size-4 shrink-0" aria-hidden />
                                     {added}
                                 </>
                             ) : (
                                 <>
-                                    <Package className="size-4" aria-hidden />
+                                    <Package className="size-4 shrink-0" aria-hidden />
                                     Agregar {pack.label.toLocaleLowerCase()} · {money(pack.price)}
                                 </>
                             )}
                         </button>
 
                         {packWhatsapp && (
-                            <a href={packWhatsapp} target="_blank" rel="noreferrer" className="btn btn-secondary h-12 w-full">
-                                <MessageCircle className="size-5 text-moss" aria-hidden />
+                            <a href={packWhatsapp} target="_blank" rel="noreferrer" className="btn btn-secondary min-h-12 w-full">
+                                <MessageCircle className="size-5 shrink-0 text-moss" aria-hidden />
                                 Consultar {pack.label.toLocaleLowerCase()} por WhatsApp
                             </a>
                         )}
@@ -327,7 +332,7 @@ export default function AddToCart({ product }: { product: Product }) {
                             )}
                         </legend>
                         <div className="mt-2 flex flex-wrap gap-2">
-                            {product.variants.map((item) => {
+                            {variants.map((item) => {
                                 const stock = left(contents, item.id, item.stock);
                                 const orderable = stock === 0 && item.stock === 0 && product.on_order;
                                 const selected = item.size === size;
@@ -342,7 +347,7 @@ export default function AddToCart({ product }: { product: Product }) {
                                         }}
                                         disabled={stock === 0 && !orderable}
                                         aria-pressed={selected}
-                                        className={`flex h-12 min-w-12 items-center justify-center border px-3 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:text-ink-soft/40 disabled:line-through ${
+                                        className={`flex h-12 min-w-12 items-center justify-center border px-3 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:text-ink-soft/45 disabled:line-through ${
                                             selected
                                                 ? orderable
                                                     ? 'border-ochre bg-ochre text-paper'
@@ -357,7 +362,7 @@ export default function AddToCart({ product }: { product: Product }) {
                                 );
                             })}
                         </div>
-                        {product.in_stock && product.on_order && product.variants.some((v) => v.stock === 0) && (
+                        {product.in_stock && product.on_order && variants.some((v) => v.stock === 0) && (
                             <p className="mt-2 text-xs text-ink-soft">
                                 Las tallas con borde punteado se confeccionan por encargo.
                             </p>
@@ -370,7 +375,7 @@ export default function AddToCart({ product }: { product: Product }) {
                                 <div className="flex h-12 items-center border border-ink/25" role="group" aria-label="Cantidad a encargar">
                                     <button
                                         type="button"
-                                        className="h-full w-11 text-lg disabled:opacity-30"
+                                        className="h-full w-12 text-lg disabled:opacity-30"
                                         onClick={() => setQuantity((count) => Math.max(1, count - 1))}
                                         disabled={quantity <= 1}
                                         aria-label="Una unidad menos"
@@ -382,7 +387,7 @@ export default function AddToCart({ product }: { product: Product }) {
                                     </span>
                                     <button
                                         type="button"
-                                        className="h-full w-11 text-lg disabled:opacity-30"
+                                        className="h-full w-12 text-lg disabled:opacity-30"
                                         onClick={() => setQuantity((count) => Math.min(99, count + 1))}
                                         disabled={quantity >= 99}
                                         aria-label="Una unidad más"
@@ -392,12 +397,12 @@ export default function AddToCart({ product }: { product: Product }) {
                                 </div>
 
                                 {unitWhatsapp ? (
-                                    <a href={unitWhatsapp} target="_blank" rel="noreferrer" className="btn btn-whatsapp h-12 flex-1 px-6">
-                                        <MessageCircle className="size-5" aria-hidden />
+                                    <a href={unitWhatsapp} target="_blank" rel="noreferrer" className="btn btn-whatsapp min-h-12 flex-1 px-4 sm:px-6">
+                                        <MessageCircle className="size-5 shrink-0" aria-hidden />
                                         Encargar por WhatsApp
                                     </a>
                                 ) : (
-                                    <span className="btn btn-secondary h-12 flex-1 cursor-default px-6 opacity-75">
+                                    <span className="btn btn-secondary min-h-12 flex-1 cursor-default px-4 opacity-75 sm:px-6">
                                         Disponible por encargo
                                     </span>
                                 )}
@@ -409,23 +414,23 @@ export default function AddToCart({ product }: { product: Product }) {
                         </div>
                     ) : (
                         <>
-                            <div className="flex flex-wrap items-center gap-3">
+                            <div className="flex flex-wrap items-stretch gap-2.5 sm:gap-3">
                                 <div className="flex h-12 items-center border border-ink/25" role="group" aria-label="Cantidad">
                                     <button
                                         type="button"
-                                        className="h-full w-11 text-lg disabled:opacity-30"
+                                        className="h-full w-12 text-lg disabled:opacity-30"
                                         onClick={() => setQuantity((count) => Math.max(1, count - 1))}
                                         disabled={quantity <= 1 || available === 0}
                                         aria-label="Una unidad menos"
                                     >
                                         −
                                     </button>
-                                    <span className="w-10 text-center font-semibold tabular-nums" aria-live="polite">
+                                    <span className="w-9 text-center font-semibold tabular-nums" aria-live="polite">
                                         {wanted}
                                     </span>
                                     <button
                                         type="button"
-                                        className="h-full w-11 text-lg disabled:opacity-30"
+                                        className="h-full w-12 text-lg disabled:opacity-30"
                                         onClick={() => setQuantity((count) => Math.min(Math.max(available, count), count + 1))}
                                         disabled={available === 0 || quantity >= available}
                                         aria-label="Una unidad más"
@@ -434,15 +439,20 @@ export default function AddToCart({ product }: { product: Product }) {
                                     </button>
                                 </div>
 
-                                <button type="button" onClick={add} disabled={!variant || available === 0} className="btn btn-primary h-12 flex-1 px-8">
+                                <button
+                                    type="button"
+                                    onClick={add}
+                                    disabled={!variant || available === 0}
+                                    className="btn btn-primary min-h-12 min-w-44 flex-1 px-4 sm:px-8"
+                                >
                                     {added ? (
                                         <>
-                                            <Check className="size-4" aria-hidden />
+                                            <Check className="size-4 shrink-0" aria-hidden />
                                             {added}
                                         </>
                                     ) : (
                                         <>
-                                            <ShoppingBag className="size-4" aria-hidden />
+                                            <ShoppingBag className="size-4 shrink-0" aria-hidden />
                                             Agregar al carrito
                                         </>
                                     )}
@@ -454,9 +464,9 @@ export default function AddToCart({ product }: { product: Product }) {
                                     href={unitWhatsapp}
                                     target="_blank"
                                     rel="noreferrer"
-                                    className={`btn h-12 w-full ${!product.in_stock ? 'btn-whatsapp' : 'btn-secondary'}`}
+                                    className={`btn min-h-12 w-full ${!product.in_stock ? 'btn-whatsapp' : 'btn-secondary'}`}
                                 >
-                                    <MessageCircle className={`size-5 ${!product.in_stock ? '' : 'text-moss'}`} aria-hidden />
+                                    <MessageCircle className={`size-5 shrink-0 ${!product.in_stock ? '' : 'text-moss'}`} aria-hidden />
                                     {!product.in_stock ? 'Consultar disponibilidad por WhatsApp' : 'Consultar por WhatsApp'}
                                 </a>
                             )}
@@ -468,7 +478,7 @@ export default function AddToCart({ product }: { product: Product }) {
                                     ) : allInCart ? (
                                         <>
                                             Ya tienes en el carrito todo el stock de la talla {variant.size}.{' '}
-                                            <a href="/carrito" className="font-semibold text-thread-dark underline underline-offset-4">
+                                            <a href="/carrito" className="inline-flex min-h-11 items-center font-semibold text-thread-dark underline underline-offset-4">
                                                 Ver carrito
                                             </a>
                                         </>
@@ -485,6 +495,21 @@ export default function AddToCart({ product }: { product: Product }) {
                     )}
                 </>
             )}
+
+            <div aria-live="polite" role="status">
+                {addedBanner && (
+                    <div className="border border-moss/40 bg-moss/10 p-4">
+                        <p className="flex items-center gap-2 text-sm font-semibold text-moss">
+                            <Check className="size-4 shrink-0" aria-hidden />
+                            {addedBanner}
+                        </p>
+                        <a href="/carrito" className="btn btn-denim mt-3 w-full">
+                            Ir al carrito y pagar
+                            <ArrowRight className="size-4 shrink-0" aria-hidden />
+                        </a>
+                    </div>
+                )}
+            </div>
         </div>
     );
 }

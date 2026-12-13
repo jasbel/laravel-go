@@ -124,7 +124,7 @@ export default function Account({ verified = false, cities }: { verified?: boole
                 </div>
 
                 <div className="grid gap-5 sm:grid-cols-2">
-                    <Field label="Teléfono" name="phone" type="tel" defaultValue={customer.phone ?? ''} error={problem.fields.phone} required autoComplete="tel" />
+                    <Field label="Teléfono" name="phone" type="tel" inputMode="numeric" defaultValue={customer.phone ?? ''} error={problem.fields.phone} required autoComplete="tel" />
                     <CityField cities={cities} error={problem.fields.city} value={customer.city ?? ''} />
                 </div>
 

@@ -4,7 +4,7 @@ import Placeholder from '../components/Placeholder.astro';
 import ProductCard from '../components/ProductCard.astro';
 import { api } from '../lib/api';
 import { ApiError } from '../lib/errors';
-import { asset, whatsappLink } from '../lib/format';
+import { asset, money, whatsappLink } from '../lib/format';
 import type { Catalog } from '../lib/types';
 
 let catalog: Catalog;
@@ -49,34 +49,74 @@ const steps = [
 
 <Base title="Camisas y poleras" categories={catalog.categories}>
     <section
-        class="relative isolate mx-auto max-w-7xl px-6 pt-10 pb-16 sm:pt-12 sm:pb-20 lg:grid lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:items-center lg:gap-12"
+        class="relative isolate mx-auto max-w-7xl overflow-x-clip px-4 pt-6 pb-10 sm:px-6 sm:pt-12 sm:pb-20 lg:grid lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:items-center lg:gap-12"
     >
         <span class="blob top-10 -left-10 h-40 w-60" style="--blob-from: var(--color-thread); --blob-to: var(--color-ochre)"></span>
         <span class="blob top-72 right-0 hidden h-40 w-64 sm:block" style="--blob-from: var(--color-ochre); --blob-to: var(--color-moss)"></span>
         <div>
             <p class="tag reveal text-thread-dark">Taller textil · Bolivia</p>
-            <h1 class="reveal mt-6 font-display text-[clamp(3rem,8.5vw,7.5rem)] leading-[0.9] font-extrabold tracking-[-0.035em]" style="--i: 1">
+            <h1 class="reveal mt-4 font-display text-[clamp(2.35rem,8.5vw,7.5rem)] leading-[0.94] font-extrabold tracking-[-0.035em] sm:mt-6" style="--i: 1">
                 Prendas que<br />
                 <em class="font-medium text-thread">duran</em> más<br />
                 que la moda.
             </h1>
-            <p class="reveal mt-6 max-w-lg text-lg text-ink-soft" style="--i: 2">
+            <p class="reveal mt-4 max-w-lg text-base text-ink-soft sm:mt-6 sm:text-lg" style="--i: 2">
                 Camisas de algodón y poleras de corte bueno, directo de nuestro taller. Pagas con QR desde la app de tu banco y coordinamos tu entrega en persona.
             </p>
-            <div class="reveal mt-8 flex flex-wrap gap-3" style="--i: 3">
+            <div class="reveal mt-6 flex flex-col gap-2.5 sm:mt-8 sm:flex-row sm:flex-wrap sm:gap-3" style="--i: 3">
                 <a href="/productos" class="cbutton w-full sm:w-auto">Ver la tienda</a>
-                {
-                    help && (
-                        <a href={help} target="_blank" rel="noreferrer" class="btn btn-whatsapp w-full sm:w-auto">
-                            <svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                <path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"></path>
-                            </svg>
-                            Escríbenos por WhatsApp
-                        </a>
-                    )
-                }
-                <a href="#como-pagas" class="cbutton cbutton-ghost w-full sm:w-auto">Cómo pagas con QR</a>
+                <div class="grid grid-cols-1 gap-2.5 sm:contents">
+                    {
+                        help && (
+                            <a href={help} target="_blank" rel="noreferrer" class="btn btn-whatsapp w-full sm:w-auto">
+                                <svg class="size-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"></path>
+                                </svg>
+                                Escríbenos por WhatsApp
+                            </a>
+                        )
+                    }
+                    <a
+                        href="#como-pagas"
+                        class="inline-flex min-h-11 items-center justify-center text-sm font-semibold text-ink underline decoration-thread/60 underline-offset-4 hover:text-thread-dark sm:hidden"
+                    >
+                        ¿Cómo pagas con QR? ↓
+                    </a>
+                    <a href="#como-pagas" class="cbutton cbutton-ghost hidden sm:inline-flex">Cómo pagas con QR</a>
+                </div>
             </div>
+
+            {
+                (first || second) && (
+                    <div class="reveal mt-6 grid grid-cols-2 gap-3 lg:hidden" style="--i: 3">
+                        {[first, second].filter(Boolean).map((item) => (
+                            <a
+                                href={`/productos/${item.slug}`}
+                                class="group flex flex-col overflow-hidden border border-ink/12 bg-paper shadow-sm transition-colors hover:border-thread/45"
+                            >
+                                <div class="aspect-[4/3] overflow-hidden bg-linen">
+                                    {item.image ? (
+                                        <img
+                                            src={asset(item.image)}
+                                            alt={item.name}
+                                            loading="eager"
+                                            fetchpriority="high"
+                                            decoding="async"
+                                            class="h-full w-full object-cover"
+                                        />
+                                    ) : (
+                                        <Placeholder name={item.name} kind={item.category.slug} />
+                                    )}
+                                </div>
+                                <div class="p-2.5">
+                                    <p class="truncate font-display text-sm font-semibold text-ink">{item.name}</p>
+                                    <p class="mt-0.5 font-display text-sm font-bold text-thread-dark tabular-nums">{money(item.price)}</p>
+                                </div>
+                            </a>
+                        ))}
+                    </div>
+                )
+            }
         </div>
 
         <div class="reveal relative mt-12 hidden h-[520px] lg:mt-0 lg:block" style="--i: 2">
@@ -98,12 +138,12 @@ const steps = [
                 catalog.categories.map((category, index) => (
                     <a
                         href={`/productos?categoria=${category.slug}`}
-                        class="reveal group flex items-end justify-between gap-6 bg-paper px-6 py-10 transition-colors hover:bg-paper/70 sm:px-10"
+                        class="reveal group flex items-end justify-between gap-6 bg-paper px-5 py-7 transition-colors hover:bg-paper/70 sm:px-10 sm:py-10"
                         style={`--i: ${index + 3}`}
                     >
                         <div>
                             <p class="text-xs font-semibold tracking-wider text-ink-soft uppercase">{category.products_count ?? 0} productos</p>
-                            <h2 class="mt-1 font-display text-5xl font-extrabold tracking-tight transition-colors group-hover:text-thread-dark">{category.name}</h2>
+                            <h2 class="mt-1 font-display text-4xl font-extrabold tracking-tight transition-colors group-hover:text-thread-dark sm:text-5xl">{category.name}</h2>
                         </div>
                         <span class="font-display text-3xl text-thread transition-transform duration-300 group-hover:translate-x-2">→</span>
                     </a>
@@ -112,27 +152,27 @@ const steps = [
         </div>
     </section>
 
-    <section class="relative isolate mx-auto max-w-7xl px-6 py-20">
+    <section class="relative isolate mx-auto max-w-7xl overflow-x-clip px-4 py-14 sm:px-6 sm:py-20">
         <span class="blob top-40 left-1/2 hidden h-48 w-72 md:block" style="--blob-from: var(--color-moss); --blob-to: var(--color-thread)"></span>
-        <div class="flex flex-wrap items-end justify-between gap-4">
+        <div class="flex flex-wrap items-center justify-between gap-4">
             <h2 class="ctitle font-display text-4xl font-extrabold tracking-tight">Novedades</h2>
-            <a href="/productos" class="text-sm font-semibold text-thread-dark underline-offset-4 hover:underline">Ver todo →</a>
+            <a href="/productos" class="inline-flex min-h-11 items-center text-sm font-semibold text-thread-dark underline-offset-4 hover:underline">Ver todo →</a>
         </div>
-        <div class="mt-8 grid gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-4">
+        <div class="mt-6 grid gap-x-6 gap-y-8 sm:mt-8 sm:grid-cols-2 sm:gap-y-10 lg:grid-cols-4">
             {featured.map((product, index) => (
                 <ProductCard product={product} index={index} />
             ))}
         </div>
     </section>
 
-    <section id="como-pagas" class="seam mx-auto max-w-7xl px-6 py-20">
+    <section id="como-pagas" class="seam mx-auto max-w-7xl px-4 py-14 sm:px-6 sm:py-20">
         <h2 class="ctitle font-display text-4xl font-extrabold tracking-tight">Cómo pagas</h2>
         <p class="mt-2 max-w-2xl text-ink-soft">Sin tarjeta y sin registrarte. Solo tu app de banco.</p>
         <p class="mt-1 max-w-2xl text-ink-soft">
-            Después te escribimos por WhatsApp para coordinar la entrega.
-            <a href="/entregas" class="font-semibold underline underline-offset-4 hover:text-thread-dark">Mira cómo entregamos</a>
+            Después te escribimos por WhatsApp para coordinar la entrega.{' '}
+            <a href="/entregas" class="inline-flex min-h-11 items-center font-semibold underline underline-offset-4 hover:text-thread-dark">Mira cómo entregamos</a>
             {' · '}
-            <a href="/nosotros" class="font-semibold underline underline-offset-4 hover:text-thread-dark">Conoce el taller</a>.
+            <a href="/nosotros" class="inline-flex min-h-11 items-center font-semibold underline underline-offset-4 hover:text-thread-dark">Conoce el taller</a>.
         </p>
         <ol class="mt-10 grid gap-6 md:grid-cols-3">
             {

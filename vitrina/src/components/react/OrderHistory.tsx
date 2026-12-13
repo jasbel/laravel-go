@@ -118,14 +118,16 @@ export default function OrderHistory() {
                         ? 'Cuando compres, tu pedido aparece en tu cuenta.'
                         : 'Cuando compres, tu pedido aparece en este navegador. Si compraste desde otro teléfono, búscalo con tu número.'}
                 </p>
-                <a href="/productos" className="btn btn-primary mt-8">
-                    Ver la tienda
-                </a>
-                {!signedIn && (
-                    <a href="/pedidos/buscar" className="btn btn-secondary mt-3 ml-3">
-                        Buscar mi pedido
+                <div className="mt-8 flex flex-wrap justify-center gap-3">
+                    <a href="/productos" className="btn btn-primary w-full sm:w-auto">
+                        Ver la tienda
                     </a>
-                )}
+                    {!signedIn && (
+                        <a href="/pedidos/buscar" className="btn btn-secondary w-full sm:w-auto">
+                            Buscar mi pedido
+                        </a>
+                    )}
+                </div>
             </div>
         );
     }

@@ -20,7 +20,7 @@ const isAccount = path === '/cuenta' || path.startsWith('/cuenta/');
             href="/"
             aria-current={isHome ? 'page' : undefined}
             class:list={[
-                'relative flex min-h-14 flex-col items-center justify-center gap-1 px-1 text-[11px] font-semibold transition-colors',
+                'relative flex min-h-14 flex-col items-center justify-center gap-1 px-1 text-xs font-semibold transition-colors',
                 isHome ? 'text-thread-dark' : 'text-ink-soft hover:text-ink',
             ]}
         >
@@ -36,7 +36,7 @@ const isAccount = path === '/cuenta' || path.startsWith('/cuenta/');
             href="/productos"
             aria-current={isShop ? 'page' : undefined}
             class:list={[
-                'relative flex min-h-14 flex-col items-center justify-center gap-1 px-1 text-[11px] font-semibold transition-colors',
+                'relative flex min-h-14 flex-col items-center justify-center gap-1 px-1 text-xs font-semibold transition-colors',
                 isShop ? 'text-thread-dark' : 'text-ink-soft hover:text-ink',
             ]}
         >
@@ -51,7 +51,7 @@ const isAccount = path === '/cuenta' || path.startsWith('/cuenta/');
             href="/carrito"
             aria-current={isCart ? 'page' : undefined}
             class:list={[
-                'relative flex min-h-14 flex-col items-center justify-center gap-1 px-1 text-[11px] font-semibold transition-colors',
+                'relative flex min-h-14 flex-col items-center justify-center gap-1 px-1 text-xs font-semibold transition-colors',
                 isCart ? 'text-thread-dark' : 'text-ink-soft hover:text-ink',
             ]}
         >
@@ -62,7 +62,7 @@ const isAccount = path === '/cuenta' || path.startsWith('/cuenta/');
                     <path d="M3 6h18"></path>
                     <path d="M16 10a4 4 0 0 1-8 0"></path>
                 </svg>
-                <CartBadge client:load variant="mobile" />
+                <CartBadge client:media="(max-width: 767px)" variant="mobile" />
             </span>
             <span>Carrito</span>
         </a>
@@ -71,7 +71,7 @@ const isAccount = path === '/cuenta' || path.startsWith('/cuenta/');
             href="/pedidos"
             aria-current={isOrders ? 'page' : undefined}
             class:list={[
-                'relative flex min-h-14 flex-col items-center justify-center gap-1 px-1 text-[11px] font-semibold transition-colors',
+                'relative flex min-h-14 flex-col items-center justify-center gap-1 px-1 text-xs font-semibold transition-colors',
                 isOrders ? 'text-thread-dark' : 'text-ink-soft hover:text-ink',
             ]}
         >
@@ -84,6 +84,6 @@ const isAccount = path === '/cuenta' || path.startsWith('/cuenta/');
             <span>Pedidos</span>
         </a>
 
-        <AccountBadge client:load variant="mobile" active={isAccount} />
+        <AccountBadge client:media="(max-width: 767px)" variant="mobile" active={isAccount} />
     </div>
 </nav>

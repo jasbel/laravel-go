@@ -16,7 +16,7 @@
     --color-ink: #1f1b17;
     --color-ink-soft: #63594e;
     --color-moss: #2f6b4f;
-    --color-ochre: #a86a12;
+    --color-ochre: #8a5409;
 
     --animate-rise: rise 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) both;
     --animate-breathe: breathe 1.8s ease-in-out infinite;
@@ -68,10 +68,16 @@
         content: '';
         position: fixed;
         inset: 0;
-        z-index: 0;
+        z-index: -1;
         pointer-events: none;
         opacity: 0.5;
         background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.12  0 0 0 0 0.1  0 0 0 0 0.08  0 0 0 .09 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+    }
+
+    @media (max-width: 767px) {
+        .grain::before {
+            display: none;
+        }
     }
 
     /* A woven label, the kind sewn into a collar. */
@@ -80,10 +86,10 @@
         align-items: center;
         gap: 0.375rem;
         border: 1px solid currentColor;
-        padding: 0.125rem 0.625rem;
-        font-size: 0.6875rem;
+        padding: 0.1875rem 0.625rem;
+        font-size: 0.75rem;
         font-weight: 600;
-        letter-spacing: 0.08em;
+        letter-spacing: 0.07em;
         text-transform: uppercase;
         line-height: 1.25;
     }
@@ -228,6 +234,13 @@
         color: var(--color-paper);
     }
 
+    @media (hover: none) {
+        .cbutton::before,
+        .cbutton::after {
+            display: none;
+        }
+    }
+
     /* El título con degradado del sitio anterior. */
     .ctitle {
         background-image: linear-gradient(120deg, var(--color-thread), var(--color-denim));
@@ -303,7 +316,15 @@
         box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-thread) 18%, transparent);
     }
     .input::placeholder {
-        color: color-mix(in srgb, var(--color-ink-soft) 70%, transparent);
+        color: color-mix(in srgb, var(--color-ink-soft) 92%, transparent);
+    }
+    select.input {
+        appearance: none;
+        padding-right: 2.5rem;
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='%231f1b17' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+        background-repeat: no-repeat;
+        background-position: right 0.75rem center;
+        background-size: 1.125rem;
     }
 }
 
@@ -314,6 +335,14 @@
         font-family: var(--font-sans);
         -webkit-font-smoothing: antialiased;
         scroll-behavior: smooth;
+    }
+
+    a:focus-visible,
+    button:focus-visible,
+    summary:focus-visible,
+    [tabindex]:focus-visible {
+        outline: 2px solid var(--color-thread);
+        outline-offset: 2px;
     }
 
     ::selection {

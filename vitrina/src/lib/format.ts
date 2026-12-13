@@ -55,6 +55,36 @@ export function socialLinks(): SocialLink[] {
         .filter((item) => /^https?:\/\//.test(item.href));
 }
 
+const LETTER_SIZES = ['XXS', 'XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL'];
+
+/** Ordena tallas numéricas (0, 2, 4, 6, 8...) y alfabéticas (XS, S, M, L, XL...) de forma natural. */
+export function compareSizes(a: string, b: string): number {
+    const na = Number(a);
+    const nb = Number(b);
+    const aNum = a.trim() !== '' && Number.isFinite(na);
+    const bNum = b.trim() !== '' && Number.isFinite(nb);
+    if (aNum && bNum) {
+        return na - nb;
+    }
+    if (aNum !== bNum) {
+        return aNum ? -1 : 1;
+    }
+    const la = LETTER_SIZES.indexOf(a.trim().toUpperCase());
+    const lb = LETTER_SIZES.indexOf(b.trim().toUpperCase());
+    if (la !== -1 && lb !== -1) {
+        return la - lb;
+    }
+    if (la !== -1 || lb !== -1) {
+        return la !== -1 ? -1 : 1;
+    }
+
+    return a.localeCompare(b, 'es', { numeric: true });
+}
+
+export function sortSizes(sizes: string[]): string[] {
+    return [...sizes].sort(compareSizes);
+}
+
 export const paymentLabels: Record<Payment['status'], string> = {
     pending: 'Esperando tu pago',
     review: 'Comprobante en revisión',

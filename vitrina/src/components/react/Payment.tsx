@@ -7,6 +7,7 @@ import {
     Check,
     Clock3,
     Copy,
+    Download,
     FileText,
     LoaderCircle,
     MapPin,
@@ -45,7 +46,16 @@ export default function Payment({ id, order: initial, token = '' }: Props) {
     const [here, setHere] = useState('');
     const [methods, setMethods] = useState<PaymentInstruction[]>([]);
     const [chosen, setChosen] = useState<PaymentInstruction | null>(null);
+    const [voucherPreview, setVoucherPreview] = useState<string | null>(null);
     const voucherForm = useRef<HTMLFormElement>(null);
+
+    useEffect(() => {
+        return () => {
+            if (voucherPreview) {
+                URL.revokeObjectURL(voucherPreview);
+            }
+        };
+    }, [voucherPreview]);
 
     // Whether there is an account is read once the page is in the browser: this
     // island also renders on the server, where there is no storage to look at.
@@ -478,14 +488,29 @@ export default function Payment({ id, order: initial, token = '' }: Props) {
 
                     {order.status === 'pending' && waiting && (
                         <div className="grid grid-cols-1 gap-6 md:grid-cols-[auto_minmax(0,1fr)] md:items-center md:gap-8">
-                            <div className="mx-auto w-full max-w-64 border-4 border-paper bg-paper p-2 shadow-xl shadow-ink/15 md:w-80 md:max-w-80">
-                                <img src={qr} alt={`QR de pago por ${money(payment.amount)}`} width={420} height={420} className="aspect-square w-full" />
+                            <div className="mx-auto flex w-full max-w-64 flex-col items-center md:w-80 md:max-w-80">
+                                <div className="w-full border-4 border-paper bg-paper p-2 shadow-xl shadow-ink/15">
+                                    <img src={qr} alt={`QR de pago por ${money(payment.amount)}`} width={420} height={420} className="aspect-square w-full" />
+                                </div>
+                                {qr !== BLANK && (
+                                    <a
+                                        href={qr}
+                                        download={`QR-${order.code}.png`}
+                                        className="btn btn-denim mt-3 w-full"
+                                    >
+                                        <Download className="size-4 shrink-0" aria-hidden />
+                                        Guardar imagen QR
+                                    </a>
+                                )}
                             </div>
                             <div className="min-w-0">
-                                <p className="tag text-thread-dark">Escanea con la app de tu banco</p>
+                                <p className="tag text-thread-dark">Escanea o carga desde tu banco</p>
                                 <h2 className="mt-3 font-display text-3xl font-extrabold tracking-tight sm:text-4xl">
                                     Paga <span className="text-thread">{money(payment.amount)}</span>
                                 </h2>
+                                <p className="mt-2 text-sm text-ink-soft">
+                                    Si pagas desde este mismo celular, toca <strong className="text-ink">Guardar imagen QR</strong> y súbela desde la app de tu banco.
+                                </p>
                                 <p className="mt-3 flex items-center gap-2 font-semibold">
                                     <span className="size-2.5 shrink-0 animate-breathe rounded-full bg-thread" aria-hidden />
                                     Esperando el pago…
@@ -512,20 +537,38 @@ export default function Payment({ id, order: initial, token = '' }: Props) {
                         >
                             <div className="min-w-0">
                                 <h3 className="font-display text-xl font-bold">Tu comprobante</h3>
-                                <p className="mt-1 text-sm text-ink-soft">Una foto o captura en la que se vea el monto y el número de operación.</p>
+                                <p className="mt-1 text-sm text-ink-soft">Sube la captura o foto desde tu galería donde se vea el monto y el número de operación.</p>
                             </div>
                             <div className="min-w-0 space-y-4">
                                 <label className="block min-w-0">
                                     <span className="mb-1.5 block text-sm font-semibold">Imagen del comprobante</span>
                                     <input
-                                        className="input overflow-hidden text-sm file:mr-2.5 file:border-0 file:bg-linen file:px-2.5 file:py-1 file:text-xs file:font-semibold sm:text-base sm:file:mr-3 sm:file:px-3 sm:file:text-sm"
+                                        className="input overflow-hidden text-base file:mr-3 file:border-0 file:bg-linen file:px-3 file:py-1.5 file:text-sm file:font-semibold"
                                         type="file"
                                         name="voucher"
                                         accept="image/*"
-                                        capture="environment"
                                         required
+                                        onChange={(event) => {
+                                            const file = event.target.files?.[0];
+                                            setVoucherPreview((previous) => {
+                                                if (previous) {
+                                                    URL.revokeObjectURL(previous);
+                                                }
+                                                return file ? URL.createObjectURL(file) : null;
+                                            });
+                                        }}
                                     />
                                 </label>
+                                {voucherPreview && (
+                                    <div className="border border-ink/15 bg-linen/40 p-2">
+                                        <p className="mb-1.5 text-xs font-semibold text-ink-soft">Vista previa del comprobante:</p>
+                                        <img
+                                            src={voucherPreview}
+                                            alt="Vista previa del comprobante seleccionado"
+                                            className="max-h-64 w-full object-contain"
+                                        />
+                                    </div>
+                                )}
                                 {/* Saber a dónde pagó el cliente es lo que le dice a la
                                     tienda en qué cuenta buscar el dinero. */}
                                 {chosen !== null ? (
@@ -600,11 +643,15 @@ function Instructions({
 
     return (
         <div className="min-w-0">
-            <button type="button" onClick={onBack} className="text-sm font-semibold text-ink-soft underline underline-offset-4 hover:text-thread-dark">
+            <button
+                type="button"
+                onClick={onBack}
+                className="inline-flex min-h-11 items-center text-sm font-semibold text-ink-soft underline underline-offset-4 hover:text-thread-dark"
+            >
                 ← Elegir otra forma de pago
             </button>
 
-            <h2 className="mt-4 font-display text-3xl font-extrabold tracking-tight break-words sm:text-4xl">
+            <h2 className="mt-3 font-display text-3xl font-extrabold tracking-tight break-words sm:text-4xl">
                 {method.kind === 'qr' ? `Escanea el QR de ${method.bank}` : `Transfiere a ${method.bank}`}
             </h2>
             <p className="mt-2 text-ink-soft">
@@ -613,8 +660,20 @@ function Instructions({
             </p>
 
             {method.kind === 'qr' && method.image_url && (
-                <div className="mx-auto mt-6 w-full max-w-64 border-4 border-paper bg-paper p-2 shadow-xl shadow-ink/15 md:w-80 md:max-w-80">
-                    <img src={method.image_url} alt={`QR de ${method.bank} para pagar`} className="w-full" />
+                <div className="mx-auto mt-6 flex w-full max-w-64 flex-col items-center md:w-80 md:max-w-80">
+                    <div className="w-full border-4 border-paper bg-paper p-2 shadow-xl shadow-ink/15">
+                        <img src={method.image_url} alt={`QR de ${method.bank} para pagar`} className="w-full" />
+                    </div>
+                    <a
+                        href={method.image_url}
+                        download={`QR-${method.bank}-${code}.png`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="btn btn-denim mt-3 w-full"
+                    >
+                        <Download className="size-4 shrink-0" aria-hidden />
+                        Guardar imagen QR
+                    </a>
                 </div>
             )}
 
@@ -665,16 +724,16 @@ function CopyButton({ value, label }: { value: string; label: string }) {
             type="button"
             onClick={() => void copy()}
             aria-label={`Copiar ${label}`}
-            className="flex shrink-0 items-center gap-1.5 border border-ink/25 px-2.5 py-1.5 text-xs font-semibold transition-colors hover:border-ink hover:bg-linen"
+            className="flex min-h-11 shrink-0 items-center gap-1.5 border border-ink/25 px-3.5 py-2 text-sm font-semibold transition-colors hover:border-ink hover:bg-linen"
         >
             {copied ? (
                 <>
-                    <Check className="size-3.5 text-moss" aria-hidden />
+                    <Check className="size-4 text-moss" aria-hidden />
                     Copiado
                 </>
             ) : (
                 <>
-                    <Copy className="size-3.5" aria-hidden />
+                    <Copy className="size-4" aria-hidden />
                     Copiar
                 </>
             )}

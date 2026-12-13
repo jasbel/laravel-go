@@ -1,22 +1,31 @@
 ---
 import Placeholder from './Placeholder.astro';
-import { asset, money } from '../lib/format';
+import { asset, money, sortSizes } from '../lib/format';
 import type { ProductCard as ProductCardType } from '../lib/types';
 
-type Props = { product: ProductCardType; index?: number };
+type Props = {
+    product: ProductCardType;
+    index?: number;
+    headingTag?: 'h2' | 'h3';
+    eager?: boolean;
+};
 
-const { product, index = 0 } = Astro.props;
+const { product, index = 0, headingTag = 'h3', eager = false } = Astro.props;
+const Heading = headingTag;
+const sizes = sortSizes(product.sizes);
 ---
 
 <a href={`/productos/${product.slug}`} class="group reveal block" style={`--i: ${index}`}>
     <div class="card-soft overflow-hidden">
-        <div transition:name={`product-${product.slug}`} class="relative aspect-[3/4] overflow-hidden bg-linen">
+        <div transition:name={`product-${product.slug}`} class="relative aspect-[4/5] overflow-hidden bg-linen sm:aspect-[3/4]">
             {
                 product.image ? (
                     <img
                         src={asset(product.image)}
                         alt={product.name}
-                        loading="lazy"
+                        loading={eager ? 'eager' : 'lazy'}
+                        fetchpriority={eager && index === 0 ? 'high' : undefined}
+                        decoding="async"
                         class="h-full w-full object-cover transition-transform duration-700 group-hover:scale-110"
                     />
                 ) : (
@@ -39,11 +48,11 @@ const { product, index = 0 } = Astro.props;
         </div>
         <div class="flex items-start justify-between gap-3 p-4">
             <div class="min-w-0">
-                <h3 class="font-display text-lg leading-tight font-semibold">{product.name}</h3>
+                <Heading class="font-display text-lg leading-tight font-semibold">{product.name}</Heading>
                 <p class="mt-0.5 text-xs text-ink-soft">
                     {product.category.name}
-                    {product.sizes.length > 0
-                        ? ` · ${product.sizes.join(' · ')}`
+                    {sizes.length > 0
+                        ? ` · ${sizes.join(' · ')}`
                         : product.on_order
                           ? ' · A pedido'
                           : ''}
