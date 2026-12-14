@@ -22,10 +22,14 @@ export default function Cart() {
     const perfumes = perfumeLines(contents);
     const hasClothing = clothing.length > 0 || packs.length > 0;
     const hasPerfumes = perfumes.length > 0;
-    // La ropa y los juguetes van juntos al mismo checkout; solo cambia cómo se les nombra.
+    // La ropa, los juguetes y Bazar USA van juntos al mismo checkout; solo cambia cómo se les nombra.
     const hasToys = clothing.some((line) => line.section === 'toys');
+    const hasBazar = clothing.some((line) => line.section === 'bazar');
     const hasApparel = clothing.some((line) => (line.section ?? 'apparel') === 'apparel') || packs.length > 0;
-    const storeLabel = hasToys && !hasApparel ? 'juguetes' : hasToys && hasApparel ? 'tienda' : 'prendas';
+    const sectionCount = Number(hasApparel) + Number(hasToys) + Number(hasBazar);
+    const storeLabel =
+        sectionCount > 1 ? 'tienda' : hasBazar ? 'Bazar USA' : hasToys ? 'juguetes' : 'prendas';
+    const continueHref = hasApparel ? '/productos' : hasBazar ? '/bazar' : '/juguetes';
 
     const [mounted, setMounted] = useState(false);
     const [confirmClear, setConfirmClear] = useState(false);
@@ -66,7 +70,7 @@ export default function Cart() {
                 <h1 className="font-display text-3xl font-extrabold tracking-tight sm:text-4xl">Tu carrito</h1>
                 {hasClothing && hasPerfumes && (
                     <p className="mt-2 max-w-2xl text-sm text-ink-soft">
-                        Tienes productos de dos secciones distintas: la ropa y los juguetes se envían a todo el país, y los perfumes se entregan en persona en Cochabamba. Confirmas cada sección por separado sin perder la otra.
+                        Tienes productos de secciones distintas: ropa, juguetes y Bazar USA se envían a todo el país, y los perfumes se entregan en persona en Cochabamba. Confirmas cada sección por separado sin perder la otra.
                     </p>
                 )}
             </div>
@@ -209,7 +213,14 @@ export default function Cart() {
                     <section className="min-w-0">
                         {hasPerfumes && (
                             <h2 className="font-display text-2xl font-bold">
-                                {storeLabel === 'tienda' ? 'Ropa y juguetes' : storeLabel === 'juguetes' ? 'Juguetes' : 'Prendas'} · Hilo
+                                {storeLabel === 'tienda'
+                                    ? 'Tienda principal'
+                                    : storeLabel === 'Bazar USA'
+                                      ? 'Bazar USA'
+                                      : storeLabel === 'juguetes'
+                                        ? 'Juguetes'
+                                        : 'Prendas'}{' '}
+                                · Hilo
                             </h2>
                         )}
                         <ul className="mt-4 divide-y divide-ink/15 border-y border-ink/15">
@@ -348,7 +359,7 @@ export default function Cart() {
                             {storeLabel === 'tienda' ? 'Pagar con QR' : `Pagar ${storeLabel} con QR`}
                             <ArrowRight className="size-4" aria-hidden />
                         </a>
-                        <a href={hasApparel ? '/productos' : '/juguetes'} className="btn btn-secondary mt-2.5 w-full">
+                        <a href={continueHref} className="btn btn-secondary mt-2.5 w-full">
                             Seguir comprando
                         </a>
                     </aside>

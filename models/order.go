@@ -164,10 +164,10 @@ func (o *Order) IsPerfumeOrder() bool {
 	return o.Section == SectionPerfumes
 }
 
-// MainStoreOrders son los pedidos de la tienda principal, que son los de la
-// ropa y los de los juguetes. Van juntos porque se cobran y se entregan igual.
+// MainStoreOrders son los pedidos de la tienda principal: ropa, juguetes y
+// Bazar USA. Van juntos porque se cobran y se entregan igual.
 func MainStoreOrders(q *model.Builder[Order]) *model.Builder[Order] {
-	return q.WhereIn("section", []any{SectionApparel, SectionToys})
+	return q.WhereIn("section", []any{SectionApparel, SectionToys, SectionBazar})
 }
 
 func (o *Order) IsOnDelivery() bool {

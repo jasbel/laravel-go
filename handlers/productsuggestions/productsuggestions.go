@@ -48,8 +48,11 @@ func Store(r *web.Request) *web.Response {
 	}
 
 	catQuery := model.Query[models.Category]().Scope(models.ApparelCategories)
-	if product.IsToy() {
+	switch {
+	case product.IsToy():
 		catQuery = model.Query[models.Category]().Scope(models.ToyCategories)
+	case product.IsBazar():
+		catQuery = model.Query[models.Category]().Scope(models.BazarCategories)
 	}
 	categories, err := catQuery.OrderBy("name").Get(r)
 	if err != nil {
@@ -69,7 +72,7 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 	if read.Name == "" && read.Description == "" {
-		if product.IsToy() {
+		if product.SellsByUnit() {
 			return web.Abortf(http.StatusConflict, "El asistente no reconoció un producto en la foto. Escribe el nombre a mano.")
 		}
 

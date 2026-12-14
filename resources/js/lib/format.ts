@@ -1,6 +1,14 @@
 import { usePage } from '@inertiajs/react';
 
-import type { AgreementStatus, Order, OrderStatus, PaymentKind, PaymentMode, PaymentStatus } from '@/types';
+import type {
+    AgreementStatus,
+    Order,
+    OrderStatus,
+    PaymentKind,
+    PaymentMode,
+    PaymentStatus,
+    ProductCondition,
+} from '@/types';
 
 const cents = new Intl.NumberFormat('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -102,3 +110,15 @@ export const paymentModeLabel: Record<PaymentMode, string> = {
     prepaid: 'QR / Transferencia',
     on_delivery: 'Contra entrega',
 };
+
+export const productCondition: Record<ProductCondition, { label: string; tone: Tone }> = {
+    new: { label: 'Nuevo', tone: 'moss' },
+    open_box: { label: 'Caja abierta', tone: 'ochre' },
+    used: { label: 'Usado', tone: 'ink' },
+};
+
+export const PRODUCT_CONDITIONS: { value: ProductCondition; label: string; hint: string }[] = [
+    { value: 'new', label: 'Nuevo', hint: 'Sin uso, en perfecto estado.' },
+    { value: 'open_box', label: 'Caja abierta', hint: 'Sin uso, empaque abierto o sin caja original.' },
+    { value: 'used', label: 'Usado', hint: 'Con señales de uso previas.' },
+];

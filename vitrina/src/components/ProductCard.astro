@@ -1,6 +1,6 @@
 ---
 import Placeholder from './Placeholder.astro';
-import { asset, money, productPath, sortSizes } from '../lib/format';
+import { asset, CONDITION_META, money, productPath, sortSizes } from '../lib/format';
 import type { ProductCard as ProductCardType, StoreSection } from '../lib/types';
 
 type Props = {
@@ -13,8 +13,9 @@ type Props = {
 const { product, index = 0, headingTag = 'h3', eager = false } = Astro.props;
 const Heading = headingTag;
 const section: StoreSection = product.section ?? 'apparel';
+const conditionMeta = section === 'bazar' && product.condition ? CONDITION_META[product.condition] : null;
 const sizes = sortSizes(product.sizes);
-// Lo que va bajo el nombre: las tallas de una prenda, los modelos de un juguete, o nada si es único.
+// Lo que va bajo el nombre: las tallas de una prenda, los modelos de un juguete/bazar, o nada si es único.
 const detail = (() => {
     if (sizes.length > 0) {
         return ` · ${sizes.join(' · ')}`;
@@ -46,10 +47,14 @@ const detail = (() => {
                     <span class="tag absolute top-3 left-3 rounded-full border-ochre bg-ochre text-paper">
                         Por encargo
                     </span>
+                ) : !product.in_stock ? (
+                    <span class="tag absolute top-3 left-3 rounded-full bg-paper text-ink-soft">
+                        Agotado
+                    </span>
                 ) : (
-                    !product.in_stock && (
-                        <span class="tag absolute top-3 left-3 rounded-full bg-paper text-ink-soft">
-                            Agotado
+                    conditionMeta && (
+                        <span class:list={['tag absolute top-3 left-3 rounded-full bg-paper/95 backdrop-blur-xs', conditionMeta.badgeClass]}>
+                            {conditionMeta.label}
                         </span>
                     )
                 )

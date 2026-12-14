@@ -8,8 +8,9 @@ import { asset, money, whatsappLink } from '../lib/format';
 import type { Catalog } from '../lib/types';
 
 let catalog: Catalog;
-// Los juguetes tienen su propio catálogo: la portada solo los muestra cuando ya hay alguno publicado.
+// Juguetes y Bazar USA tienen su propio catálogo: la portada los muestra cuando ya hay alguno publicado.
 let toys: Catalog | null = null;
+let bazar: Catalog | null = null;
 
 try {
     catalog = await api<Catalog>('/api/catalog');
@@ -19,14 +20,17 @@ try {
     return Astro.rewrite('/503');
 }
 
-try {
-    toys = await api<Catalog>('/api/catalog?section=toys');
-} catch {
-    toys = null;
-}
+const [toysRes, bazarRes] = await Promise.allSettled([
+    api<Catalog>('/api/catalog?section=toys'),
+    api<Catalog>('/api/catalog?section=bazar'),
+]);
+toys = toysRes.status === 'fulfilled' ? toysRes.value : null;
+bazar = bazarRes.status === 'fulfilled' ? bazarRes.value : null;
 
 const featuredToys = (toys?.products ?? []).filter((product) => product.in_stock || product.on_order).slice(0, 4);
 const toyCount = toys?.page.total ?? 0;
+const featuredBazar = (bazar?.products ?? []).filter((product) => product.in_stock || product.on_order).slice(0, 4);
+const bazarCount = bazar?.page.total ?? 0;
 
 const featured = catalog.products.filter((product) => product.in_stock || product.on_order).slice(0, 4);
 const [first, second] = featured;
@@ -200,6 +204,35 @@ const steps = [
                     {featuredToys.length > 0 && (
                         <div class="mt-6 grid gap-x-6 gap-y-8 sm:grid-cols-2 lg:grid-cols-4">
                             {featuredToys.map((product, index) => (
+                                <ProductCard product={product} index={index} />
+                            ))}
+                        </div>
+                    )}
+                </div>
+            </section>
+        )
+    }
+
+    {
+        /* Bazar USA solo se anuncia en portada cuando ya tiene productos publicados. */
+        bazarCount > 0 && (
+            <section class="border-b border-ink/15 bg-moss/8">
+                <div class="mx-auto max-w-7xl px-5 py-10 sm:px-10">
+                    <div class="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
+                        <div>
+                            <p class="tag text-moss">Hallazgos de USA</p>
+                            <h2 class="mt-1 font-display text-3xl font-extrabold tracking-tight sm:text-4xl">Bazar USA</h2>
+                            <p class="mt-1 max-w-2xl text-sm text-ink-soft sm:text-base">
+                                Productos variados traídos de Estados Unidos, en su mayoría nuevos y algunos usados o de caja abierta. Stock limitado por pieza y pago con QR.
+                            </p>
+                        </div>
+                        <a href="/bazar" class="btn btn-secondary w-full shrink-0 sm:w-auto">
+                            Ver Bazar USA →
+                        </a>
+                    </div>
+                    {featuredBazar.length > 0 && (
+                        <div class="mt-6 grid gap-x-6 gap-y-8 sm:grid-cols-2 lg:grid-cols-4">
+                            {featuredBazar.map((product, index) => (
                                 <ProductCard product={product} index={index} />
                             ))}
                         </div>

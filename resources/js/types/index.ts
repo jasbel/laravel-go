@@ -1,6 +1,10 @@
-export type AdminScope = 'all' | 'apparel' | 'toys' | 'perfumes';
+export type AdminScope = 'all' | 'apparel' | 'toys' | 'bazar' | 'perfumes';
 
-export type StoreSection = 'apparel' | 'toys' | 'perfumes';
+export type StoreSection = 'apparel' | 'toys' | 'bazar' | 'perfumes';
+
+export type MainStoreSection = 'apparel' | 'toys' | 'bazar';
+
+export type ProductCondition = 'new' | 'open_box' | 'used';
 
 export type User = {
     id: number;
@@ -44,6 +48,7 @@ export type Product = {
     gender?: string | null;
     fragrance_type?: string | null;
     volume?: string | null;
+    condition?: ProductCondition | null;
     description: string | null;
     catalog_price?: string | null;
     price: string;

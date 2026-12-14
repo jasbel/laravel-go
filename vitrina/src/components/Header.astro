@@ -26,6 +26,7 @@ if (!Astro.props.categories) {
 const isAllProducts = path === '/productos' && !activeCategory;
 const isPerfumes = path === '/perfumes' || path.startsWith('/perfumes/');
 const isToys = path === '/juguetes' || path.startsWith('/juguetes/');
+const isBazar = path === '/bazar' || path.startsWith('/bazar/');
 const isAbout = path === '/nosotros';
 const isDelivery = path === '/entregas';
 // En /productos los filtros ya viven dentro de la página y en /productos/[slug]
@@ -44,6 +45,11 @@ const showCategoryStrip = path === '/' && categories.length > 0;
             <>
                 <span class="sm:hidden">Juguetes diminutos · Por unidad · Pagas con QR</span>
                 <span class="hidden sm:inline">Miniaturas y juguetes de colección, detallitos a la vez · Se compran por unidad y pagas con QR</span>
+            </>
+        ) : isBazar ? (
+            <>
+                <span class="sm:hidden">Bazar USA · Nuevos y usados · Pagas con QR</span>
+                <span class="hidden sm:inline">Bazar USA · Productos variados traídos de Estados Unidos, nuevos y usados · Pagas con QR</span>
             </>
         ) : (
             <>
@@ -94,6 +100,16 @@ const showCategoryStrip = path === '/' && categories.length > 0;
                 ]}
             >
                 Juguetes
+            </a>
+            <a
+                href="/bazar"
+                aria-current={isBazar ? 'page' : undefined}
+                class:list={[
+                    'px-2.5 py-1.5 transition-colors hover:text-thread-dark',
+                    isBazar && 'text-thread-dark underline decoration-thread underline-offset-8',
+                ]}
+            >
+                Bazar USA
             </a>
             <a
                 href="/perfumes"
@@ -234,6 +250,16 @@ const showCategoryStrip = path === '/' && categories.length > 0;
                 ]}
             >
                 Juguetes
+            </a>
+            <a
+                href="/bazar"
+                aria-current={isBazar ? 'page' : undefined}
+                class:list={[
+                    'inline-flex min-h-11 shrink-0 items-center border px-3.5 text-sm font-semibold transition-colors',
+                    isBazar ? 'border-moss bg-moss text-paper' : 'border-moss/50 bg-moss/10 text-ink hover:bg-moss/20',
+                ]}
+            >
+                Bazar USA
             </a>
             <a
                 href="/perfumes"

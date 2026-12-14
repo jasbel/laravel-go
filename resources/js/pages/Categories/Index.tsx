@@ -14,15 +14,18 @@ import {
     useConfirm,
     type Column,
 } from '@/components/ui';
-import type { Category } from '@/types';
+import type { Category, MainStoreSection } from '@/types';
 
-type SectionFilter = 'all' | 'apparel' | 'toys';
+type SectionFilter = 'all' | MainStoreSection;
 
-const sectionOf = (category: Category): 'apparel' | 'toys' => (category.section === 'toys' ? 'toys' : 'apparel');
+const sectionOf = (category: Category): MainStoreSection =>
+    category.section === 'toys' ? 'toys' : category.section === 'bazar' ? 'bazar' : 'apparel';
 
 export default function Index({ categories }: { categories: Category[] }) {
     const { props } = usePage();
-    const [filter, setFilter] = useState<SectionFilter>('all');
+    const scope = props.auth.user?.admin_scope ?? 'all';
+    const lockedSection: MainStoreSection | null = scope === 'bazar' ? 'bazar' : scope === 'toys' ? 'toys' : null;
+    const [filter, setFilter] = useState<SectionFilter>(() => lockedSection ?? 'all');
     const confirmDestroy = useConfirm('¿Eliminar esta categoría?');
     const problem = props.errors.name ?? props.errors.slug ?? props.errors.category ?? props.errors.section;
 
@@ -30,8 +33,11 @@ export default function Index({ categories }: { categories: Category[] }) {
         all: categories.length,
         apparel: categories.filter((c) => sectionOf(c) === 'apparel').length,
         toys: categories.filter((c) => sectionOf(c) === 'toys').length,
+        bazar: categories.filter((c) => sectionOf(c) === 'bazar').length,
     };
     const shown = filter === 'all' ? categories : categories.filter((c) => sectionOf(c) === filter);
+    const defaultCreateSection: MainStoreSection =
+        lockedSection ?? (filter === 'toys' ? 'toys' : filter === 'bazar' ? 'bazar' : 'apparel');
 
     const columns: Column<Category>[] = [
         {
@@ -61,12 +67,17 @@ export default function Index({ categories }: { categories: Category[] }) {
         {
             label: 'Sección',
             slot: 'badge',
-            cell: (category) =>
-                sectionOf(category) === 'toys' ? (
-                    <Badge tone="ochre">Juguetes</Badge>
-                ) : (
-                    <Badge tone="denim">Ropa</Badge>
-                ),
+            cell: (category) => {
+                const sec = sectionOf(category);
+                if (sec === 'toys') {
+                    return <Badge tone="ochre">Juguetes</Badge>;
+                }
+                if (sec === 'bazar') {
+                    return <Badge tone="moss">Bazar USA</Badge>;
+                }
+
+                return <Badge tone="denim">Ropa</Badge>;
+            },
         },
         {
             label: 'Slug',
@@ -100,7 +111,16 @@ export default function Index({ categories }: { categories: Category[] }) {
 
     return (
         <AppLayout title="Categorías">
-            <PageHeader title="Categorías" description="Los grupos de la vitrina para ropa y juguetes diminutos." />
+            <PageHeader
+                title="Categorías"
+                description={
+                    lockedSection === 'bazar'
+                        ? 'Los grupos de la vitrina para Bazar USA.'
+                        : lockedSection === 'toys'
+                          ? 'Los grupos de la vitrina para juguetes diminutos.'
+                          : 'Los grupos de la vitrina para ropa, juguetes diminutos y Bazar USA.'
+                }
+            />
 
             {problem && (
                 <p role="alert" className="seam mb-4 bg-linen px-4 py-3 text-sm font-semibold text-thread-dark">
@@ -112,19 +132,31 @@ export default function Index({ categories }: { categories: Category[] }) {
                 <Form action="/categories" method="post">
                     {({ processing }) => (
                         <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-                            <Select
-                                name="section"
-                                defaultValue={filter === 'toys' ? 'toys' : 'apparel'}
-                                aria-label="Sección de la categoría"
-                                className="sm:w-44"
-                            >
-                                <option value="apparel">Ropa</option>
-                                <option value="toys">Juguetes</option>
-                            </Select>
+                            {lockedSection ? (
+                                <input type="hidden" name="section" value={lockedSection} />
+                            ) : (
+                                <Select
+                                    key={defaultCreateSection}
+                                    name="section"
+                                    defaultValue={defaultCreateSection}
+                                    aria-label="Sección de la categoría"
+                                    className="sm:w-44"
+                                >
+                                    <option value="apparel">Ropa</option>
+                                    <option value="toys">Juguetes</option>
+                                    <option value="bazar">Bazar USA</option>
+                                </Select>
+                            )}
                             <Input
                                 name="name"
                                 required
-                                placeholder={filter === 'toys' ? 'Miniaturas' : 'Poleras'}
+                                placeholder={
+                                    defaultCreateSection === 'toys'
+                                        ? 'Miniaturas'
+                                        : defaultCreateSection === 'bazar'
+                                          ? 'Hogar y Cocina'
+                                          : 'Poleras'
+                                }
                                 aria-label="Nombre de la categoría"
                                 className="sm:max-w-xs"
                             />
@@ -137,30 +169,33 @@ export default function Index({ categories }: { categories: Category[] }) {
                 </Form>
             </Card>
 
-            <div className="mb-4 flex flex-wrap gap-2" role="tablist" aria-label="Filtrar categorías por sección">
-                {(
-                    [
-                        ['all', `Todas (${counts.all})`],
-                        ['apparel', `Ropa (${counts.apparel})`],
-                        ['toys', `Juguetes (${counts.toys})`],
-                    ] as const
-                ).map(([key, label]) => (
-                    <button
-                        key={key}
-                        type="button"
-                        role="tab"
-                        aria-selected={filter === key}
-                        onClick={() => setFilter(key)}
-                        className={`border px-3.5 py-2 text-sm font-semibold transition-colors ${
-                            filter === key
-                                ? 'border-denim bg-denim text-paper'
-                                : 'border-ink/20 bg-paper text-ink hover:border-ink'
-                        }`}
-                    >
-                        {label}
-                    </button>
-                ))}
-            </div>
+            {!lockedSection && (
+                <div className="mb-4 flex flex-wrap gap-2" role="tablist" aria-label="Filtrar categorías por sección">
+                    {(
+                        [
+                            ['all', `Todas (${counts.all})`],
+                            ['apparel', `Ropa (${counts.apparel})`],
+                            ['toys', `Juguetes (${counts.toys})`],
+                            ['bazar', `Bazar USA (${counts.bazar})`],
+                        ] as const
+                    ).map(([key, label]) => (
+                        <button
+                            key={key}
+                            type="button"
+                            role="tab"
+                            aria-selected={filter === key}
+                            onClick={() => setFilter(key)}
+                            className={`border px-3.5 py-2 text-sm font-semibold transition-colors ${
+                                filter === key
+                                    ? 'border-denim bg-denim text-paper'
+                                    : 'border-ink/20 bg-paper text-ink hover:border-ink'
+                            }`}
+                        >
+                            {label}
+                        </button>
+                    ))}
+                </div>
+            )}
 
             {shown.length === 0 ? (
                 <div className="border border-dashed border-ink/30">

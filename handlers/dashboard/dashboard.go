@@ -11,8 +11,13 @@ import (
 )
 
 func Show(r *web.Request) *web.Response {
-	if user := models.CurrentUser(r); user != nil && user.IsPerfumesOnly() {
-		return web.RedirectRoute("perfumes.dashboard")
+	if user := models.CurrentUser(r); user != nil {
+		if user.IsPerfumesOnly() {
+			return web.RedirectRoute("perfumes.dashboard")
+		}
+		if scoped := user.ScopedMainSection(); scoped != "" {
+			return web.Redirect("/products?section=" + string(scoped))
+		}
 	}
 
 	pending, err := model.Query[models.Order]().Scope(models.MainStoreOrders).WhereEq("status", models.OrderPending).Count(r)

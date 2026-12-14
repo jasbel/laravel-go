@@ -1,0 +1,329 @@
+---
+import Base from '../../layouts/Base.astro';
+import ProductCard from '../../components/ProductCard.astro';
+import { api } from '../../lib/api';
+import { ApiError } from '../../lib/errors';
+import { whatsappLink } from '../../lib/format';
+import type { Catalog } from '../../lib/types';
+
+const category = Astro.url.searchParams.get('categoria') ?? '';
+const rawCondition = Astro.url.searchParams.get('estado') ?? '';
+const condition = rawCondition === 'new' || rawCondition === 'open_box' || rawCondition === 'used' ? rawCondition : '';
+const query = (Astro.url.searchParams.get('q') ?? '').trim();
+const rawAvailable = Astro.url.searchParams.get('disponibilidad') ?? '';
+const available = rawAvailable === 'stock' || rawAvailable === 'order' ? rawAvailable : '';
+const rawSort = Astro.url.searchParams.get('orden') ?? '';
+const sort = rawSort === 'price_asc' || rawSort === 'price_desc' ? rawSort : '';
+const page = Number.parseInt(Astro.url.searchParams.get('page') ?? '1', 10);
+
+const apiParams = new URLSearchParams({ section: 'bazar' });
+if (category) {
+    apiParams.set('category', category);
+}
+if (condition) {
+    apiParams.set('condition', condition);
+}
+if (query) {
+    apiParams.set('q', query);
+}
+if (available) {
+    apiParams.set('available', available);
+}
+if (sort) {
+    apiParams.set('sort', sort);
+}
+if (Number.isInteger(page) && page > 1) {
+    apiParams.set('page', String(page));
+}
+
+let catalog: Catalog;
+
+try {
+    catalog = await api<Catalog>(`/api/catalog?${apiParams}`);
+} catch (error) {
+    Astro.response.status = error instanceof ApiError ? error.status : 502;
+
+    return Astro.rewrite(error instanceof ApiError && error.status === 404 ? '/404' : '/503');
+}
+
+const title = catalog.category?.name ?? (query ? `Resultados para «${query}»` : 'Bazar USA');
+const hasFilters = Boolean(category || condition || query || available || sort);
+const help = whatsappLink(
+    query
+        ? `Hola, estoy buscando «${query}» en Bazar USA y no lo encontré. ¿Tienen algo parecido?`
+        : 'Hola, estoy viendo la sección Bazar USA y tengo una consulta.',
+);
+
+type FilterChange = {
+    categoria?: string;
+    estado?: string;
+    q?: string;
+    disponibilidad?: string;
+    orden?: string;
+    page?: number | null;
+};
+
+/** Arma una URL del catálogo de Bazar USA manteniendo los filtros que no cambiaron. */
+const filterHref = (change: FilterChange) => {
+    const next = new URLSearchParams();
+    const nextCategory = change.categoria !== undefined ? change.categoria : category;
+    const nextCondition = change.estado !== undefined ? change.estado : condition;
+    const nextQuery = change.q !== undefined ? change.q : query;
+    const nextAvailable = change.disponibilidad !== undefined ? change.disponibilidad : available;
+    const nextSort = change.orden !== undefined ? change.orden : sort;
+    const nextPage = change.page !== undefined ? change.page : null;
+
+    if (nextCategory) {
+        next.set('categoria', nextCategory);
+    }
+    if (nextCondition) {
+        next.set('estado', nextCondition);
+    }
+    if (nextQuery) {
+        next.set('q', nextQuery);
+    }
+    if (nextAvailable) {
+        next.set('disponibilidad', nextAvailable);
+    }
+    if (nextSort) {
+        next.set('orden', nextSort);
+    }
+    if (nextPage && nextPage > 1) {
+        next.set('page', String(nextPage));
+    }
+
+    const qs = next.toString();
+
+    return qs ? `/bazar?${qs}` : '/bazar';
+};
+---
+
+<Base title={title} description="Bazar USA: productos variados importados de Estados Unidos, en su mayoría nuevos y algunos usados en excelente estado. Pagas con QR." categories={catalog.categories}>
+    <div class="relative isolate mx-auto max-w-7xl overflow-x-clip px-4 py-6 sm:px-6 sm:py-12">
+        <span class="blob -top-6 -left-10 h-40 w-60" style="--blob-from: var(--color-moss); --blob-to: var(--color-denim)"></span>
+        <span class="blob top-96 right-0 hidden h-40 w-64 md:block" style="--blob-from: var(--color-ochre); --blob-to: var(--color-moss)"></span>
+        <p class="text-xs font-semibold tracking-wider text-ink-soft uppercase">Hallazgos traídos de USA · Nuevos y usados</p>
+        <h1 class="ctitle mt-1 font-display text-3xl font-extrabold tracking-tight sm:text-5xl md:text-6xl">{title}</h1>
+        {
+            !category && !query && (
+                <p class="mt-3 max-w-2xl text-sm text-ink-soft sm:text-base">
+                    Productos variados seleccionados uno a uno, en su mayoría nuevos y algunos usados o de caja abierta. Stock limitado por pieza; pagas con QR como el resto de la tienda.
+                </p>
+            )
+        }
+
+        <form action="/bazar" method="get" role="search" data-catalog-filters class="mt-4 space-y-3 sm:mt-6 sm:space-y-4">
+            {category && <input type="hidden" name="categoria" value={category} />}
+            {condition && <input type="hidden" name="estado" value={condition} />}
+            {available && <input type="hidden" name="disponibilidad" value={available} />}
+
+            <div class="grid gap-2.5 md:grid-cols-[minmax(0,1fr)_auto] md:gap-3">
+                <div class="relative flex gap-2">
+                    <div class="relative flex-1">
+                        <svg
+                            class="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-ink-soft"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="2"
+                            aria-hidden="true"
+                        >
+                            <circle cx="11" cy="11" r="7"></circle>
+                            <path d="m20 20-3.5-3.5"></path>
+                        </svg>
+                        <input
+                            class="input pr-12 pl-10"
+                            type="search"
+                            name="q"
+                            value={query}
+                            placeholder="Buscar en Bazar USA…"
+                            aria-label="Buscar en Bazar USA"
+                        />
+                        {
+                            query && (
+                                <a
+                                    href={filterHref({ q: '', page: null })}
+                                    aria-label="Limpiar búsqueda"
+                                    class="absolute top-1/2 right-0.5 flex size-11 -translate-y-1/2 items-center justify-center text-lg text-ink-soft hover:text-ink"
+                                >
+                                    ×
+                                </a>
+                            )
+                        }
+                    </div>
+                    <button type="submit" class="btn btn-denim px-4 sm:px-5">Buscar</button>
+                </div>
+
+                <label class="flex items-center gap-2 text-sm font-semibold">
+                    <span class="shrink-0 text-ink-soft">Ordenar</span>
+                    <select
+                        name="orden"
+                        data-auto-submit
+                        aria-label="Ordenar productos de Bazar USA"
+                        class="input w-full md:w-48"
+                    >
+                        <option value="" selected={sort === ''}>Más recientes</option>
+                        <option value="price_asc" selected={sort === 'price_asc'}>Menor precio</option>
+                        <option value="price_desc" selected={sort === 'price_desc'}>Mayor precio</option>
+                    </select>
+                </label>
+            </div>
+        </form>
+
+        {
+            catalog.categories.length > 0 && (
+                <nav class="no-scrollbar mt-4 flex items-center gap-2 overflow-x-auto pb-1 sm:mt-5 sm:flex-wrap sm:overflow-visible sm:pb-0" aria-label="Categorías">
+                    <a
+                        href={filterHref({ categoria: '', page: null })}
+                        aria-current={!category ? 'page' : undefined}
+                        class:list={['inline-flex min-h-11 shrink-0 items-center border px-4 text-sm font-semibold transition-colors', !category ? 'border-denim bg-denim text-paper' : 'border-ink/25 bg-paper text-ink hover:border-ink hover:bg-linen']}
+                    >
+                        Todos
+                    </a>
+                    {catalog.categories.map((item) => (
+                        <a
+                            href={filterHref({ categoria: item.slug, page: null })}
+                            aria-current={category === item.slug ? 'page' : undefined}
+                            class:list={['inline-flex min-h-11 shrink-0 items-center border px-4 text-sm font-semibold transition-colors', category === item.slug ? 'border-denim bg-denim text-paper' : 'border-ink/25 bg-paper text-ink hover:border-ink hover:bg-linen']}
+                        >
+                            {item.name}
+                        </a>
+                    ))}
+                </nav>
+            )
+        }
+
+        <div class="mt-3 flex flex-wrap items-center gap-2">
+            <nav class="no-scrollbar flex items-center gap-2 overflow-x-auto sm:flex-wrap sm:overflow-visible" aria-label="Estado">
+                <a
+                    href={filterHref({ estado: '', page: null })}
+                    class:list={['inline-flex min-h-11 shrink-0 items-center border px-3.5 text-sm font-semibold transition-colors sm:text-xs', condition === '' ? 'border-ink bg-linen text-ink' : 'border-ink/20 text-ink-soft hover:border-ink hover:text-ink']}
+                >
+                    Todos los estados
+                </a>
+                <a
+                    href={filterHref({ estado: 'new', page: null })}
+                    class:list={['inline-flex min-h-11 shrink-0 items-center border px-3.5 text-sm font-semibold transition-colors sm:text-xs', condition === 'new' ? 'border-moss bg-moss text-paper' : 'border-ink/20 text-ink-soft hover:border-moss hover:text-moss']}
+                >
+                    Nuevos
+                </a>
+                <a
+                    href={filterHref({ estado: 'open_box', page: null })}
+                    class:list={['inline-flex min-h-11 shrink-0 items-center border px-3.5 text-sm font-semibold transition-colors sm:text-xs', condition === 'open_box' ? 'border-ochre bg-ochre text-paper' : 'border-ink/20 text-ink-soft hover:border-ochre hover:text-ochre']}
+                >
+                    Caja abierta
+                </a>
+                <a
+                    href={filterHref({ estado: 'used', page: null })}
+                    class:list={['inline-flex min-h-11 shrink-0 items-center border px-3.5 text-sm font-semibold transition-colors sm:text-xs', condition === 'used' ? 'border-denim bg-denim text-paper' : 'border-ink/20 text-ink-soft hover:border-ink hover:text-ink']}
+                >
+                    Usados
+                </a>
+            </nav>
+
+            <nav class="no-scrollbar flex items-center gap-2 overflow-x-auto sm:ml-auto sm:flex-wrap sm:overflow-visible" aria-label="Disponibilidad">
+                <a
+                    href={filterHref({ disponibilidad: '', page: null })}
+                    class:list={['inline-flex min-h-11 shrink-0 items-center border px-3.5 text-sm font-semibold transition-colors sm:text-xs', available === '' ? 'border-ink bg-linen text-ink' : 'border-ink/20 text-ink-soft hover:border-ink hover:text-ink']}
+                >
+                    Todos
+                </a>
+                <a
+                    href={filterHref({ disponibilidad: 'stock', page: null })}
+                    class:list={['inline-flex min-h-11 shrink-0 items-center border px-3.5 text-sm font-semibold transition-colors sm:text-xs', available === 'stock' ? 'border-moss bg-moss text-paper' : 'border-ink/20 text-ink-soft hover:border-moss hover:text-moss']}
+                >
+                    En stock
+                </a>
+                <a
+                    href={filterHref({ disponibilidad: 'order', page: null })}
+                    class:list={['inline-flex min-h-11 shrink-0 items-center border px-3.5 text-sm font-semibold transition-colors sm:text-xs', available === 'order' ? 'border-ochre bg-ochre text-paper' : 'border-ink/20 text-ink-soft hover:border-ochre hover:text-ochre']}
+                >
+                    Por encargo
+                </a>
+            </nav>
+        </div>
+
+        {
+            catalog.products.length === 0 ? (
+                <div class="mt-10 max-w-xl border border-ink/15 bg-paper p-6 sm:mt-14 sm:p-8">
+                    <p class="font-display text-2xl font-bold">No encontramos productos{query ? ` con «${query}»` : ''}.</p>
+                    <p class="mt-2 text-ink-soft">
+                        Prueba quitando algún filtro, buscando otra palabra o escríbenos por WhatsApp para saber qué llegó esta semana.
+                    </p>
+                    <div class="mt-6 flex flex-wrap gap-3">
+                        <a href="/bazar" class="btn btn-secondary w-full sm:w-auto">
+                            Ver todo Bazar USA
+                        </a>
+                        {
+                            help && (
+                                <a href={help} target="_blank" rel="noreferrer" class="btn btn-whatsapp w-full sm:w-auto">
+                                    Preguntar por WhatsApp
+                                </a>
+                            )
+                        }
+                    </div>
+                </div>
+            ) : (
+                <>
+                    <div class="mt-5 flex flex-wrap items-center justify-between gap-2 text-sm text-ink-soft sm:mt-8">
+                        <p>
+                            {catalog.page.total} producto{catalog.page.total === 1 ? '' : 's'}
+                        </p>
+                        {
+                            hasFilters && (
+                                <a href="/bazar" class="inline-flex min-h-11 items-center font-semibold text-thread-dark underline-offset-4 hover:underline">
+                                    Limpiar filtros
+                                </a>
+                            )
+                        }
+                    </div>
+                    <div class="mt-3 grid gap-x-6 gap-y-8 sm:mt-4 sm:grid-cols-2 sm:gap-y-10 lg:grid-cols-3 xl:grid-cols-4">
+                        {catalog.products.map((product, index) => (
+                            <ProductCard product={product} index={Math.min(index, 8)} headingTag="h2" eager={index < 2} />
+                        ))}
+                    </div>
+                    {
+                        catalog.page.last > 1 && (
+                            <nav class="mt-10 flex flex-wrap items-center justify-center gap-2 sm:mt-12" aria-label="Páginas">
+                                {catalog.page.current > 1 && (
+                                    <a href={filterHref({ page: catalog.page.current - 1 })} class="btn btn-secondary min-w-12 px-4 py-1.5 text-sm">
+                                        Anterior
+                                    </a>
+                                )}
+                                {Array.from({ length: catalog.page.last }, (_, index) => index + 1).map((number) => (
+                                    <a
+                                        href={filterHref({ page: number })}
+                                        aria-current={number === catalog.page.current ? 'page' : undefined}
+                                        class:list={['btn min-w-12 px-3 py-1.5 text-sm', number === catalog.page.current ? 'btn-denim' : 'btn-secondary']}
+                                    >
+                                        {number}
+                                    </a>
+                                ))}
+                                {catalog.page.current < catalog.page.last && (
+                                    <a href={filterHref({ page: catalog.page.current + 1 })} class="btn btn-secondary min-w-12 px-4 py-1.5 text-sm">
+                                        Siguiente
+                                    </a>
+                                )}
+                            </nav>
+                        )
+                    }
+                </>
+            )
+        }
+    </div>
+</Base>
+
+<script>
+    function bindBazarFilters() {
+        const select = document.querySelector<HTMLSelectElement>('[data-catalog-filters] [data-auto-submit]');
+        if (!select || select.dataset.bound === '1') {
+            return;
+        }
+        select.dataset.bound = '1';
+        select.addEventListener('change', () => {
+            select.form?.requestSubmit();
+        });
+    }
+
+    document.addEventListener('astro:page-load', bindBazarFilters);
+</script>

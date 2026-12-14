@@ -1,11 +1,12 @@
-import type { Payment, StoreSection } from './types';
+import type { Payment, ProductCondition, StoreSection } from './types';
 
 const cents = new Intl.NumberFormat('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-/** La raíz de las páginas de una sección: la ropa vive en /productos y los juguetes en /juguetes. */
+/** La raíz de las páginas de una sección: ropa en /productos, juguetes en /juguetes, Bazar USA en /bazar. */
 export const SECTION_ROOT: Record<StoreSection, string> = {
     apparel: '/productos',
     toys: '/juguetes',
+    bazar: '/bazar',
     perfumes: '/perfumes',
 };
 
@@ -18,15 +19,23 @@ export function productPath(slug: string, section?: StoreSection): string {
 export const SECTION_NOUN: Record<StoreSection, { one: string; many: string }> = {
     apparel: { one: 'prenda', many: 'prendas' },
     toys: { one: 'juguete', many: 'juguetes' },
+    bazar: { one: 'producto', many: 'productos' },
     perfumes: { one: 'perfume', many: 'perfumes' },
+};
+
+/** Etiqueta y tono visual del estado físico de los artículos de Bazar USA. */
+export const CONDITION_META: Record<ProductCondition, { label: string; badgeClass: string }> = {
+    new: { label: 'Nuevo', badgeClass: 'border-moss/40 bg-moss/10 text-moss' },
+    open_box: { label: 'Caja abierta', badgeClass: 'border-ochre/50 bg-ochre/10 text-ochre' },
+    used: { label: 'Usado', badgeClass: 'border-ink/25 bg-linen text-ink-soft' },
 };
 
 /**
  * Lo que distingue una línea de pedido de las demás: la talla de una prenda, el
- * modelo de un juguete, o nada cuando es una unidad sin variantes.
+ * modelo de un juguete o artículo de Bazar USA, o «Unidad» cuando es pieza única.
  */
 export function lineDetail(size: string, section?: StoreSection): string {
-    if (section === 'toys') {
+    if (section === 'toys' || section === 'bazar') {
         return size === 'Único' || size === '' ? 'Unidad' : size;
     }
     if (size === 'Único' || size === '') {

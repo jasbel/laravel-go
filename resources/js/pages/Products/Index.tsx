@@ -1,17 +1,21 @@
 import { useState } from 'react';
-import { Form, Link } from '@inertiajs/react';
+import { Form, Link, usePage } from '@inertiajs/react';
 import { Camera, Plus } from 'lucide-react';
 import AppLayout from '@/layouts/AppLayout';
 import { Badge, Button, EmptyState, Input, List, PageHeader, Thumb, useConfirm, type Column } from '@/components/ui';
-import { useAsset, money } from '@/lib/format';
-import type { Product } from '@/types';
+import { money, productCondition, useAsset } from '@/lib/format';
+import type { MainStoreSection, Product } from '@/types';
 
-type SectionFilter = 'all' | 'apparel' | 'toys';
+type SectionFilter = 'all' | MainStoreSection;
 
-const sectionOf = (product: Product): 'apparel' | 'toys' => (product.section === 'toys' ? 'toys' : 'apparel');
+const sectionOf = (product: Product): MainStoreSection =>
+    product.section === 'toys' ? 'toys' : product.section === 'bazar' ? 'bazar' : 'apparel';
+
+const isUnit = (section: MainStoreSection): boolean => section === 'toys' || section === 'bazar';
 
 function variantsSummary(product: Product): string {
-    if (sectionOf(product) === 'toys') {
+    const section = sectionOf(product);
+    if (isUnit(section)) {
         if (product.variants.length === 0) {
             return 'Sin stock';
         }
@@ -27,16 +31,24 @@ function variantsSummary(product: Product): string {
 
 export default function Index({ products, section }: { products: Product[]; section?: string }) {
     const asset = useAsset();
+    const { props } = usePage();
+    const scope = props.auth.user?.admin_scope ?? 'all';
+    const lockedSection: MainStoreSection | null = scope === 'bazar' ? 'bazar' : scope === 'toys' ? 'toys' : null;
     const [query, setQuery] = useState('');
-    const [tab, setTab] = useState<SectionFilter>(() =>
-        section === 'toys' || section === 'apparel' ? section : 'all',
-    );
+    const [tab, setTab] = useState<SectionFilter>(() => {
+        if (lockedSection) {
+            return lockedSection;
+        }
+
+        return section === 'toys' || section === 'bazar' || section === 'apparel' ? section : 'all';
+    });
     const confirmDestroy = useConfirm('¿Eliminar este producto? Los pedidos ya hechos conservan su información.');
     const search = query.trim().toLowerCase();
     const counts = {
         all: products.length,
         apparel: products.filter((product) => sectionOf(product) === 'apparel').length,
         toys: products.filter((product) => sectionOf(product) === 'toys').length,
+        bazar: products.filter((product) => sectionOf(product) === 'bazar').length,
     };
     const shown = products.filter(
         (product) =>
@@ -44,7 +56,11 @@ export default function Index({ products, section }: { products: Product[]; sect
             (product.name.toLowerCase().includes(search) ||
                 (product.category?.name ?? '').toLowerCase().includes(search)),
     );
-    const targetSection = tab === 'toys' ? 'toys' : 'apparel';
+    const targetSection: MainStoreSection =
+        lockedSection ?? (tab === 'toys' ? 'toys' : tab === 'bazar' ? 'bazar' : 'apparel');
+    const captureHref =
+        targetSection === 'apparel' ? '/products/capture' : `/products/capture?section=${targetSection}`;
+    const createHref = targetSection === 'apparel' ? '/products/create' : `/products/create?section=${targetSection}`;
 
     const columns: Column<Product>[] = [
         {
@@ -81,17 +97,32 @@ export default function Index({ products, section }: { products: Product[]; sect
         },
         {
             label: 'Categoría',
-            cell: (product) => (
-                <>
-                    {product.category?.name ?? '—'}
-                    {tab === 'all' && sectionOf(product) === 'toys' && (
-                        <span className="ml-1.5 inline-block align-middle">
-                            <Badge tone="ochre">Juguetes</Badge>
-                        </span>
-                    )}
-                    <span className="md:hidden"> · {stockNote(product)}</span>
-                </>
-            ),
+            cell: (product) => {
+                const productSection = sectionOf(product);
+                const cond = product.condition ? productCondition[product.condition] : null;
+
+                return (
+                    <>
+                        {product.category?.name ?? '—'}
+                        {tab === 'all' && productSection === 'toys' && (
+                            <span className="ml-1.5 inline-block align-middle">
+                                <Badge tone="ochre">Juguetes</Badge>
+                            </span>
+                        )}
+                        {tab === 'all' && productSection === 'bazar' && (
+                            <span className="ml-1.5 inline-block align-middle">
+                                <Badge tone="moss">Bazar USA</Badge>
+                            </span>
+                        )}
+                        {productSection === 'bazar' && cond && (
+                            <span className="ml-1.5 inline-block align-middle">
+                                <Badge tone={cond.tone}>{cond.label}</Badge>
+                            </span>
+                        )}
+                        <span className="md:hidden"> · {stockNote(product)}</span>
+                    </>
+                );
+            },
         },
         { label: 'Precio', slot: 'amount', className: 'tabular-nums', cell: (product) => money(product.price) },
         { label: 'Stock', slot: 'none', className: 'tabular-nums', cell: stockCell },
@@ -135,20 +166,29 @@ export default function Index({ products, section }: { products: Product[]; sect
     ];
 
     return (
-        <AppLayout title="Productos">
+        <AppLayout
+            title={lockedSection === 'bazar' ? 'Bazar USA' : lockedSection === 'toys' ? 'Juguetes' : 'Productos'}
+        >
             <PageHeader
-                title="Productos"
-                description="Ropa y juguetes diminutos a la venta. Cada producto tiene su stock, variantes y fotos."
+                title={lockedSection === 'bazar' ? 'Bazar USA' : lockedSection === 'toys' ? 'Juguetes' : 'Productos'}
+                description={
+                    lockedSection === 'bazar'
+                        ? 'Productos variados traídos de USA, nuevos y usados. Cada uno con su estado, stock y fotos.'
+                        : lockedSection === 'toys'
+                          ? 'Juguetes diminutos a la venta por unidad.'
+                          : 'Ropa, juguetes diminutos y Bazar USA a la venta. Cada producto tiene su stock, variantes y fotos.'
+                }
                 actions={
                     <>
-                        <Button
-                            variant="primary"
-                            href={targetSection === 'toys' ? '/products/capture?section=toys' : '/products/capture'}
-                        >
+                        <Button variant="primary" href={captureHref}>
                             <Camera className="size-4" aria-hidden />
-                            {targetSection === 'toys' ? 'Capturar juguete' : 'Desde el celular'}
+                            {targetSection === 'toys'
+                                ? 'Capturar juguete'
+                                : targetSection === 'bazar'
+                                  ? 'Capturar producto'
+                                  : 'Desde el celular'}
                         </Button>
-                        <Button href={targetSection === 'toys' ? '/products/create?section=toys' : '/products/create'}>
+                        <Button href={createHref}>
                             <Plus className="size-4" aria-hidden />
                             {targetSection === 'toys' ? 'Nuevo juguete' : 'Nuevo producto'}
                         </Button>
@@ -156,30 +196,33 @@ export default function Index({ products, section }: { products: Product[]; sect
                 }
             />
 
-            <div className="mb-4 flex flex-wrap gap-2" role="tablist" aria-label="Filtrar por sección">
-                {(
-                    [
-                        ['all', `Todos (${counts.all})`],
-                        ['apparel', `Ropa (${counts.apparel})`],
-                        ['toys', `Juguetes (${counts.toys})`],
-                    ] as const
-                ).map(([key, label]) => (
-                    <button
-                        key={key}
-                        type="button"
-                        role="tab"
-                        aria-selected={tab === key}
-                        onClick={() => setTab(key)}
-                        className={`border px-3.5 py-2 text-sm font-semibold transition-colors ${
-                            tab === key
-                                ? 'border-denim bg-denim text-paper'
-                                : 'border-ink/20 bg-paper text-ink hover:border-ink'
-                        }`}
-                    >
-                        {label}
-                    </button>
-                ))}
-            </div>
+            {!lockedSection && (
+                <div className="mb-4 flex flex-wrap gap-2" role="tablist" aria-label="Filtrar por sección">
+                    {(
+                        [
+                            ['all', `Todos (${counts.all})`],
+                            ['apparel', `Ropa (${counts.apparel})`],
+                            ['toys', `Juguetes (${counts.toys})`],
+                            ['bazar', `Bazar USA (${counts.bazar})`],
+                        ] as const
+                    ).map(([key, label]) => (
+                        <button
+                            key={key}
+                            type="button"
+                            role="tab"
+                            aria-selected={tab === key}
+                            onClick={() => setTab(key)}
+                            className={`border px-3.5 py-2 text-sm font-semibold transition-colors ${
+                                tab === key
+                                    ? 'border-denim bg-denim text-paper'
+                                    : 'border-ink/20 bg-paper text-ink hover:border-ink'
+                            }`}
+                        >
+                            {label}
+                        </button>
+                    ))}
+                </div>
+            )}
 
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                 <Input
@@ -203,21 +246,24 @@ export default function Index({ products, section }: { products: Product[]; sect
                                 ? 'Sube tu primer producto'
                                 : tab === 'toys' && counts.toys === 0
                                   ? 'Todavía no hay juguetes cargados'
-                                  : 'Sin coincidencias'
+                                  : tab === 'bazar' && counts.bazar === 0
+                                    ? 'Todavía no hay productos en Bazar USA'
+                                    : 'Sin coincidencias'
                         }
                         hint={
                             products.length === 0
                                 ? 'Con fotos y stock ya aparece en la vitrina.'
                                 : tab === 'toys' && counts.toys === 0
                                   ? 'Sube el primer juguete diminuto desde el celular o con el formulario.'
-                                  : 'Prueba con otro nombre.'
+                                  : tab === 'bazar' && counts.bazar === 0
+                                    ? 'Sube el primer producto de Bazar USA desde el celular o con el formulario.'
+                                    : 'Prueba con otro nombre.'
                         }
                     >
-                        {(products.length === 0 || (tab === 'toys' && counts.toys === 0)) && (
-                            <Button
-                                variant="primary"
-                                href={targetSection === 'toys' ? '/products/create?section=toys' : '/products/create'}
-                            >
+                        {(products.length === 0 ||
+                            (tab === 'toys' && counts.toys === 0) ||
+                            (tab === 'bazar' && counts.bazar === 0)) && (
+                            <Button variant="primary" href={createHref}>
                                 {targetSection === 'toys' ? 'Crear juguete' : 'Crear producto'}
                             </Button>
                         )}

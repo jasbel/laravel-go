@@ -31,7 +31,7 @@ export function garment(name: string, kind: string, full = true, section?: Store
     const shirt = !kind.startsWith('pol');
 
     const drawing =
-        section === 'toys'
+        section === 'toys' || section === 'bazar'
             ? giftBox(cloth, shade)
             : shirt
               ? `

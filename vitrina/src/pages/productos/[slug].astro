@@ -5,7 +5,7 @@ import AddToCart from '../../components/react/AddToCart';
 import ProductGallery from '../../components/react/ProductGallery';
 import { api } from '../../lib/api';
 import { ApiError } from '../../lib/errors';
-import { money } from '../../lib/format';
+import { money, productPath } from '../../lib/format';
 import type { Catalog, Product } from '../../lib/types';
 
 const slug = Astro.params.slug ?? '';
@@ -24,9 +24,9 @@ try {
 
 const related = catalog.products.filter((item) => item.category.slug === product.category.slug && item.id !== product.id).slice(0, 4);
 
-// Un juguete se abre en /juguetes; quien llegue aquí por un enlace viejo va a su sitio.
-if (product.section === 'toys') {
-    return Astro.redirect(`/juguetes/${product.slug}`, 301);
+// Cada sección tiene su ruta canónica: juguetes en /juguetes, Bazar USA en /bazar.
+if (product.section === 'toys' || product.section === 'bazar') {
+    return Astro.redirect(productPath(product.slug, product.section), 301);
 }
 ---
 

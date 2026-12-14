@@ -1,18 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Form, Link } from '@inertiajs/react';
+import { Form, Link, usePage } from '@inertiajs/react';
 import { Camera, Check, Plus, Scissors, Trash2 } from 'lucide-react';
 import AppLayout from '@/layouts/AppLayout';
 import Cutout from '@/components/Cutout';
 import { Button, Card, Field, Input, PageHeader, Select, Textarea, Thumb } from '@/components/ui';
-import { useAsset } from '@/lib/format';
+import { PRODUCT_CONDITIONS, useAsset } from '@/lib/format';
 import { allSizes } from '@/lib/prices';
-import type { Category, Product, SizeGroup } from '@/types';
+import type { Category, MainStoreSection, Product, ProductCondition, SizeGroup } from '@/types';
 
 type Props = {
     product?: Product;
     categories: Category[];
     sizeGroups: SizeGroup[];
-    section?: 'apparel' | 'toys';
+    section?: MainStoreSection;
 };
 
 type SizeRow = { id: number; size: string; stock: string };
@@ -21,37 +21,50 @@ const SINGLE_VARIANT = 'Único';
 
 const emptyRow = (): SizeRow => ({ id: 0, size: '', stock: '' });
 
+const normalizeSection = (value?: string): MainStoreSection =>
+    value === 'toys' ? 'toys' : value === 'bazar' ? 'bazar' : 'apparel';
+
 export default function ProductForm({ product, categories, sizeGroups, section: initialSection }: Props) {
     const asset = useAsset();
+    const { props } = usePage();
+    const scope = props.auth.user?.admin_scope ?? 'all';
+    const lockedSection: MainStoreSection | null = scope === 'bazar' ? 'bazar' : scope === 'toys' ? 'toys' : null;
     const editing = product !== undefined;
     const known = allSizes(sizeGroups);
-    const [section, setSection] = useState<'apparel' | 'toys'>(() =>
-        product?.section === 'toys' || (!editing && initialSection === 'toys') ? 'toys' : 'apparel',
-    );
+    const [section, setSection] = useState<MainStoreSection>(() => {
+        if (product) {
+            return normalizeSection(product.section);
+        }
+        if (lockedSection) {
+            return lockedSection;
+        }
+
+        return normalizeSection(initialSection);
+    });
     const isToy = section === 'toys';
+    const isBazar = section === 'bazar';
+    const isUnit = isToy || isBazar;
+    const [condition, setCondition] = useState<ProductCondition>(() => product?.condition ?? 'new');
     const sectionCategories = useMemo(
-        () => categories.filter((category) => (category.section === 'toys' ? 'toys' : 'apparel') === section),
+        () => categories.filter((category) => normalizeSection(category.section) === section),
         [categories, section],
     );
     const [categoryId, setCategoryId] = useState<string>(() => (product ? String(product.category_id) : ''));
+    const productIsUnit = product ? product.section === 'toys' || product.section === 'bazar' : false;
     const [singleUnit, setSingleUnit] = useState<boolean>(() => {
         if (product) {
-            return (
-                product.section === 'toys' &&
-                product.variants.length === 1 &&
-                product.variants[0].size === SINGLE_VARIANT
-            );
+            return productIsUnit && product.variants.length === 1 && product.variants[0].size === SINGLE_VARIANT;
         }
 
-        return initialSection === 'toys';
+        return isUnit;
     });
     const [singleStock, setSingleStock] = useState<string>(() =>
-        product?.section === 'toys' && product.variants.length === 1 && product.variants[0].size === SINGLE_VARIANT
+        product && productIsUnit && product.variants.length === 1 && product.variants[0].size === SINGLE_VARIANT
             ? String(product.variants[0].stock)
             : '',
     );
     const singleVariantId =
-        product?.section === 'toys' && product.variants.length === 1 && product.variants[0].size === SINGLE_VARIANT
+        product && productIsUnit && product.variants.length === 1 && product.variants[0].size === SINGLE_VARIANT
             ? product.variants[0].id
             : 0;
     const [rows, setRows] = useState<SizeRow[]>(() => {
@@ -76,13 +89,13 @@ export default function ProductForm({ product, categories, sizeGroups, section: 
     const previews = useMemo(() => chosen.map((file) => URL.createObjectURL(file)), [chosen]);
     useEffect(() => () => previews.forEach((url) => URL.revokeObjectURL(url)), [previews]);
 
-    function switchSection(next: 'apparel' | 'toys') {
-        if (editing || next === section) {
+    function switchSection(next: MainStoreSection) {
+        if (editing || lockedSection || next === section) {
             return;
         }
         setSection(next);
         setCategoryId('');
-        if (next === 'toys') {
+        if (next === 'toys' || next === 'bazar') {
             setSingleUnit(true);
             setSingleStock('');
             setRows([emptyRow()]);
@@ -130,32 +143,48 @@ export default function ProductForm({ product, categories, sizeGroups, section: 
     const toggleRemoved = (id: number) =>
         setRemoved((current) => (current.includes(id) ? current.filter((value) => value !== id) : [...current, id]));
 
+    const backHref = section === 'apparel' ? '/products' : `/products?section=${section}`;
+
     return (
-        <AppLayout title={editing ? 'Editar producto' : isToy ? 'Nuevo juguete' : 'Nuevo producto'}>
+        <AppLayout
+            title={
+                editing
+                    ? 'Editar producto'
+                    : isToy
+                      ? 'Nuevo juguete'
+                      : isBazar
+                        ? 'Nuevo en Bazar USA'
+                        : 'Nuevo producto'
+            }
+        >
             <PageHeader
-                title={editing ? product.name : isToy ? 'Nuevo juguete' : 'Nuevo producto'}
+                title={
+                    editing ? product.name : isToy ? 'Nuevo juguete' : isBazar ? 'Nuevo en Bazar USA' : 'Nuevo producto'
+                }
                 description={
                     editing
                         ? 'Los cambios aparecen en la vitrina en cuanto guardas.'
                         : isToy
                           ? 'Sube las fotos, define el stock (o variantes) y publica en la sección de juguetes.'
-                          : 'Sube las fotos, define las tallas y publica.'
+                          : isBazar
+                            ? 'Sube las fotos, elige el estado (nuevo o usado), define el stock y publica en Bazar USA.'
+                            : 'Sube las fotos, define las tallas y publica.'
                 }
-                actions={<Button href={isToy ? '/products?section=toys' : '/products'}>Volver a productos</Button>}
+                actions={<Button href={backHref}>Volver a productos</Button>}
             />
 
-            {!editing && (
+            {!editing && !lockedSection && (
                 <div
-                    className="mb-6 inline-flex border border-ink/25 bg-paper"
+                    className="mb-6 inline-flex flex-wrap border border-ink/25 bg-paper"
                     role="group"
                     aria-label="Sección del producto"
                 >
                     <button
                         type="button"
                         onClick={() => switchSection('apparel')}
-                        aria-pressed={!isToy}
+                        aria-pressed={section === 'apparel'}
                         className={`px-4 py-2 text-sm font-semibold transition-colors ${
-                            !isToy ? 'bg-denim text-paper' : 'text-ink-soft hover:text-ink'
+                            section === 'apparel' ? 'bg-denim text-paper' : 'text-ink-soft hover:text-ink'
                         }`}
                     >
                         Ropa
@@ -169,6 +198,16 @@ export default function ProductForm({ product, categories, sizeGroups, section: 
                         }`}
                     >
                         Juguetes diminutos
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => switchSection('bazar')}
+                        aria-pressed={isBazar}
+                        className={`px-4 py-2 text-sm font-semibold transition-colors ${
+                            isBazar ? 'bg-denim text-paper' : 'text-ink-soft hover:text-ink'
+                        }`}
+                    >
+                        Bazar USA
                     </button>
                 </div>
             )}
@@ -191,17 +230,32 @@ export default function ProductForm({ product, categories, sizeGroups, section: 
                 {({ errors, processing }) => (
                     <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
                         <input type="hidden" name="section" value={section} />
-                        {isToy && <input type="hidden" name="dozen_price" value="0" />}
+                        {isUnit && <input type="hidden" name="dozen_price" value="0" />}
+                        {isBazar && <input type="hidden" name="condition" value={condition} />}
 
                         <div className="space-y-6">
-                            <Card title={isToy ? 'Datos del juguete' : 'Datos del producto'}>
+                            <Card
+                                title={
+                                    isToy
+                                        ? 'Datos del juguete'
+                                        : isBazar
+                                          ? 'Datos del producto (Bazar USA)'
+                                          : 'Datos del producto'
+                                }
+                            >
                                 <div className="grid gap-4 sm:grid-cols-2">
                                     <Field label="Nombre" error={errors.name} className="sm:col-span-2">
                                         <Input
                                             name="name"
                                             defaultValue={product?.name}
                                             required
-                                            placeholder={isToy ? 'Auto clásico escala 1:64' : 'Camisa Oxford azul'}
+                                            placeholder={
+                                                isToy
+                                                    ? 'Auto clásico escala 1:64'
+                                                    : isBazar
+                                                      ? 'Termo térmico acero inoxidable 900 ml'
+                                                      : 'Camisa Oxford azul'
+                                            }
                                         />
                                     </Field>
                                     <Field label="Categoría" error={errors.category_id}>
@@ -222,7 +276,8 @@ export default function ProductForm({ product, categories, sizeGroups, section: 
                                         </Select>
                                         {sectionCategories.length === 0 && (
                                             <p className="mt-2 text-xs text-ink-soft">
-                                                No hay categorías de {isToy ? 'juguetes' : 'ropa'} aún.{' '}
+                                                No hay categorías de{' '}
+                                                {isToy ? 'juguetes' : isBazar ? 'Bazar USA' : 'ropa'} aún.{' '}
                                                 <Link
                                                     href="/categories"
                                                     className="font-semibold text-thread-dark underline"
@@ -235,7 +290,7 @@ export default function ProductForm({ product, categories, sizeGroups, section: 
                                     <Field
                                         label="Precio por unidad (Bs)"
                                         error={errors.price}
-                                        hint="Hasta dos decimales, por ejemplo 35.00"
+                                        hint="Hasta dos decimales, por ejemplo 85.00"
                                     >
                                         <Input
                                             name="price"
@@ -246,7 +301,40 @@ export default function ProductForm({ product, categories, sizeGroups, section: 
                                             placeholder="0.00"
                                         />
                                     </Field>
-                                    {!isToy && (
+                                    {isBazar && (
+                                        <Field
+                                            label="Estado del producto"
+                                            error={errors.condition}
+                                            hint="Se muestra al cliente en la vitrina."
+                                            className="sm:col-span-2"
+                                        >
+                                            <div
+                                                className="inline-flex flex-wrap border border-ink/25 bg-paper"
+                                                role="group"
+                                                aria-label="Estado del producto"
+                                            >
+                                                {PRODUCT_CONDITIONS.map((option) => (
+                                                    <button
+                                                        key={option.value}
+                                                        type="button"
+                                                        onClick={() => setCondition(option.value)}
+                                                        aria-pressed={condition === option.value}
+                                                        className={`flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold transition-colors ${
+                                                            condition === option.value
+                                                                ? 'bg-denim text-paper'
+                                                                : 'text-ink-soft hover:text-ink'
+                                                        }`}
+                                                    >
+                                                        {condition === option.value && (
+                                                            <Check className="size-3.5" aria-hidden />
+                                                        )}
+                                                        {option.label}
+                                                    </button>
+                                                ))}
+                                            </div>
+                                        </Field>
+                                    )}
+                                    {!isUnit && (
                                         <Field
                                             label="Precio por docena (Bs)"
                                             error={errors.dozen_price}
@@ -270,7 +358,13 @@ export default function ProductForm({ product, categories, sizeGroups, section: 
                                         <Input
                                             name="slug"
                                             defaultValue={product?.slug}
-                                            placeholder={isToy ? 'auto-clasico-escala-1-64' : 'camisa-oxford-azul'}
+                                            placeholder={
+                                                isToy
+                                                    ? 'auto-clasico-escala-1-64'
+                                                    : isBazar
+                                                      ? 'termo-termico-900-ml'
+                                                      : 'camisa-oxford-azul'
+                                            }
                                         />
                                     </Field>
                                     <Field label="Descripción" error={errors.description} className="sm:col-span-2">
@@ -281,14 +375,16 @@ export default function ProductForm({ product, categories, sizeGroups, section: 
                                             placeholder={
                                                 isToy
                                                     ? 'Medidas aproximadas, material, escala, detalles…'
-                                                    : 'Tela, corte, cómo queda…'
+                                                    : isBazar
+                                                      ? 'Marca, detalles, accesorios que incluye, si la caja tiene algún detalle…'
+                                                      : 'Tela, corte, cómo queda…'
                                             }
                                         />
                                     </Field>
                                 </div>
                             </Card>
 
-                            {isToy ? (
+                            {isUnit ? (
                                 <Card title="Stock y variantes">
                                     <div
                                         className="mb-4 inline-flex border border-ink/25"
@@ -561,8 +657,9 @@ export default function ProductForm({ product, categories, sizeGroups, section: 
                                 </label>
                                 <p className="mt-2 text-xs text-ink-soft">
                                     JPG, PNG o WebP de hasta 4 MB. La primera foto es la portada. Toca «Quitar fondo» en
-                                    una foto para dejar {isToy ? 'el juguete solo' : 'la prenda sola'}; verás el recorte
-                                    antes de aceptarlo.
+                                    una foto para dejar{' '}
+                                    {isToy ? 'el juguete solo' : isBazar ? 'el producto solo' : 'la prenda sola'}; verás
+                                    el recorte antes de aceptarlo.
                                 </p>
                                 {errors.images && (
                                     <p className="mt-2 text-xs font-semibold text-thread-dark">{errors.images}</p>

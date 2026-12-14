@@ -16,6 +16,7 @@ import {
     SlidersHorizontal,
     Sparkles,
     Spool,
+    Store,
     Tag,
     Users,
     X,
@@ -33,6 +34,7 @@ const apparelDaily: Destination[] = [
 
 const apparelSetup: Destination[] = [
     { href: '/products?section=toys', label: 'Juguetes', icon: Sparkles },
+    { href: '/products?section=bazar', label: 'Bazar USA', icon: Store },
     { href: '/catalogs', label: 'Catálogo', icon: BookOpen },
     { href: '/categories', label: 'Categorías', icon: Tag },
     { href: '/pricerules', label: 'Precios', icon: Coins },
@@ -40,6 +42,20 @@ const apparelSetup: Destination[] = [
     { href: '/deliveryoptions', label: 'Entregas', icon: MapPin },
     { href: '/paymentmethods', label: 'Formas de pago', icon: QrCode },
     { href: '/settings', label: 'Ajustes', icon: SlidersHorizontal },
+];
+
+const bazarDaily: Destination[] = [
+    { href: '/products?section=bazar', label: 'Bazar USA', icon: Store },
+    { href: '/categories', label: 'Categorías', icon: Tag },
+    { href: '/catalogs', label: 'Catálogo', icon: BookOpen },
+    { href: '/orders', label: 'Pedidos', icon: ShoppingBag },
+];
+
+const toysDaily: Destination[] = [
+    { href: '/products?section=toys', label: 'Juguetes', icon: Sparkles },
+    { href: '/categories', label: 'Categorías', icon: Tag },
+    { href: '/catalogs', label: 'Catálogo', icon: BookOpen },
+    { href: '/orders', label: 'Pedidos', icon: ShoppingBag },
 ];
 
 const perfumesDaily: Destination[] = [
@@ -54,11 +70,34 @@ const perfumesSetup: Destination[] = [
     { href: '/perfumes/settings', label: 'Ajustes y entregas', icon: SlidersHorizontal },
 ];
 
-function matches(href: string, path: string): boolean {
-    const target = href.split('?')[0];
+function matches(href: string, currentUrl: string): boolean {
+    const [target, targetQuery] = href.split('?');
+    const [path, currentQuery] = currentUrl.split('?');
 
     if (target === '/' || target === '/perfumes') {
         return path === target;
+    }
+
+    if (targetQuery) {
+        const wanted = new URLSearchParams(targetQuery);
+        const actual = new URLSearchParams(currentQuery ?? '');
+        if (path === target) {
+            for (const [key, value] of wanted.entries()) {
+                if (actual.get(key) !== value) {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        return false;
+    }
+
+    if (target === '/products' && path === '/products') {
+        const section = new URLSearchParams(currentQuery ?? '').get('section');
+
+        return !section || section === 'apparel';
     }
 
     return path === target || path.startsWith(`${target}/`);
@@ -74,13 +113,15 @@ export default function AppLayout({ title, children }: { title: string; children
     const scope = user?.admin_scope ?? 'all';
     const canSwitch = scope === 'all';
     const inPerfumes = scope === 'perfumes' || path === '/perfumes' || path.startsWith('/perfumes/');
+    const bazarOnly = scope === 'bazar';
+    const toysOnly = scope === 'toys';
 
-    const daily = inPerfumes ? perfumesDaily : apparelDaily;
-    const setup = inPerfumes ? perfumesSetup : apparelSetup;
+    const daily = inPerfumes ? perfumesDaily : bazarOnly ? bazarDaily : toysOnly ? toysDaily : apparelDaily;
+    const setup = inPerfumes ? perfumesSetup : bazarOnly || toysOnly ? [] : apparelSetup;
     const nav = [...daily, ...setup];
-    const inSetup = setup.some((destination) => matches(destination.href, path));
-    const brandName = inPerfumes ? 'Perfumería' : 'Hilo';
-    const BrandIcon = inPerfumes ? Sparkles : Spool;
+    const inSetup = setup.some((destination) => matches(destination.href, url));
+    const brandName = inPerfumes ? 'Perfumería' : bazarOnly ? 'Bazar USA' : toysOnly ? 'Juguetes' : 'Hilo';
+    const BrandIcon = inPerfumes || toysOnly ? Sparkles : bazarOnly ? Store : Spool;
 
     useEffect(() => {
         if (!menu) {
@@ -133,7 +174,7 @@ export default function AppLayout({ title, children }: { title: string; children
 
                 <nav className="flex-1 space-y-1 px-3 py-5">
                     {nav.map(({ href, label, icon: Icon }) => {
-                        const active = matches(href, path);
+                        const active = matches(href, url);
 
                         return (
                             <Link
@@ -247,7 +288,7 @@ export default function AppLayout({ title, children }: { title: string; children
 
                         <nav className="p-2">
                             {setup.map(({ href, label, icon: Icon }) => {
-                                const active = matches(href, path);
+                                const active = matches(href, url);
 
                                 return (
                                     <Link
@@ -293,11 +334,11 @@ export default function AppLayout({ title, children }: { title: string; children
             <nav
                 aria-label="Navegación principal"
                 className={`fixed inset-x-0 bottom-0 z-20 grid border-t border-paper/10 bg-denim pb-[env(safe-area-inset-bottom)] text-paper md:hidden ${
-                    inPerfumes ? 'grid-cols-5' : 'grid-cols-6'
+                    inPerfumes || bazarOnly || toysOnly ? 'grid-cols-5' : 'grid-cols-6'
                 }`}
             >
                 {daily.map(({ href, label, icon: Icon }) => {
-                    const active = matches(href, path);
+                    const active = matches(href, url);
 
                     return (
                         <Link

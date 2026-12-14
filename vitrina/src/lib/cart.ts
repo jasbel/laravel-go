@@ -6,7 +6,7 @@ export type CartLine = {
     productId: number;
     slug: string;
     name: string;
-    /** De qué sección es el producto: la ropa y los juguetes van juntos al checkout; los perfumes, aparte. */
+    /** De qué sección es el producto: ropa, juguetes y Bazar USA van juntos al checkout; perfumes, aparte. */
     section?: StoreSection;
     brand?: string | null;
     /** Category of the product, which decides how it is drawn without a photo. */

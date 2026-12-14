@@ -27,8 +27,12 @@ func ToyCategories(q *model.Builder[Category]) *model.Builder[Category] {
 	return q.WhereEq("section", SectionToys)
 }
 
+func BazarCategories(q *model.Builder[Category]) *model.Builder[Category] {
+	return q.WhereEq("section", SectionBazar)
+}
+
 func MainStoreCategories(q *model.Builder[Category]) *model.Builder[Category] {
-	return q.WhereIn("section", []any{SectionApparel, SectionToys})
+	return q.WhereIn("section", []any{SectionApparel, SectionToys, SectionBazar})
 }
 
 func PerfumeCategories(q *model.Builder[Category]) *model.Builder[Category] {
@@ -37,6 +41,10 @@ func PerfumeCategories(q *model.Builder[Category]) *model.Builder[Category] {
 
 func (c *Category) IsToy() bool {
 	return c.Section == SectionToys
+}
+
+func (c *Category) IsBazar() bool {
+	return c.Section == SectionBazar
 }
 
 func (c *Category) Creating(ctx context.Context) error {

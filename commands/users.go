@@ -42,7 +42,7 @@ func (u *CreateUser) Flags(flags *flag.FlagSet) {
 	// un proceso los lee cualquiera con un ps, y el intérprete los recuerda.
 	flags.StringVar(&u.passwordFile, "password-file", "", "Read the password from this `file`, instead of asking")
 	flags.BoolVar(&u.admin, "admin", true, "Whether the user administers the store")
-	flags.StringVar(&u.scope, "scope", models.AdminScopeAll, "Backoffice scope: all, apparel, toys, or perfumes")
+	flags.StringVar(&u.scope, "scope", models.AdminScopeAll, "Backoffice scope: all, apparel, toys, bazar, or perfumes")
 }
 
 // Run pregunta lo que no venga en una bandera. Sin terminal —un despliegue, un
@@ -74,8 +74,8 @@ func (u *CreateUser) Run(ctx context.Context, c *console.Console) error {
 		if scope == "" {
 			scope = models.AdminScopeAll
 		}
-		if scope != models.AdminScopeAll && scope != models.AdminScopeApparel && scope != models.AdminScopeToys && scope != models.AdminScopePerfumes {
-			return fmt.Errorf("alcance no válido %q (usa all, apparel, toys o perfumes)", scope)
+		if scope != models.AdminScopeAll && scope != models.AdminScopeApparel && scope != models.AdminScopeToys && scope != models.AdminScopeBazar && scope != models.AdminScopePerfumes {
+			return fmt.Errorf("alcance no válido %q (usa all, apparel, toys, bazar o perfumes)", scope)
 		}
 		adminScope = &scope
 	}

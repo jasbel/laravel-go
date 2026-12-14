@@ -44,16 +44,17 @@ type Variant struct {
 
 // ProductCard is a product as the catalog lists it.
 type ProductCard struct {
-	ID       int64               `json:"id"`
-	Section  models.StoreSection `json:"section"`
-	Slug     string              `json:"slug"`
-	Name     string              `json:"name"`
-	Price    numeric.Decimal     `json:"price"`
-	Image    *string             `json:"image"`
-	Category Category            `json:"category"`
-	InStock  bool                `json:"in_stock"`
-	OnOrder  bool                `json:"on_order"`
-	Sizes    []string            `json:"sizes"`
+	ID        int64               `json:"id"`
+	Section   models.StoreSection `json:"section"`
+	Condition *string             `json:"condition,omitempty"`
+	Slug      string              `json:"slug"`
+	Name      string              `json:"name"`
+	Price     numeric.Decimal     `json:"price"`
+	Image     *string             `json:"image"`
+	Category  Category            `json:"category"`
+	InStock   bool                `json:"in_stock"`
+	OnOrder   bool                `json:"on_order"`
+	Sizes     []string            `json:"sizes"`
 }
 
 // Pack es una de las formas de comprar al por mayor, con el precio que paga el
@@ -81,15 +82,16 @@ func NewProductCard(ctx context.Context, product models.Product) ProductCard {
 		section = models.SectionApparel
 	}
 	card := ProductCard{
-		ID:      product.ID,
-		Section: section,
-		Slug:    product.Slug,
-		Name:    product.Name,
-		Price:   money(product.Price),
-		Image:   imageURL(ctx, product.Cover()),
-		InStock: product.Stock() > 0,
-		OnOrder: product.OnOrder,
-		Sizes:   product.VisibleSizes(),
+		ID:        product.ID,
+		Section:   section,
+		Condition: product.Condition,
+		Slug:      product.Slug,
+		Name:      product.Name,
+		Price:     money(product.Price),
+		Image:     imageURL(ctx, product.Cover()),
+		InStock:   product.Stock() > 0,
+		OnOrder:   product.OnOrder,
+		Sizes:     product.VisibleSizes(),
 	}
 	if product.Category != nil {
 		card.Category = NewCategory(*product.Category)

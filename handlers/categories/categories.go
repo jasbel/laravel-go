@@ -2,6 +2,7 @@ package categories
 
 import (
 	"context"
+	"net/http"
 
 	"go.laravel.com/db"
 	"go.laravel.com/inertia"
@@ -24,7 +25,7 @@ type CategoryForm struct {
 
 func (f *CategoryForm) Rules() validation.Rules {
 	return validation.For(f,
-		rule.Field(&f.Section, rule.In(models.StoreSection(""), models.SectionApparel, models.SectionToys)).Label("la sección"),
+		rule.Field(&f.Section, rule.In(models.StoreSection(""), models.SectionApparel, models.SectionToys, models.SectionBazar)).Label("la sección"),
 		rule.Field(&f.Name, rules.Required, rules.MaxChars(100), rule.Func(nameIsFree(f.Except))).Label("el nombre"),
 		rule.Field(&f.Slug, rules.MaxChars(100), rules.Slug).Label("el slug"),
 	)
@@ -51,7 +52,14 @@ func nameIsFree(except int64) func(context.Context, validation.Field) error {
 }
 
 func Index(r *web.Request) *web.Response {
-	categories, err := model.Query[models.Category]().Scope(models.MainStoreCategories).WithCount("products").OrderBy("name").Get(r)
+	query := model.Query[models.Category]().Scope(models.MainStoreCategories)
+	if user := models.CurrentUser(r); user != nil {
+		if scoped := user.ScopedMainSection(); scoped != "" {
+			query = query.WhereEq("section", scoped)
+		}
+	}
+
+	categories, err := query.WithCount("products").OrderBy("name").Get(r)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -67,7 +75,14 @@ func Store(r *web.Request) *web.Response {
 
 	section := form.Section
 	if section == "" {
-		section = models.SectionApparel
+		if user := models.CurrentUser(r); user != nil && user.ScopedMainSection() != "" {
+			section = user.ScopedMainSection()
+		} else {
+			section = models.SectionApparel
+		}
+	}
+	if user := models.CurrentUser(r); user != nil && !user.CanAccessSection(section) {
+		return web.Abort(http.StatusForbidden)
 	}
 
 	category := models.Category{Section: section, Name: form.Name, Slug: form.Slug}
@@ -84,6 +99,13 @@ func Update(r *web.Request) *web.Response {
 	category, err := model.Query[models.Category]().Scope(models.MainStoreCategories).FromRoute(r, "category")
 	if err != nil {
 		return web.Fail(err)
+	}
+	catSection := category.Section
+	if catSection == "" {
+		catSection = models.SectionApparel
+	}
+	if user := models.CurrentUser(r); user != nil && !user.CanAccessSection(catSection) {
+		return web.Abort(http.StatusForbidden)
 	}
 
 	form := CategoryForm{Except: category.ID}
@@ -108,6 +130,13 @@ func Destroy(r *web.Request) *web.Response {
 	category, err := model.Query[models.Category]().Scope(models.MainStoreCategories).WithCount("products").FromRoute(r, "category")
 	if err != nil {
 		return web.Fail(err)
+	}
+	catSection := category.Section
+	if catSection == "" {
+		catSection = models.SectionApparel
+	}
+	if user := models.CurrentUser(r); user != nil && !user.CanAccessSection(catSection) {
+		return web.Abort(http.StatusForbidden)
 	}
 
 	if *category.ProductsCount > 0 {

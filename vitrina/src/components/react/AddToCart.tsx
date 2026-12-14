@@ -10,12 +10,14 @@ export default function AddToCart({ product }: { product: Product }) {
     const contents = useCart();
     const variants = useMemo(() => [...product.variants].sort((a, b) => compareSizes(a.size, b.size)), [product.variants]);
     const isToy = product.section === 'toys';
-    // Un juguete de unidad única se compra directo: no hay talla ni modelo que elegir.
-    const single = isToy && variants.length === 1 && variants[0].size === 'Único';
-    // El vocabulario cambia con la sección: una prenda tiene tallas, un juguete tiene modelos.
+    const isBazar = product.section === 'bazar';
+    const isUnit = isToy || isBazar;
+    // Un producto de unidad única se compra directo: no hay talla ni modelo que elegir.
+    const single = isUnit && variants.length === 1 && variants[0].size === 'Único';
+    // El vocabulario cambia con la sección: una prenda tiene tallas, un juguete o artículo de bazar tiene variantes/modelos.
     const word = {
-        size: isToy ? 'modelo' : 'talla',
-        noun: isToy ? 'juguete' : 'prenda',
+        size: isUnit ? 'modelo' : 'talla',
+        noun: isToy ? 'juguete' : isBazar ? 'producto' : 'prenda',
     };
     const [options, setOptions] = useState<Pack[]>(product.packs);
     const [byPack, setByPack] = useState(false);
@@ -35,9 +37,9 @@ export default function AddToCart({ product }: { product: Product }) {
 
     // El mayoreo depende de quién mira: la cuenta viaja en una cookie que esta
     // página no puede leer, así que el navegador pregunta sus paquetes aparte.
-    // Los juguetes no se venden por docena, así que ahí ni se pregunta.
+    // Los juguetes y Bazar USA no se venden por docena, así que ahí ni se pregunta.
     useEffect(() => {
-        if (isToy) {
+        if (isUnit) {
             return;
         }
         let wanted = true;
@@ -49,7 +51,7 @@ export default function AddToCart({ product }: { product: Product }) {
         return () => {
             wanted = false;
         };
-    }, [product.slug, isToy]);
+    }, [product.slug, isUnit]);
 
     const wholesale = options.length > 0;
     const pack = options.find((option) => option.units === units) ?? options[options.length - 1] ?? null;
@@ -82,14 +84,14 @@ export default function AddToCart({ product }: { product: Product }) {
         }
         if (!product.in_stock && product.on_order) {
             return whatsappLink(
-                isToy
+                isUnit
                     ? `Hola, quiero encargar «${product.name}» (${money(product.price)}). ¿Cuándo estaría disponible?${linkSuffix}`
                     : `Hola, quiero encargar «${product.name}» (${money(product.price)}). ¿Qué tallas se pueden confeccionar y en cuánto tiempo?${linkSuffix}`,
             );
         }
         if (!product.in_stock) {
             return whatsappLink(
-                `Hola, vi que «${product.name}» está ${isToy ? 'agotado' : 'agotada'}. ¿Volverá a estar disponible?${linkSuffix}`,
+                `Hola, vi que «${product.name}» está ${isUnit ? 'agotado' : 'agotada'}. ¿Volverá a estar disponible?${linkSuffix}`,
             );
         }
 
@@ -340,7 +342,7 @@ export default function AddToCart({ product }: { product: Product }) {
                     {!single && (
                         <fieldset>
                             <legend className="text-sm font-semibold">
-                                {isToy ? 'Modelo' : 'Talla'}{' '}
+                                {isUnit ? 'Modelo' : 'Talla'}{' '}
                                 {size && (
                                     <span className="font-normal text-ink-soft">
                                         ·{' '}
@@ -385,7 +387,7 @@ export default function AddToCart({ product }: { product: Product }) {
                             </div>
                             {product.in_stock && product.on_order && variants.some((v) => v.stock === 0) && (
                                 <p className="mt-2 text-xs text-ink-soft">
-                                    {isToy
+                                    {isUnit
                                         ? 'Los modelos con borde punteado se consiguen por encargo.'
                                         : 'Las tallas con borde punteado se confeccionan por encargo.'}
                                 </p>
@@ -439,7 +441,7 @@ export default function AddToCart({ product }: { product: Product }) {
                                     </>
                                 ) : (
                                     <>
-                                        {isToy ? 'Conseguimos el modelo' : 'Confeccionamos la talla'}{' '}
+                                        {isUnit ? 'Conseguimos el modelo' : 'Confeccionamos la talla'}{' '}
                                         <strong className="text-ink">{variant?.size}</strong> a pedido ({money(product.price)} c/u).
                                         Escríbenos por WhatsApp y te confirmamos el tiempo de entrega.
                                     </>
@@ -517,7 +519,7 @@ export default function AddToCart({ product }: { product: Product }) {
                                         <>
                                             {single
                                                 ? 'Ya tienes en el carrito todo el stock disponible. '
-                                                : `Ya tienes en el carrito todo el stock de ${isToy ? 'este modelo' : 'la talla'} ${variant.size}. `}
+                                                : `Ya tienes en el carrito todo el stock de ${isUnit ? 'este modelo' : 'la talla'} ${variant.size}. `}
                                             <a href="/carrito" className="inline-flex min-h-11 items-center font-semibold text-thread-dark underline underline-offset-4">
                                                 Ver carrito
                                             </a>
@@ -525,14 +527,14 @@ export default function AddToCart({ product }: { product: Product }) {
                                     ) : (
                                         single
                                             ? 'Está agotado por el momento.'
-                                            : isToy
+                                            : isUnit
                                               ? 'Este modelo está agotado por el momento.'
                                               : 'Esta talla está agotada por el momento.'
                                     )
                                 ) : !product.in_stock ? (
-                                    `Este ${word.noun} está ${isToy ? 'agotado' : 'agotada'} por el momento.`
+                                    `Este ${word.noun} está ${isUnit ? 'agotado' : 'agotada'} por el momento.`
                                 ) : (
-                                    `Elige ${isToy ? 'un modelo' : 'una talla'} para continuar.`
+                                    `Elige ${isUnit ? 'un modelo' : 'una talla'} para continuar.`
                                 )}
                             </p>
                         </>

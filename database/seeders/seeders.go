@@ -19,6 +19,7 @@ var All = []laravel.Seeder{
 	{Name: "prices", Run: prices},
 	{Name: "perfumes", Run: perfumes},
 	{Name: "toys", Run: toys},
+	{Name: "bazar", Run: bazar},
 }
 
 // admin creates the first user of the backoffice, whose password is "password".
@@ -294,6 +295,79 @@ func toys(ctx context.Context) error {
 
 func newToyCategory(ctx context.Context, name string) (models.Category, error) {
 	category := models.Category{Section: models.SectionToys, Name: name}
+
+	return category, model.Create(ctx, &category)
+}
+
+// bazar carga categorías iniciales y productos de ejemplo para Bazar USA
+// cuando la sección todavía está vacía.
+func bazar(ctx context.Context) error {
+	hasCategories, err := model.Query[models.Category]().Scope(models.BazarCategories).Exists(ctx)
+	if err != nil || hasCategories {
+		return err
+	}
+
+	return db.Transaction(ctx, func(ctx context.Context) error {
+		home, err := newBazarCategory(ctx, "Hogar y Cocina")
+		if err != nil {
+			return err
+		}
+		tech, err := newBazarCategory(ctx, "Tecnología")
+		if err != nil {
+			return err
+		}
+		if _, err := newBazarCategory(ctx, "Belleza y Cuidado"); err != nil {
+			return err
+		}
+		if _, err := newBazarCategory(ctx, "Varios"); err != nil {
+			return err
+		}
+
+		for _, item := range []struct {
+			category  models.Category
+			name      string
+			condition string
+			price     string
+			variants  []models.ProductVariant
+		}{
+			{
+				home,
+				"Termo térmico acero inoxidable 900 ml",
+				models.ConditionNew,
+				"120.00",
+				[]models.ProductVariant{{Size: models.SingleVariantSize, Stock: 3}},
+			},
+			{
+				tech,
+				"Audífonos Bluetooth con estuche de carga",
+				models.ConditionOpenBox,
+				"150.00",
+				[]models.ProductVariant{{Size: models.SingleVariantSize, Stock: 1}},
+			},
+		} {
+			cond := item.condition
+			p := models.Product{
+				Section:    models.SectionBazar,
+				CategoryID: item.category.ID,
+				Name:       item.name,
+				Condition:  &cond,
+				Price:      numeric.MustParse(item.price),
+				Active:     true,
+			}
+			if err := model.Create(ctx, &p); err != nil {
+				return err
+			}
+			if err := model.CreateManyRelated(ctx, &p, "variants", item.variants); err != nil {
+				return err
+			}
+		}
+
+		return nil
+	})
+}
+
+func newBazarCategory(ctx context.Context, name string) (models.Category, error) {
+	category := models.Category{Section: models.SectionBazar, Name: name}
 
 	return category, model.Create(ctx, &category)
 }

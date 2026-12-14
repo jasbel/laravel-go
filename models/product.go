@@ -29,6 +29,7 @@ type Product struct {
 	Gender            *string          `json:"gender"`
 	FragranceType     *string          `json:"fragrance_type"`
 	Volume            *string          `json:"volume"`
+	Condition         *string          `json:"condition"`
 	Description       *string          `json:"description"`
 	CatalogPrice      *numeric.Decimal `json:"catalog_price"`
 	Price             numeric.Decimal  `json:"price"`
@@ -68,7 +69,7 @@ func (p *Product) IsDraft() bool {
 // SellsByDozen reporta si el producto tiene un precio de mayoreo, que es lo
 // que habilita la compra por paquetes a los clientes con cuenta.
 func (p *Product) SellsByDozen() bool {
-	return p.Section != SectionToys && p.Section != SectionPerfumes && p.DozenPrice.Sign() > 0
+	return !p.SellsByUnit() && p.Section != SectionPerfumes && p.DozenPrice.Sign() > 0
 }
 
 // ProductSlug returns the slug a product named name may use.
@@ -123,8 +124,12 @@ func Toys(q *model.Builder[Product]) *model.Builder[Product] {
 	return q.WhereEq("section", SectionToys)
 }
 
+func Bazar(q *model.Builder[Product]) *model.Builder[Product] {
+	return q.WhereEq("section", SectionBazar)
+}
+
 func MainStore(q *model.Builder[Product]) *model.Builder[Product] {
-	return q.WhereIn("section", []any{SectionApparel, SectionToys})
+	return q.WhereIn("section", []any{SectionApparel, SectionToys, SectionBazar})
 }
 
 func Perfumes(q *model.Builder[Product]) *model.Builder[Product] {
@@ -135,15 +140,25 @@ func (p *Product) IsToy() bool {
 	return p.Section == SectionToys
 }
 
+func (p *Product) IsBazar() bool {
+	return p.Section == SectionBazar
+}
+
+// SellsByUnit reporta si la sección del producto vende únicamente por unidad
+// (juguetes diminutos y Bazar USA), sin tallas de ropa ni precios por docena.
+func (p *Product) SellsByUnit() bool {
+	return p.Section == SectionToys || p.Section == SectionBazar
+}
+
 func (p *Product) IsPerfume() bool {
 	return p.Section == SectionPerfumes
 }
 
 // HasNamedVariants reporta si el producto ofrece varias opciones o una variante
-// explícita que el cliente deba ver; un juguete con una sola variante "Único"
-// se vende directo por unidad sin selector.
+// explícita que el cliente deba ver; un producto de unidad única con una sola
+// variante "Único" se vende directo sin selector.
 func (p *Product) HasNamedVariants() bool {
-	if !p.IsToy() {
+	if !p.SellsByUnit() {
 		return true
 	}
 	if len(p.Variants) == 0 {

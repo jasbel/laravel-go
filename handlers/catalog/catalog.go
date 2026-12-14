@@ -15,6 +15,7 @@ import (
 type Filters struct {
 	Section   string `json:"section"`
 	Category  string `json:"category"`
+	Condition string `json:"condition"`
 	Query     string `json:"q"`
 	Available string `json:"available"`
 	Sort      string `json:"sort"`
@@ -22,8 +23,9 @@ type Filters struct {
 
 func (f *Filters) Rules() validation.Rules {
 	return validation.For(f,
-		rule.Field(&f.Section, rule.In("", string(models.SectionApparel), string(models.SectionToys))),
+		rule.Field(&f.Section, rule.In("", string(models.SectionApparel), string(models.SectionToys), string(models.SectionBazar))),
 		rule.Field(&f.Category, rule.Max(100)),
+		rule.Field(&f.Condition, rule.In("", models.ConditionNew, models.ConditionOpenBox, models.ConditionUsed)),
 		rule.Field(&f.Query, rule.Max(100)),
 		rule.Field(&f.Available, rule.In("", "stock", "order")),
 		rule.Field(&f.Sort, rule.In("", "newest", "price_asc", "price_desc")),
@@ -33,6 +35,7 @@ func (f *Filters) Rules() validation.Rules {
 type index struct {
 	Categories []storefront.Category    `json:"categories"`
 	Category   *storefront.Category     `json:"category"`
+	Condition  string                   `json:"condition,omitempty"`
 	Query      string                   `json:"query"`
 	Available  string                   `json:"available"`
 	Sort       string                   `json:"sort"`
@@ -56,9 +59,13 @@ func Index(r *web.Request) *web.Response {
 
 	catScope := models.ApparelCategories
 	prodScope := models.Apparel
-	if models.StoreSection(filters.Section) == models.SectionToys {
+	switch models.StoreSection(filters.Section) {
+	case models.SectionToys:
 		catScope = models.ToyCategories
 		prodScope = models.Toys
+	case models.SectionBazar:
+		catScope = models.BazarCategories
+		prodScope = models.Bazar
 	}
 
 	categories, err := model.Query[models.Category]().
@@ -83,6 +90,10 @@ func Index(r *web.Request) *web.Response {
 
 		category = &found
 		products = products.WhereEq("category_id", found.ID)
+	}
+
+	if filters.Condition != "" {
+		products = products.WhereEq("condition", filters.Condition)
 	}
 
 	if filters.Query != "" {
@@ -118,6 +129,7 @@ func Index(r *web.Request) *web.Response {
 	page := index{
 		Categories: []storefront.Category{},
 		Products:   []storefront.ProductCard{},
+		Condition:  filters.Condition,
 		Query:      filters.Query,
 		Available:  filters.Available,
 		Sort:       filters.Sort,

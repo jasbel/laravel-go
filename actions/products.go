@@ -24,6 +24,7 @@ type Size struct {
 type ProductDetails struct {
 	Name        string
 	CategoryID  int64
+	Condition   *string
 	Description *string
 	Price       numeric.Decimal
 	DozenPrice  numeric.Decimal
@@ -49,6 +50,7 @@ func PublishProduct(ctx context.Context, product *models.Product, details Produc
 		product.Name = details.Name
 		product.Slug = slug
 		product.CategoryID = details.CategoryID
+		product.Condition = details.Condition
 		product.Description = details.Description
 		product.Price = details.Price.Round(2)
 		product.DozenPrice = details.DozenPrice.Round(2)

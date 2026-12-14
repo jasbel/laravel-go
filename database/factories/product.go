@@ -16,6 +16,18 @@ var Toy = factory.New(func(fake *factory.Faker) models.Product {
 	return models.Product{Section: models.SectionToys, Name: "Juguete " + fake.Words(2), Price: numeric.MustParse("35.00"), Active: true}
 }).For("category", ToyCategory)
 
+// Bazar es un producto variado de Bazar USA: se vende por unidad con estado.
+var Bazar = factory.New(func(fake *factory.Faker) models.Product {
+	condition := models.ConditionNew
+	return models.Product{
+		Section:   models.SectionBazar,
+		Name:      "Hallazgo " + fake.Words(2),
+		Condition: &condition,
+		Price:     numeric.MustParse("85.00"),
+		Active:    true,
+	}
+}).For("category", BazarCategory)
+
 var Perfume = factory.New(func(fake *factory.Faker) models.Product {
 	brand := "Yanbal"
 	gender := "mujer"

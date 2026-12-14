@@ -132,7 +132,19 @@ func Destroy(r *web.Request) *web.Response {
 }
 
 func withPhotos(r *web.Request) (models.Product, error) {
-	return model.Query[models.Product]().Scope(models.MainStore).WithQuery("images", models.ImagesInOrder).FromRoute(r, "product")
+	product, err := model.Query[models.Product]().Scope(models.MainStore).WithQuery("images", models.ImagesInOrder).FromRoute(r, "product")
+	if err != nil {
+		return product, err
+	}
+	section := product.Section
+	if section == "" {
+		section = models.SectionApparel
+	}
+	if user := models.CurrentUser(r); user != nil && !user.CanAccessSection(section) {
+		return product, web.Errorf(http.StatusForbidden, "No tienes permiso para modificar fotos de esta sección.")
+	}
+
+	return product, nil
 }
 
 func indexOfRoutePhoto(r *web.Request, product models.Product) (int, error) {

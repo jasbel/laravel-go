@@ -34,6 +34,7 @@ func (s *SizeInput) Rules() validation.Rules {
 type Publication struct {
 	Name        string          `json:"name"`
 	CategoryID  int64           `json:"category_id"`
+	Condition   *string         `json:"condition"`
 	Description *string         `json:"description"`
 	Price       numeric.Decimal `json:"price"`
 	DozenPrice  numeric.Decimal `json:"dozen_price"`
@@ -48,6 +49,7 @@ func (f *Publication) Rules() validation.Rules {
 		rule.Field(&f.CategoryID, rules.Required, rule.Message(model.Exists[models.Category](), "Elige una categoría.")).
 			Label("la categoría").
 			Invalid("Elige una categoría."),
+		rule.Field(&f.Condition, rules.OneOf(models.ValidProductConditions...)).Label("el estado"),
 		rule.Field(&f.Description, rules.MaxChars(5000)).Label("la descripción"),
 		rule.Field(&f.Price, rules.Required, rules.AtLeast(1)).Label("el precio").Invalid("Escribe un precio válido, por ejemplo 149.90."),
 		rule.Field(&f.DozenPrice, rules.AtLeast(0)).Label("el precio por docena").Invalid("Escribe un precio válido, por ejemplo 500.00."),
@@ -63,6 +65,13 @@ func Store(r *web.Request) *web.Response {
 	if !draft.IsDraft() {
 		return web.Abortf(http.StatusConflict, "Ese producto ya está publicado.")
 	}
+	draftSection := draft.Section
+	if draftSection == "" {
+		draftSection = models.SectionApparel
+	}
+	if user := models.CurrentUser(r); user != nil && !user.CanAccessSection(draftSection) {
+		return web.Abort(http.StatusForbidden)
+	}
 
 	form, err := r.Validate[Publication]()
 	if err != nil {
@@ -71,10 +80,6 @@ func Store(r *web.Request) *web.Response {
 	category, err := model.Find[models.Category](r, form.CategoryID)
 	if err != nil {
 		return web.Fail(err)
-	}
-	draftSection := draft.Section
-	if draftSection == "" {
-		draftSection = models.SectionApparel
 	}
 	catSection := category.Section
 	if catSection == "" {
@@ -86,18 +91,29 @@ func Store(r *web.Request) *web.Response {
 	if len(draft.Images) == 0 {
 		return web.Invalid("photos", "Saca al menos una foto del producto.")
 	}
-	if invalid := repeatedSizes(form.Sizes, draft.IsToy()); invalid != nil {
+	if invalid := repeatedSizes(form.Sizes, draft.SellsByUnit()); invalid != nil {
 		return web.InvalidErrors(*invalid)
 	}
 
 	dozenPrice := form.DozenPrice
-	if draft.IsToy() {
+	if draft.SellsByUnit() {
 		dozenPrice = numeric.Decimal{}
+	}
+
+	var condition *string
+	if draft.IsBazar() {
+		if form.Condition != nil && *form.Condition != "" {
+			condition = form.Condition
+		} else {
+			defaultCond := models.ConditionNew
+			condition = &defaultCond
+		}
 	}
 
 	details := actions.ProductDetails{
 		Name:        form.Name,
 		CategoryID:  form.CategoryID,
+		Condition:   condition,
 		Description: form.Description,
 		Price:       form.Price,
 		DozenPrice:  dozenPrice,

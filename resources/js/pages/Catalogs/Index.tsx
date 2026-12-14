@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { usePage } from '@inertiajs/react';
 import { Download, Loader2 } from 'lucide-react';
 import AppLayout from '@/layouts/AppLayout';
 import {
@@ -14,12 +15,14 @@ import {
     Thumb,
     type Column,
 } from '@/components/ui';
-import { money, useAsset } from '@/lib/format';
+import { money, productCondition, useAsset } from '@/lib/format';
 import { printableImage } from '@/lib/image';
+import type { MainStoreSection, ProductCondition } from '@/types';
 
 type Item = {
     id: number;
-    section?: 'apparel' | 'toys';
+    section?: MainStoreSection;
+    condition?: ProductCondition | null;
     name: string;
     description: string | null;
     category_id: number;
@@ -36,17 +39,23 @@ type Agreed = { user_id: number; product_id: number; dozen_price: string };
 
 type Props = {
     products: Item[];
-    categories: { id: number; name: string; section?: 'apparel' | 'toys' }[];
+    categories: { id: number; name: string; section?: MainStoreSection }[];
     customers: { id: number; name: string }[];
     prices: Agreed[];
 };
+
+const normalizeSection = (value?: string): MainStoreSection =>
+    value === 'toys' ? 'toys' : value === 'bazar' ? 'bazar' : 'apparel';
 
 /** Cómo va la escritura del PDF, que en datos móviles tarda lo suyo. */
 type Progress = { done: number; total: number };
 
 export default function Index({ products, categories, customers, prices }: Props) {
     const asset = useAsset();
-    const [section, setSection] = useState<'apparel' | 'toys'>('apparel');
+    const { props } = usePage();
+    const scope = props.auth.user?.admin_scope ?? 'all';
+    const lockedSection: MainStoreSection | null = scope === 'bazar' ? 'bazar' : scope === 'toys' ? 'toys' : null;
+    const [section, setSection] = useState<MainStoreSection>(() => lockedSection ?? 'apparel');
     const [wholesale, setWholesale] = useState(false);
     const [customer, setCustomer] = useState(0);
     const [days, setDays] = useState(14);
@@ -55,13 +64,16 @@ export default function Index({ products, categories, customers, prices }: Props
     const [progress, setProgress] = useState<Progress | null>(null);
     const [failed, setFailed] = useState(false);
 
-    const hasToys = useMemo(() => products.some((p) => p.section === 'toys'), [products]);
+    const availableSections = useMemo(() => {
+        const present = new Set(products.map((p) => normalizeSection(p.section)));
+        return (['apparel', 'toys', 'bazar'] as const).filter((s) => present.has(s));
+    }, [products]);
     const inSection = useMemo(
-        () => products.filter((product) => (product.section === 'toys' ? 'toys' : 'apparel') === section),
+        () => products.filter((product) => normalizeSection(product.section) === section),
         [products, section],
     );
     const sectionCategories = useMemo(
-        () => categories.filter((c) => (c.section === 'toys' ? 'toys' : 'apparel') === section),
+        () => categories.filter((c) => normalizeSection(c.section) === section),
         [categories, section],
     );
 
@@ -101,13 +113,13 @@ export default function Index({ products, categories, customers, prices }: Props
 
     const priceOf = (product: Item) => (wholesale ? (agreed.get(product.id) ?? product.dozen_price) : product.price);
 
-    function chooseSection(next: 'apparel' | 'toys') {
+    function chooseSection(next: MainStoreSection) {
         setSection(next);
         setCategory(0);
-        if (next === 'toys') {
+        if (next !== 'apparel') {
             setWholesale(false);
         }
-        const nextProducts = products.filter((p) => (p.section === 'toys' ? 'toys' : 'apparel') === next);
+        const nextProducts = products.filter((p) => normalizeSection(p.section) === next);
         setChosen(nextProducts.filter((p) => p.stock > 0 || p.on_order).map((p) => p.id));
     }
 
@@ -187,10 +199,13 @@ export default function Index({ products, categories, customers, prices }: Props
                     <span className="block truncate text-xs font-normal text-ink-soft">
                         {product.sizes.length > 0
                             ? product.sizes.join(' · ')
-                            : product.section === 'toys'
-                              ? product.stock > 0
-                                  ? 'Unidad única'
-                                  : 'Sin stock'
+                            : product.section === 'toys' || product.section === 'bazar'
+                              ? [
+                                    product.condition ? productCondition[product.condition].label : null,
+                                    product.stock > 0 ? 'Unidad única' : 'Sin stock',
+                                ]
+                                    .filter(Boolean)
+                                    .join(' · ')
                               : 'Sin tallas con stock'}
                     </span>
                 </>
@@ -236,14 +251,15 @@ export default function Index({ products, categories, customers, prices }: Props
 
             <Card className="mb-4">
                 <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                    {hasToys && (
+                    {!lockedSection && availableSections.length > 1 && (
                         <Field label="Sección">
                             <Select
                                 value={section}
-                                onChange={(event) => chooseSection(event.target.value === 'toys' ? 'toys' : 'apparel')}
+                                onChange={(event) => chooseSection(normalizeSection(event.target.value))}
                             >
                                 <option value="apparel">Ropa</option>
-                                <option value="toys">Juguetes</option>
+                                {availableSections.includes('toys') && <option value="toys">Juguetes</option>}
+                                {availableSections.includes('bazar') && <option value="bazar">Bazar USA</option>}
                             </Select>
                         </Field>
                     )}

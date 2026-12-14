@@ -19,14 +19,16 @@ import { Button, Field, Input, Select, Textarea, Thumb } from '@/components/ui';
 import Camera from '@/components/capture/Camera';
 import Chips from '@/components/capture/Chips';
 import { destroy, patchJSON, postJSON, upload } from '@/lib/http';
-import { useAsset, dateTime } from '@/lib/format';
+import { dateTime, PRODUCT_CONDITIONS, useAsset } from '@/lib/format';
 import { shrink } from '@/lib/image';
 import { suggest as suggestedPrice } from '@/lib/prices';
 import type { Stage } from '@/lib/cutout';
 import type {
     Category,
+    MainStoreSection,
     PriceRule,
     Product,
+    ProductCondition,
     ProductPhoto,
     ProductPreset,
     ProductSuggestion,
@@ -35,7 +37,7 @@ import type {
 } from '@/types';
 
 type Props = {
-    section?: 'apparel' | 'toys';
+    section?: MainStoreSection;
     categories: Category[];
     presets: ProductPreset[];
     sizeGroups: SizeGroup[];
@@ -207,10 +209,18 @@ export default function Capture({
     section: initialSection,
 }: Props) {
     const asset = useAsset();
-    const isToy = initialSection === 'toys' || draft?.section === 'toys';
-    // Cada sección guarda sus defaults a parte: lo que se repite cargando ropa
-    // no tiene nada que ver con lo que se repite cargando juguetes.
-    const memory = isToy ? 'capture.toys' : 'capture';
+    const activeSection: MainStoreSection =
+        draft?.section === 'toys' || initialSection === 'toys'
+            ? 'toys'
+            : draft?.section === 'bazar' || initialSection === 'bazar'
+              ? 'bazar'
+              : 'apparel';
+    const isToy = activeSection === 'toys';
+    const isBazar = activeSection === 'bazar';
+    const isUnit = isToy || isBazar;
+    // Cada sección guarda sus defaults aparte: lo que se repite cargando ropa
+    // no tiene nada que ver con juguetes ni con Bazar USA.
+    const memory = activeSection === 'apparel' ? 'capture' : `capture.${activeSection}`;
     const defaultsOf = {
         read: (key: string) => (typeof window === 'undefined' ? null : window.localStorage.getItem(`${memory}.${key}`)),
         write: (key: string, value: string) => window.localStorage.setItem(`${memory}.${key}`, value),
@@ -231,6 +241,7 @@ export default function Capture({
     // etiquetas del producto.
     const [words, setWords] = useState(startingName === '');
     const [description, setDescription] = useState(draft?.description ?? '');
+    const [condition, setCondition] = useState<ProductCondition>(() => draft?.condition ?? 'new');
     const [categoryId, setCategoryId] = useState(() =>
         String(draft?.category_id ?? defaultsOf.read('category') ?? last?.category_id ?? categories[0]?.id ?? ''),
     );
@@ -238,7 +249,7 @@ export default function Capture({
         draft && Number(draft.price) > 0 ? String(Number(draft.price)) : (defaultsOf.read('price') ?? ''),
     );
     const [dozenPrice, setDozenPrice] = useState(() =>
-        isToy
+        isUnit
             ? ''
             : draft && Number(draft.dozen_price) > 0
               ? String(Number(draft.dozen_price))
@@ -299,10 +310,10 @@ export default function Capture({
     // nombre y las tallas, y llena los campos vacíos una vez por regla.
     const suggestion = useMemo(
         () =>
-            isToy
+            isUnit
                 ? null
                 : suggestedPrice(priceRules, sizeGroups, { categoryId, name, sizes: sizes.map((row) => row.size) }),
-        [isToy, priceRules, sizeGroups, categoryId, name, sizes],
+        [isUnit, priceRules, sizeGroups, categoryId, name, sizes],
     );
     const filled = useRef('');
 
@@ -333,13 +344,16 @@ export default function Capture({
             description: description === '' ? null : description,
             category_id: Number(categoryId),
         };
+        if (isBazar) {
+            typed.condition = condition;
+        }
         if (name !== '') {
             typed.name = name;
         }
         if (price !== '') {
             typed.price = price;
         }
-        if (dozenPrice !== '' && !isToy) {
+        if (dozenPrice !== '' && !isUnit) {
             typed.dozen_price = dozenPrice;
         }
 
@@ -348,14 +362,17 @@ export default function Capture({
         }, 1200);
 
         return () => window.clearTimeout(saving);
-    }, [id, name, description, categoryId, price, dozenPrice, isToy]);
+    }, [id, name, description, categoryId, condition, price, dozenPrice, isBazar, isUnit]);
 
     async function ensureDraft(): Promise<number> {
         if (id !== null) {
             return id;
         }
 
-        const created = await postJSON<Product>('/products/drafts');
+        const created = await postJSON<Product>(
+            '/products/drafts',
+            activeSection === 'apparel' ? undefined : { section: activeSection },
+        );
         setId(created.id);
 
         return created.id;
@@ -592,7 +609,10 @@ export default function Capture({
         setDescription(last.description ?? '');
         setCategoryId(String(last.category_id));
         setPrice(last.price);
-        if (isToy) {
+        if (isBazar && last.condition) {
+            setCondition(last.condition);
+        }
+        if (isUnit) {
             setToySingle(singleSaved(last));
             const only = last.variants.find((variant) => variant.size === SINGLE_VARIANT);
             if (only) {
@@ -612,7 +632,7 @@ export default function Capture({
         setSizes(knownSizes(ofVariants(last.variants), catalog));
     }
 
-    /** Las variantes del juguete tal como las pide la publicación. */
+    /** Las variantes del producto por unidad tal como las pide la publicación. */
     function toySizes(): { size: string; stock: number }[] {
         if (toySingle) {
             return [{ size: SINGLE_VARIANT, stock: Number(toyStock) || 0 }];
@@ -630,7 +650,7 @@ export default function Capture({
 
         defaultsOf.write('category', String(categoryId));
         defaultsOf.write('price', price);
-        if (isToy) {
+        if (isUnit) {
             defaultsOf.write('single', toySingle ? '1' : '0');
         } else {
             defaultsOf.write('dozen', dozenPrice);
@@ -644,11 +664,12 @@ export default function Capture({
             {
                 name,
                 category_id: Number(categoryId),
+                ...(isBazar ? { condition } : {}),
                 description: description === '' ? null : description,
                 price,
-                dozen_price: isToy || dozenPrice === '' ? '0' : dozenPrice,
+                dozen_price: isUnit || dozenPrice === '' ? '0' : dozenPrice,
                 active: true,
-                sizes: isToy ? toySizes() : sizes.map((row) => ({ size: row.size, stock: unitsOf(row) })),
+                sizes: isUnit ? toySizes() : sizes.map((row) => ({ size: row.size, stock: unitsOf(row) })),
             },
             {
                 onError: (failed) => setErrors(failed as Record<string, string>),
@@ -657,19 +678,30 @@ export default function Capture({
         );
     }
 
+    const listHref = activeSection === 'apparel' ? '/products' : `/products?section=${activeSection}`;
+    const captureSelfHref =
+        activeSection === 'apparel' ? '/products/capture' : `/products/capture?section=${activeSection}`;
+
     return (
         <div className="grain flex min-h-screen flex-col bg-linen">
-            <Head title={isToy ? 'Agregar juguete · Hilo' : 'Agregar producto · Hilo'} />
+            <Head
+                title={
+                    isToy
+                        ? 'Agregar juguete · Hilo'
+                        : isBazar
+                          ? 'Agregar en Bazar USA · Hilo'
+                          : 'Agregar producto · Hilo'
+                }
+            />
 
             <header className="sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-ink/15 bg-paper px-4 py-3">
-                <Link
-                    href={isToy ? '/products?section=toys' : '/products'}
-                    className="flex items-center gap-1.5 text-sm font-semibold text-ink-soft"
-                >
+                <Link href={listHref} className="flex items-center gap-1.5 text-sm font-semibold text-ink-soft">
                     <X className="size-4" aria-hidden />
                     Salir
                 </Link>
-                <span className="font-display text-lg font-bold">{isToy ? 'Agregar juguete' : 'Agregar producto'}</span>
+                <span className="font-display text-lg font-bold">
+                    {isToy ? 'Agregar juguete' : isBazar ? 'Agregar en Bazar USA' : 'Agregar producto'}
+                </span>
                 {last ? (
                     <button
                         type="button"
@@ -724,7 +756,7 @@ export default function Capture({
                     <p className="border border-ochre/40 bg-ochre/10 px-3 py-2 text-sm text-ink">
                         Sigues con un producto que dejaste a medias.{' '}
                         <Link
-                            href={isToy ? '/products/capture?section=toys' : '/products/capture'}
+                            href={captureSelfHref}
                             className="font-semibold text-thread-dark underline underline-offset-4"
                         >
                             Empezar otro
@@ -762,7 +794,7 @@ export default function Capture({
                             <p className="mt-2 text-xs text-ink-soft">
                                 Y {waitingElsewhere} más sin terminar, en{' '}
                                 <Link
-                                    href={isToy ? '/products?section=toys' : '/products'}
+                                    href={listHref}
                                     className="font-semibold text-thread-dark underline underline-offset-4"
                                 >
                                     Productos
@@ -777,7 +809,9 @@ export default function Capture({
                     <p className="border border-ochre/40 bg-ochre/10 px-3 py-2 text-sm font-semibold text-ochre">
                         {isToy
                             ? 'Primero crea una categoría de juguetes en Categorías, sección Juguetes.'
-                            : 'Primero crea una categoría en el panel.'}
+                            : isBazar
+                              ? 'Primero crea una categoría de Bazar USA en Categorías.'
+                              : 'Primero crea una categoría en el panel.'}
                     </p>
                 )}
 
@@ -799,7 +833,9 @@ export default function Capture({
                             <span className="mt-0.5 block text-xs text-ink-soft">
                                 {isToy
                                     ? 'El juguete queda solo, sin la mesa ni la mano. Pasa dentro del teléfono y la primera vez baja 4,5 MB.'
-                                    : 'La prenda queda sola, sin la pared ni la mesa. Pasa dentro del teléfono y la primera vez baja 4,5 MB.'}
+                                    : isBazar
+                                      ? 'El producto queda solo, sin la mesa ni la mano. Pasa dentro del teléfono y la primera vez baja 4,5 MB.'
+                                      : 'La prenda queda sola, sin la pared ni la mesa. Pasa dentro del teléfono y la primera vez baja 4,5 MB.'}
                             </span>
                         </span>
                     </label>
@@ -952,7 +988,9 @@ export default function Capture({
                                     ? 'Leyendo la foto…'
                                     : isToy
                                       ? 'Auto clásico escala 1:64'
-                                      : 'Camisa de lino blanca'
+                                      : isBazar
+                                        ? 'Termo térmico acero inoxidable 900 ml'
+                                        : 'Camisa de lino blanca'
                             }
                             autoCapitalize="sentences"
                             enterKeyHint="done"
@@ -962,7 +1000,7 @@ export default function Capture({
                     {/* Las palabras solo sirven para armar el nombre a mano: en cuanto hay
                         un nombre quedan plegadas en un enlace, para que no parezcan
                         etiquetas del producto. Tocarlas las mantiene abiertas. */}
-                    {!isToy && (
+                    {!isUnit && (
                         <div className="mt-3">
                             {words ? (
                                 <Chips presets={known} categoryId={categoryId} onPick={addWord} onLearned={remember} />
@@ -1015,7 +1053,9 @@ export default function Capture({
                                     ? 'Leyendo la foto…'
                                     : isToy
                                       ? 'Medidas aproximadas, material, escala…'
-                                      : 'Tela, corte, cómo queda…'
+                                      : isBazar
+                                        ? 'Marca, detalles, accesorios que incluye…'
+                                        : 'Tela, corte, cómo queda…'
                             }
                             autoCapitalize="sentences"
                         />
@@ -1023,7 +1063,9 @@ export default function Capture({
                 </section>
 
                 <section className="border border-ink/15 bg-paper p-4">
-                    <h2 className="mb-3 font-display text-base font-semibold">3. Categoría y precio</h2>
+                    <h2 className="mb-3 font-display text-base font-semibold">
+                        {isBazar ? '3. Categoría, estado y precio' : '3. Categoría y precio'}
+                    </h2>
                     <div className="grid gap-3 sm:grid-cols-2">
                         <Field label="Categoría" error={errors.category_id}>
                             <Select value={categoryId} onChange={(event) => setCategoryId(event.target.value)}>
@@ -1035,12 +1077,14 @@ export default function Capture({
                             </Select>
                         </Field>
                         <Field
-                            label={isToy ? 'Precio por unidad (Bs)' : 'Precio sugerido por unidad (Bs)'}
+                            label={isUnit ? 'Precio por unidad (Bs)' : 'Precio sugerido por unidad (Bs)'}
                             error={errors.price}
                             hint={
                                 isToy
                                     ? 'Lo que paga el cliente por cada juguete.'
-                                    : 'Es una sugerencia: cámbialo si este producto vale otra cosa.'
+                                    : isBazar
+                                      ? 'Lo que paga el cliente por este producto.'
+                                      : 'Es una sugerencia: cámbialo si este producto vale otra cosa.'
                             }
                         >
                             <Input
@@ -1048,11 +1092,35 @@ export default function Capture({
                                 onChange={(event) => setPrice(event.target.value)}
                                 type="text"
                                 inputMode="decimal"
-                                placeholder={isToy ? '35.00' : '70.00'}
+                                placeholder={isToy ? '35.00' : isBazar ? '85.00' : '70.00'}
                                 className="text-lg font-semibold"
                             />
                         </Field>
-                        {!isToy && (
+                        {isBazar && (
+                            <Field label="Estado" error={errors.condition} className="sm:col-span-2">
+                                <div
+                                    className="inline-flex flex-wrap border border-ink/25 bg-paper"
+                                    role="group"
+                                    aria-label="Estado del producto"
+                                >
+                                    {PRODUCT_CONDITIONS.map((option) => (
+                                        <button
+                                            key={option.value}
+                                            type="button"
+                                            onClick={() => setCondition(option.value)}
+                                            aria-pressed={condition === option.value}
+                                            className={`flex min-h-11 items-center gap-1.5 px-3.5 py-2 text-sm font-semibold ${
+                                                condition === option.value ? 'bg-denim text-paper' : 'text-ink-soft'
+                                            }`}
+                                        >
+                                            {condition === option.value && <Check className="size-3.5" aria-hidden />}
+                                            {option.label}
+                                        </button>
+                                    ))}
+                                </div>
+                            </Field>
+                        )}
+                        {!isUnit && (
                             <Field
                                 label="Precio por docena (Bs)"
                                 error={errors.dozen_price}
@@ -1089,12 +1157,13 @@ export default function Capture({
                     )}
                 </section>
 
-                {isToy ? (
+                {isUnit ? (
                     <section className="border border-ink/15 bg-paper p-4">
                         <h2 className="mb-3 font-display text-base font-semibold">4. Stock y variantes</h2>
                         <p className="mb-4 text-xs text-ink-soft">
-                            Un juguete sin modelos ni colores se vende directo por unidad. Si tiene versiones, cada una
-                            lleva su propio stock.
+                            {isBazar
+                                ? 'Un producto sin modelos ni colores se vende directo por unidad. Si tiene versiones, cada una lleva su propio stock.'
+                                : 'Un juguete sin modelos ni colores se vende directo por unidad. Si tiene versiones, cada una lleva su propio stock.'}
                         </p>
                         <div className="mb-4 inline-flex border border-ink/25" role="group" aria-label="Tipo de stock">
                             <button
@@ -1374,7 +1443,9 @@ export default function Capture({
                               ? 'Subiendo fotos…'
                               : isToy
                                 ? 'Publicar en juguetes'
-                                : 'Publicar en la vitrina'}
+                                : isBazar
+                                  ? 'Publicar en Bazar USA'
+                                  : 'Publicar en la vitrina'}
                     </Button>
                 </div>
             </div>

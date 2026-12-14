@@ -37,6 +37,7 @@ type ProductForm struct {
 	Name          string              `json:"name"`
 	Slug          string              `json:"slug"`
 	CategoryID    int64               `json:"category_id"`
+	Condition     *string             `json:"condition"`
 	Description   *string             `json:"description"`
 	Price         numeric.Decimal     `json:"price"`
 	DozenPrice    numeric.Decimal     `json:"dozen_price"`
@@ -49,10 +50,11 @@ type ProductForm struct {
 
 func (f *ProductForm) Rules() validation.Rules {
 	return validation.For(f,
-		rule.Field(&f.Section, rule.In(models.StoreSection(""), models.SectionApparel, models.SectionToys)).Label("la sección"),
+		rule.Field(&f.Section, rule.In(models.StoreSection(""), models.SectionApparel, models.SectionToys, models.SectionBazar)).Label("la sección"),
 		rule.Field(&f.Name, rules.Required, rules.MaxChars(255)).Label("el nombre"),
 		rule.Field(&f.Slug, rules.MaxChars(255), rules.Slug).Label("el slug"),
 		rule.Field(&f.CategoryID, rules.Required, rule.Message(model.Exists[models.Category](), "Elige una categoría.")).Label("la categoría").Invalid("Elige una categoría."),
+		rule.Field(&f.Condition, rules.OneOf(models.ValidProductConditions...)).Label("el estado"),
 		rule.Field(&f.Description, rules.MaxChars(5000)).Label("la descripción"),
 		rule.Field(&f.Price, rules.Required, rules.AtLeast(1)).Label("el precio").Invalid("Escribe un precio válido, por ejemplo 149.90."),
 		rule.Field(&f.DozenPrice, rules.AtLeast(0)).Label("el precio por docena").Invalid("Escribe un precio válido, por ejemplo 500.00."),
@@ -65,18 +67,33 @@ func (f *ProductForm) Rules() validation.Rules {
 }
 
 func Index(r *web.Request) *web.Response {
-	products, err := model.Query[models.Product]().Scope(models.MainStore).Scope(models.WithGallery).Latest("created_at").Get(r)
+	query := model.Query[models.Product]().Scope(models.MainStore).Scope(models.WithGallery)
+	section := requestedSection(r)
+	if user := models.CurrentUser(r); user != nil {
+		if scoped := user.ScopedMainSection(); scoped != "" {
+			query = query.Scope(productSectionScope(scoped))
+			section = scoped
+		}
+	}
+
+	products, err := query.Latest("created_at").Get(r)
 	if err != nil {
 		return web.Fail(err)
 	}
-
-	section := requestedSection(r)
 
 	return inertia.Render("Products/Index", inertia.Props{"products": products, "section": section})
 }
 
 func Create(r *web.Request) *web.Response {
 	section := requestedSection(r)
+	if user := models.CurrentUser(r); user != nil {
+		if scoped := user.ScopedMainSection(); scoped != "" {
+			if section != "" && section != scoped {
+				return web.Abort(http.StatusForbidden)
+			}
+			section = scoped
+		}
+	}
 	if section == "" {
 		section = models.SectionApparel
 	}
@@ -91,15 +108,23 @@ func Store(r *web.Request) *web.Response {
 	}
 	section := form.Section
 	if section == "" {
-		section = models.SectionApparel
+		if user := models.CurrentUser(r); user != nil && user.ScopedMainSection() != "" {
+			section = user.ScopedMainSection()
+		} else {
+			section = models.SectionApparel
+		}
 	}
 	if err := ensureCategoryMatchesSection(r, form.CategoryID, section); err != nil {
 		return web.Fail(err)
 	}
+	if user := models.CurrentUser(r); user != nil && !user.CanAccessSection(section) {
+		return web.Abort(http.StatusForbidden)
+	}
 	if len(form.Images) == 0 {
 		return web.Invalid("images", "Sube al menos una imagen del producto.")
 	}
-	if invalid := repeatedSizes(form.Variants, section == models.SectionToys); invalid != nil {
+	unitOnly := isUnitSection(section)
+	if invalid := repeatedSizes(form.Variants, unitOnly); invalid != nil {
 		return web.InvalidErrors(*invalid)
 	}
 
@@ -109,7 +134,7 @@ func Store(r *web.Request) *web.Response {
 	}
 
 	dozenPrice := form.DozenPrice.Round(2)
-	if section == models.SectionToys {
+	if unitOnly {
 		dozenPrice = numeric.Decimal{}
 	}
 
@@ -118,6 +143,7 @@ func Store(r *web.Request) *web.Response {
 		CategoryID:  form.CategoryID,
 		Name:        form.Name,
 		Slug:        form.Slug,
+		Condition:   normalizeCondition(section, form.Condition),
 		Description: form.Description,
 		Price:       form.Price.Round(2),
 		DozenPrice:  dozenPrice,
@@ -152,9 +178,9 @@ func Edit(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	section := product.Section
-	if section == "" {
-		section = models.SectionApparel
+	section := effectiveSection(product.Section)
+	if user := models.CurrentUser(r); user != nil && !user.CanAccessSection(section) {
+		return web.Abort(http.StatusForbidden)
 	}
 
 	return renderForm(r, &product, section)
@@ -166,18 +192,20 @@ func Update(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
+	section := effectiveSection(product.Section)
+	if user := models.CurrentUser(r); user != nil && !user.CanAccessSection(section) {
+		return web.Abort(http.StatusForbidden)
+	}
+
 	form, err := r.Validate[ProductForm]()
 	if err != nil {
 		return web.Fail(err)
 	}
-	section := product.Section
-	if section == "" {
-		section = models.SectionApparel
-	}
 	if err := ensureCategoryMatchesSection(r, form.CategoryID, section); err != nil {
 		return web.Fail(err)
 	}
-	if invalid := repeatedSizes(form.Variants, section == models.SectionToys); invalid != nil {
+	unitOnly := isUnitSection(section)
+	if invalid := repeatedSizes(form.Variants, unitOnly); invalid != nil {
 		return web.InvalidErrors(*invalid)
 	}
 
@@ -190,13 +218,14 @@ func Update(r *web.Request) *web.Response {
 	placeholderSlug := wasDraft && strings.HasPrefix(product.Slug, "borrador") && (form.Slug == "" || form.Slug == product.Slug)
 
 	dozenPrice := form.DozenPrice.Round(2)
-	if section == models.SectionToys {
+	if unitOnly {
 		dozenPrice = numeric.Decimal{}
 	}
 
 	err = db.Transaction(r, func(ctx context.Context) error {
 		product.CategoryID = form.CategoryID
 		product.Name = form.Name
+		product.Condition = normalizeCondition(section, form.Condition)
 		product.Description = form.Description
 		product.Price = form.Price.Round(2)
 		product.DozenPrice = dozenPrice
@@ -243,6 +272,9 @@ func Destroy(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
+	if user := models.CurrentUser(r); user != nil && !user.CanAccessSection(effectiveSection(product.Section)) {
+		return web.Abort(http.StatusForbidden)
+	}
 
 	if err := model.Delete(r, &product); err != nil {
 		return web.Fail(err)
@@ -257,7 +289,13 @@ func Destroy(r *web.Request) *web.Response {
 }
 
 func renderForm(r *web.Request, product *models.Product, section models.StoreSection) *web.Response {
-	categories, err := model.Query[models.Category]().Scope(models.MainStoreCategories).OrderBy("name").Get(r)
+	catQuery := model.Query[models.Category]().Scope(models.MainStoreCategories)
+	if user := models.CurrentUser(r); user != nil {
+		if scoped := user.ScopedMainSection(); scoped != "" {
+			catQuery = catQuery.Scope(categorySectionScope(scoped))
+		}
+	}
+	categories, err := catQuery.OrderBy("name").Get(r)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -280,8 +318,57 @@ func requestedSection(r *web.Request) models.StoreSection {
 		return models.SectionApparel
 	case models.SectionToys:
 		return models.SectionToys
+	case models.SectionBazar:
+		return models.SectionBazar
 	default:
 		return ""
+	}
+}
+
+func effectiveSection(section models.StoreSection) models.StoreSection {
+	if section == "" {
+		return models.SectionApparel
+	}
+
+	return section
+}
+
+func isUnitSection(section models.StoreSection) bool {
+	return section == models.SectionToys || section == models.SectionBazar
+}
+
+func normalizeCondition(section models.StoreSection, condition *string) *string {
+	if section != models.SectionBazar {
+		return nil
+	}
+	if condition != nil && strings.TrimSpace(*condition) != "" {
+		val := strings.TrimSpace(*condition)
+		return &val
+	}
+	val := models.ConditionNew
+
+	return &val
+}
+
+func productSectionScope(section models.StoreSection) func(*model.Builder[models.Product]) *model.Builder[models.Product] {
+	switch section {
+	case models.SectionToys:
+		return models.Toys
+	case models.SectionBazar:
+		return models.Bazar
+	default:
+		return models.Apparel
+	}
+}
+
+func categorySectionScope(section models.StoreSection) func(*model.Builder[models.Category]) *model.Builder[models.Category] {
+	switch section {
+	case models.SectionToys:
+		return models.ToyCategories
+	case models.SectionBazar:
+		return models.BazarCategories
+	default:
+		return models.ApparelCategories
 	}
 }
 

@@ -18,6 +18,7 @@ import (
 type item struct {
 	ID          int64               `json:"id"`
 	Section     models.StoreSection `json:"section"`
+	Condition   *string             `json:"condition,omitempty"`
 	Name        string              `json:"name"`
 	Description *string             `json:"description"`
 	CategoryID  int64               `json:"category_id"`
@@ -46,17 +47,25 @@ type agreed struct {
 }
 
 func Index(r *web.Request) *web.Response {
-	products, err := model.Query[models.Product]().
+	prodQuery := model.Query[models.Product]().
 		Scope(models.MainStore).
 		Scope(models.OnSale).
-		Scope(models.WithGallery).
-		OrderBy("name").
-		Get(r)
+		Scope(models.WithGallery)
+	catQuery := model.Query[models.Category]().Scope(models.MainStoreCategories)
+
+	if user := models.CurrentUser(r); user != nil {
+		if scoped := user.ScopedMainSection(); scoped != "" {
+			prodQuery = prodQuery.WhereEq("section", scoped)
+			catQuery = catQuery.WhereEq("section", scoped)
+		}
+	}
+
+	products, err := prodQuery.OrderBy("name").Get(r)
 	if err != nil {
 		return web.Fail(err)
 	}
 
-	categories, err := model.Query[models.Category]().Scope(models.MainStoreCategories).OrderBy("name").Get(r)
+	categories, err := catQuery.OrderBy("name").Get(r)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -106,6 +115,7 @@ func newItem(product models.Product) item {
 	view := item{
 		ID:          product.ID,
 		Section:     section,
+		Condition:   product.Condition,
 		Name:        product.Name,
 		Description: product.Description,
 		CategoryID:  product.CategoryID,

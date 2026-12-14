@@ -8,12 +8,15 @@ export type Category = {
     products_count?: number;
 };
 
-/** Las líneas de la tienda: la ropa y los juguetes diminutos comparten sitio. */
-export type StoreSection = 'apparel' | 'toys' | 'perfumes';
+/** Las líneas de la tienda: ropa, juguetes diminutos y Bazar USA comparten carrito y checkout. */
+export type StoreSection = 'apparel' | 'toys' | 'bazar' | 'perfumes';
+
+export type ProductCondition = 'new' | 'open_box' | 'used';
 
 export type ProductCard = {
     id: number;
     section?: StoreSection;
+    condition?: ProductCondition | null;
     slug: string;
     name: string;
     price: string;
@@ -43,6 +46,7 @@ export type Product = ProductCard & {
 export type Catalog = {
     categories: Category[];
     category: Category | null;
+    condition?: string;
     query: string;
     available?: string;
     sort?: string;

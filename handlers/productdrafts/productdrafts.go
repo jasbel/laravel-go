@@ -27,6 +27,7 @@ import (
 type DraftForm struct {
 	Name        validation.Sometimes[string]          `json:"name"`
 	CategoryID  validation.Sometimes[int64]           `json:"category_id"`
+	Condition   validation.Sometimes[*string]         `json:"condition"`
 	Description validation.Sometimes[*string]         `json:"description"`
 	Price       validation.Sometimes[numeric.Decimal] `json:"price"`
 	DozenPrice  validation.Sometimes[numeric.Decimal] `json:"dozen_price"`
@@ -38,6 +39,7 @@ func (f *DraftForm) Rules() validation.Rules {
 		rule.Field(&f.CategoryID, rule.Message(model.Exists[models.Category](), "Elige una categoría.")).
 			Label("la categoría").
 			Invalid("Elige una categoría."),
+		rule.Field(&f.Condition, rules.OneOf(models.ValidProductConditions...)).Label("el estado"),
 		rule.Field(&f.Description, rules.MaxChars(5000)).Label("la descripción"),
 		rule.Field(&f.Price, rules.AtLeast(0)).Label("el precio").Invalid("Escribe un precio válido, por ejemplo 149.90."),
 		rule.Field(&f.DozenPrice, rules.AtLeast(0)).Label("el precio por docena").Invalid("Escribe un precio válido, por ejemplo 500.00."),
@@ -54,7 +56,7 @@ type ResumeQuery struct {
 func (f *ResumeQuery) Rules() validation.Rules {
 	return validation.For(f,
 		rule.Field(&f.Product, rule.DigitsBetween(1, 18)),
-		rule.Field(&f.Section, rule.In("", string(models.SectionApparel), string(models.SectionToys))),
+		rule.Field(&f.Section, rule.In("", string(models.SectionApparel), string(models.SectionToys), string(models.SectionBazar))),
 	)
 }
 
@@ -64,7 +66,7 @@ type StartDraftForm struct {
 
 func (f *StartDraftForm) Rules() validation.Rules {
 	return validation.For(f,
-		rule.Field(&f.Section, rule.In(models.StoreSection(""), models.SectionApparel, models.SectionToys)).Label("la sección"),
+		rule.Field(&f.Section, rule.In(models.StoreSection(""), models.SectionApparel, models.SectionToys, models.SectionBazar)).Label("la sección"),
 	)
 }
 
@@ -88,6 +90,9 @@ func Create(r *web.Request) *web.Response {
 		if section == "" {
 			section = models.SectionApparel
 		}
+		if user := models.CurrentUser(r); user != nil && !user.CanAccessSection(section) {
+			return web.Abort(http.StatusForbidden)
+		}
 		props, err := captureProps(r, section)
 		if err != nil {
 			return web.Fail(err)
@@ -97,9 +102,17 @@ func Create(r *web.Request) *web.Response {
 		return inertia.Render("Products/Capture", props)
 	}
 
-	section := models.SectionApparel
-	if models.StoreSection(query.Section) == models.SectionToys {
-		section = models.SectionToys
+	section := models.StoreSection(query.Section)
+	if user := models.CurrentUser(r); user != nil {
+		if scoped := user.ScopedMainSection(); scoped != "" {
+			if section != "" && section != scoped {
+				return web.Abort(http.StatusForbidden)
+			}
+			section = scoped
+		}
+	}
+	if section == "" {
+		section = models.SectionApparel
 	}
 
 	props, err := captureProps(r, section)
@@ -184,15 +197,23 @@ func captureProps(r *web.Request, section models.StoreSection) (inertia.Props, e
 }
 
 func Store(r *web.Request) *web.Response {
-	section := models.SectionApparel
+	var section models.StoreSection
 	if r.ContentLength > 0 {
 		form, err := r.Validate[StartDraftForm]()
 		if err != nil {
 			return web.Fail(err)
 		}
-		if form.Section == models.SectionToys {
-			section = models.SectionToys
+		section = form.Section
+	}
+	if section == "" {
+		if user := models.CurrentUser(r); user != nil && user.ScopedMainSection() != "" {
+			section = user.ScopedMainSection()
+		} else {
+			section = models.SectionApparel
 		}
+	}
+	if user := models.CurrentUser(r); user != nil && !user.CanAccessSection(section) {
+		return web.Abort(http.StatusForbidden)
 	}
 
 	category, err := startingCategory(r, section)
@@ -200,16 +221,26 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 	if category == nil {
-		if section == models.SectionToys {
+		switch section {
+		case models.SectionToys:
 			return web.Abortf(http.StatusConflict, "Crea una categoría de juguetes antes de agregar productos.")
+		case models.SectionBazar:
+			return web.Abortf(http.StatusConflict, "Crea una categoría de Bazar USA antes de agregar productos.")
+		default:
+			return web.Abortf(http.StatusConflict, "Crea una categoría antes de agregar productos.")
 		}
+	}
 
-		return web.Abortf(http.StatusConflict, "Crea una categoría antes de agregar productos.")
+	var condition *string
+	if section == models.SectionBazar {
+		defaultCond := models.ConditionNew
+		condition = &defaultCond
 	}
 
 	draft := models.Product{
 		Section:    section,
 		CategoryID: *category,
+		Condition:  condition,
 		Name:       "Borrador",
 		Price:      numeric.MustParse("0"),
 		Status:     models.ProductDraft,
@@ -255,10 +286,13 @@ func Update(r *web.Request) *web.Response {
 		"category_id": form.CategoryID,
 		"description": form.Description,
 	}
+	if cond, sent := form.Condition.Get(); sent && draft.IsBazar() {
+		values["condition"] = cond
+	}
 	if price, sent := form.Price.Get(); sent {
 		values["price"] = price.Round(2)
 	}
-	if dozen, sent := form.DozenPrice.Get(); sent && !draft.IsToy() {
+	if dozen, sent := form.DozenPrice.Get(); sent && !draft.SellsByUnit() {
 		values["dozen_price"] = dozen.Round(2)
 	}
 
@@ -293,6 +327,13 @@ func fromRoute(r *web.Request) (models.Product, error) {
 	}
 	if !draft.IsDraft() {
 		return draft, web.Errorf(http.StatusNotFound, "Ese producto ya está publicado.")
+	}
+	section := draft.Section
+	if section == "" {
+		section = models.SectionApparel
+	}
+	if user := models.CurrentUser(r); user != nil && !user.CanAccessSection(section) {
+		return draft, web.Errorf(http.StatusForbidden, "No tienes permiso para modificar este borrador.")
 	}
 
 	return draft, nil
@@ -336,17 +377,23 @@ func lastPublished(ctx context.Context, section models.StoreSection) (*models.Pr
 }
 
 func sectionScope(section models.StoreSection) func(*model.Builder[models.Product]) *model.Builder[models.Product] {
-	if section == models.SectionToys {
+	switch section {
+	case models.SectionToys:
 		return models.Toys
+	case models.SectionBazar:
+		return models.Bazar
+	default:
+		return models.Apparel
 	}
-
-	return models.Apparel
 }
 
 func categoryScope(section models.StoreSection) func(*model.Builder[models.Category]) *model.Builder[models.Category] {
-	if section == models.SectionToys {
+	switch section {
+	case models.SectionToys:
 		return models.ToyCategories
+	case models.SectionBazar:
+		return models.BazarCategories
+	default:
+		return models.ApparelCategories
 	}
-
-	return models.ApparelCategories
 }
