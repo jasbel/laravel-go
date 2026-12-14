@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"time"
 
+	"go.laravel.com/model"
 	"go.laravel.com/numeric"
 )
 
@@ -161,6 +162,12 @@ func (o *Order) IsDelivered() bool {
 
 func (o *Order) IsPerfumeOrder() bool {
 	return o.Section == SectionPerfumes
+}
+
+// MainStoreOrders son los pedidos de la tienda principal, que son los de la
+// ropa y los de los juguetes. Van juntos porque se cobran y se entregan igual.
+func MainStoreOrders(q *model.Builder[Order]) *model.Builder[Order] {
+	return q.WhereIn("section", []any{SectionApparel, SectionToys})
 }
 
 func (o *Order) IsOnDelivery() bool {

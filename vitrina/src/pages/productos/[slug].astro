@@ -23,6 +23,11 @@ try {
 }
 
 const related = catalog.products.filter((item) => item.category.slug === product.category.slug && item.id !== product.id).slice(0, 4);
+
+// Un juguete se abre en /juguetes; quien llegue aquí por un enlace viejo va a su sitio.
+if (product.section === 'toys') {
+    return Astro.redirect(`/juguetes/${product.slug}`, 301);
+}
 ---
 
 <Base title={product.name} description={product.description ?? `${product.name} de ${product.category.name}. Paga con QR.`} categories={catalog.categories}>

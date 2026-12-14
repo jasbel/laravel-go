@@ -1,11 +1,23 @@
 ---
 import Base from '../layouts/Base.astro';
 import Checkout from '../components/react/Checkout';
-import { cities, deliveryOptions } from '../lib/api';
+import PerfumeCheckout from '../components/react/PerfumeCheckout';
+import { cities, deliveryOptions, perfumeConfig } from '../lib/api';
 
-const [offered, options] = await Promise.all([cities(), deliveryOptions()]);
+const isPerfumes = Astro.url.searchParams.get('seccion') === 'perfumes';
+const agreementCode = Astro.url.searchParams.get('acuerdo') ?? '';
+
+const [offered, options, perfumesCfg] = isPerfumes
+    ? [[], [], await perfumeConfig()]
+    : [...(await Promise.all([cities(), deliveryOptions()])), null];
 ---
 
-<Base title="Finalizar compra">
-    <Checkout cities={offered} deliveryOptions={options} client:load />
+<Base title={isPerfumes ? 'Confirmar perfumes' : 'Finalizar compra'}>
+    {
+        isPerfumes && perfumesCfg ? (
+            <PerfumeCheckout config={perfumesCfg} initialAgreementCode={agreementCode} client:load />
+        ) : (
+            <Checkout cities={offered} deliveryOptions={options} client:load />
+        )
+    }
 </Base>

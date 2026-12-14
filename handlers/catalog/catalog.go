@@ -13,6 +13,7 @@ import (
 )
 
 type Filters struct {
+	Section   string `json:"section"`
 	Category  string `json:"category"`
 	Query     string `json:"q"`
 	Available string `json:"available"`
@@ -21,6 +22,7 @@ type Filters struct {
 
 func (f *Filters) Rules() validation.Rules {
 	return validation.For(f,
+		rule.Field(&f.Section, rule.In("", string(models.SectionApparel), string(models.SectionToys))),
 		rule.Field(&f.Category, rule.Max(100)),
 		rule.Field(&f.Query, rule.Max(100)),
 		rule.Field(&f.Available, rule.In("", "stock", "order")),
@@ -52,10 +54,17 @@ func Index(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
+	catScope := models.ApparelCategories
+	prodScope := models.Apparel
+	if models.StoreSection(filters.Section) == models.SectionToys {
+		catScope = models.ToyCategories
+		prodScope = models.Toys
+	}
+
 	categories, err := model.Query[models.Category]().
-		Scope(models.ApparelCategories).
+		Scope(catScope).
 		WithCountQuery("products", func(q *model.Builder[models.Product]) *model.Builder[models.Product] {
-			return q.Scope(models.Apparel).Scope(models.OnSale)
+			return q.Scope(prodScope).Scope(models.OnSale)
 		}).
 		OrderBy("name").
 		Get(r)
@@ -63,11 +72,11 @@ func Index(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	products := model.Query[models.Product]().Scope(models.Apparel).Scope(models.OnSale).Scope(models.WithGallery)
+	products := model.Query[models.Product]().Scope(prodScope).Scope(models.OnSale).Scope(models.WithGallery)
 
 	var category *models.Category
 	if filters.Category != "" {
-		found, err := model.Query[models.Category]().Scope(models.ApparelCategories).WhereEq("slug", filters.Category).First(r)
+		found, err := model.Query[models.Category]().Scope(catScope).WhereEq("slug", filters.Category).First(r)
 		if err != nil {
 			return web.Fail(err)
 		}
@@ -134,7 +143,7 @@ func Index(r *web.Request) *web.Response {
 
 func Show(r *web.Request) *web.Response {
 	product, err := model.Query[models.Product]().
-		Scope(models.Apparel).
+		Scope(models.MainStore).
 		Scope(models.OnSale).
 		Scope(models.WithGallery).
 		FromRoute(r, "product")

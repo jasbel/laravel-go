@@ -1,21 +1,23 @@
 package models
 
-// StoreSection separa las dos líneas del negocio dentro de la misma aplicación:
-// la tienda textil (Hilo) y la sección de perfumería (Yanbal y otras marcas).
+// StoreSection separa las líneas del negocio dentro de la misma aplicación:
+// la tienda textil (Hilo), los juguetes diminutos y la sección de perfumería.
 type StoreSection string
 
 const (
 	SectionApparel  StoreSection = "apparel"
+	SectionToys     StoreSection = "toys"
 	SectionPerfumes StoreSection = "perfumes"
 )
 
 const (
 	AdminScopeAll      = "all"
 	AdminScopeApparel  = "apparel"
+	AdminScopeToys     = "toys"
 	AdminScopePerfumes = "perfumes"
 )
 
-var ValidAdminScopes = []string{AdminScopeAll, AdminScopeApparel, AdminScopePerfumes}
+var ValidAdminScopes = []string{AdminScopeAll, AdminScopeApparel, AdminScopeToys, AdminScopePerfumes}
 
 // Catálogos de referencia sugeridos para la carga rápida de perfumes.
 var PerfumeBrands = []string{

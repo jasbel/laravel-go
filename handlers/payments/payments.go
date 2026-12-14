@@ -38,7 +38,7 @@ func Index(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	apparelOrders := model.Query[models.Order]().WhereEq("section", models.SectionApparel).Select("id")
+	apparelOrders := model.Query[models.Order]().Scope(models.MainStoreOrders).Select("id")
 	payments, err := model.Query[models.Payment]().
 		WhereEq("status", filters.Status).
 		WhereIn("order_id", apparelOrders).

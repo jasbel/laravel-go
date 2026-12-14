@@ -1,15 +1,19 @@
 import { ApiError } from './errors';
 import type {
     Account,
+    AgreementView,
     CheckoutInput,
     Debt,
     DeliveryOption,
     FoundOrder,
+    OfferInput,
     Order,
     OrderCard,
     Pack,
     Payment,
     PaymentInstruction,
+    PerfumeCheckoutInput,
+    PerfumeConfig,
     PlacedOrder,
     ProfileInput,
     RegisterInput,
@@ -68,6 +72,22 @@ export function packs(slug: string): Promise<{ packs: Pack[] }> {
 
 export function placeOrder(input: CheckoutInput): Promise<PlacedOrder> {
     return call<PlacedOrder>('/api/orders', { method: 'POST', body: JSON.stringify(input) });
+}
+
+export function fetchPerfumeConfig(): Promise<PerfumeConfig> {
+    return call<PerfumeConfig>('/api/perfumes/config');
+}
+
+export function submitPerfumeOffer(input: OfferInput): Promise<AgreementView> {
+    return call<AgreementView>('/api/perfumes/offers', { method: 'POST', body: JSON.stringify(input) });
+}
+
+export function lookupAgreement(key: string): Promise<AgreementView> {
+    return call<AgreementView>(`/api/perfumes/agreements/${encodeURIComponent(key.trim())}`);
+}
+
+export function placePerfumeOrder(input: PerfumeCheckoutInput): Promise<PlacedOrder> {
+    return call<PlacedOrder>('/api/perfumes/orders', { method: 'POST', body: JSON.stringify(input) });
 }
 
 /**

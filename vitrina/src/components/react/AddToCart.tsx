@@ -9,6 +9,14 @@ import type { Pack, Product } from '../../lib/types';
 export default function AddToCart({ product }: { product: Product }) {
     const contents = useCart();
     const variants = useMemo(() => [...product.variants].sort((a, b) => compareSizes(a.size, b.size)), [product.variants]);
+    const isToy = product.section === 'toys';
+    // Un juguete de unidad única se compra directo: no hay talla ni modelo que elegir.
+    const single = isToy && variants.length === 1 && variants[0].size === 'Único';
+    // El vocabulario cambia con la sección: una prenda tiene tallas, un juguete tiene modelos.
+    const word = {
+        size: isToy ? 'modelo' : 'talla',
+        noun: isToy ? 'juguete' : 'prenda',
+    };
     const [options, setOptions] = useState<Pack[]>(product.packs);
     const [byPack, setByPack] = useState(false);
     const [size, setSize] = useState(
@@ -27,7 +35,11 @@ export default function AddToCart({ product }: { product: Product }) {
 
     // El mayoreo depende de quién mira: la cuenta viaja en una cookie que esta
     // página no puede leer, así que el navegador pregunta sus paquetes aparte.
+    // Los juguetes no se venden por docena, así que ahí ni se pregunta.
     useEffect(() => {
+        if (isToy) {
+            return;
+        }
         let wanted = true;
 
         askPacks(product.slug)
@@ -37,7 +49,7 @@ export default function AddToCart({ product }: { product: Product }) {
         return () => {
             wanted = false;
         };
-    }, [product.slug]);
+    }, [product.slug, isToy]);
 
     const wholesale = options.length > 0;
     const pack = options.find((option) => option.units === units) ?? options[options.length - 1] ?? null;
@@ -52,28 +64,32 @@ export default function AddToCart({ product }: { product: Product }) {
     const missing = (pack?.units ?? 0) - chosen;
 
     const linkSuffix = here ? ` (${here})` : '';
+    /** Cómo se nombra la variante elegida en un mensaje: nada cuando es única. */
+    const sizeText = variant && !single ? ` ${word.size} ${variant.size}` : '';
 
     const unitWhatsapp = (() => {
         if (isVariantOnOrder && variant) {
             const countText = `${wanted} ${wanted === 1 ? 'unidad' : 'unidades'}`;
             return whatsappLink(
-                `Hola, quiero encargar «${product.name}» en talla ${variant.size} (${countText}, ${money(product.price)} c/u). ¿Para cuándo estaría lista?${linkSuffix}`,
+                `Hola, quiero encargar «${product.name}»${sizeText} (${countText}, ${money(product.price)} c/u). ¿Para cuándo estaría listo?${linkSuffix}`,
             );
         }
         if (variant && available > 0) {
             const countText = `${wanted} ${wanted === 1 ? 'unidad' : 'unidades'}`;
             return whatsappLink(
-                `Hola, quiero consultar por «${product.name}» talla ${variant.size} (${countText}, ${money(product.price)} c/u).${linkSuffix}`,
+                `Hola, quiero consultar por «${product.name}»${sizeText} (${countText}, ${money(product.price)} c/u).${linkSuffix}`,
             );
         }
         if (!product.in_stock && product.on_order) {
             return whatsappLink(
-                `Hola, quiero encargar «${product.name}» (${money(product.price)}). ¿Qué tallas se pueden confeccionar y en cuánto tiempo?${linkSuffix}`,
+                isToy
+                    ? `Hola, quiero encargar «${product.name}» (${money(product.price)}). ¿Cuándo estaría disponible?${linkSuffix}`
+                    : `Hola, quiero encargar «${product.name}» (${money(product.price)}). ¿Qué tallas se pueden confeccionar y en cuánto tiempo?${linkSuffix}`,
             );
         }
         if (!product.in_stock) {
             return whatsappLink(
-                `Hola, vi que «${product.name}» está agotada. ¿Volverá a estar disponible?${linkSuffix}`,
+                `Hola, vi que «${product.name}» está ${isToy ? 'agotado' : 'agotada'}. ¿Volverá a estar disponible?${linkSuffix}`,
             );
         }
 
@@ -112,8 +128,9 @@ export default function AddToCart({ product }: { product: Product }) {
                 productId: product.id,
                 slug: product.slug,
                 name: product.name,
+                section: product.section,
                 kind: product.category.slug,
-                size: variant.size,
+                size: single ? '' : variant.size,
                 price: product.price,
                 image: product.images[0]?.url ?? null,
                 stock: variant.stock,
@@ -122,7 +139,10 @@ export default function AddToCart({ product }: { product: Product }) {
         );
 
         const unitsText = wanted === 1 ? '1 unidad' : `${wanted} unidades`;
-        announce('Agregado', `Agregaste ${unitsText} talla ${variant.size} al carrito.`);
+        announce(
+            'Agregado',
+            single ? `Agregaste ${unitsText} al carrito.` : `Agregaste ${unitsText} ${word.size} ${variant.size} al carrito.`,
+        );
     }
 
     function addPack() {
@@ -317,57 +337,61 @@ export default function AddToCart({ product }: { product: Product }) {
                 </>
             ) : (
                 <>
-                    <fieldset>
-                        <legend className="text-sm font-semibold">
-                            Talla{' '}
-                            {size && (
-                                <span className="font-normal text-ink-soft">
-                                    ·{' '}
-                                    {available > 0
-                                        ? `${available} disponible${available === 1 ? '' : 's'}`
-                                        : isVariantOnOrder
-                                          ? 'por encargo'
-                                          : 'agotada'}
-                                </span>
-                            )}
-                        </legend>
-                        <div className="mt-2 flex flex-wrap gap-2">
-                            {variants.map((item) => {
-                                const stock = left(contents, item.id, item.stock);
-                                const orderable = stock === 0 && item.stock === 0 && product.on_order;
-                                const selected = item.size === size;
+                    {!single && (
+                        <fieldset>
+                            <legend className="text-sm font-semibold">
+                                {isToy ? 'Modelo' : 'Talla'}{' '}
+                                {size && (
+                                    <span className="font-normal text-ink-soft">
+                                        ·{' '}
+                                        {available > 0
+                                            ? `${available} disponible${available === 1 ? '' : 's'}`
+                                            : isVariantOnOrder
+                                              ? 'por encargo'
+                                              : 'agotada'}
+                                    </span>
+                                )}
+                            </legend>
+                            <div className="mt-2 flex flex-wrap gap-2">
+                                {variants.map((item) => {
+                                    const stock = left(contents, item.id, item.stock);
+                                    const orderable = stock === 0 && item.stock === 0 && product.on_order;
+                                    const selected = item.size === size;
 
-                                return (
-                                    <button
-                                        key={item.id}
-                                        type="button"
-                                        onClick={() => {
-                                            setSize(item.size);
-                                            setQuantity(1);
-                                        }}
-                                        disabled={stock === 0 && !orderable}
-                                        aria-pressed={selected}
-                                        className={`flex h-12 min-w-12 items-center justify-center border px-3 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:text-ink-soft/45 disabled:line-through ${
-                                            selected
-                                                ? orderable
-                                                    ? 'border-ochre bg-ochre text-paper'
-                                                    : 'border-denim bg-denim text-paper'
-                                                : orderable
-                                                  ? 'border-dashed border-ochre/70 text-ink hover:border-ochre hover:bg-ochre/10'
-                                                  : 'border-ink/25 hover:border-ink'
-                                        }`}
-                                    >
-                                        {item.size}
-                                    </button>
-                                );
-                            })}
-                        </div>
-                        {product.in_stock && product.on_order && variants.some((v) => v.stock === 0) && (
-                            <p className="mt-2 text-xs text-ink-soft">
-                                Las tallas con borde punteado se confeccionan por encargo.
-                            </p>
-                        )}
-                    </fieldset>
+                                    return (
+                                        <button
+                                            key={item.id}
+                                            type="button"
+                                            onClick={() => {
+                                                setSize(item.size);
+                                                setQuantity(1);
+                                            }}
+                                            disabled={stock === 0 && !orderable}
+                                            aria-pressed={selected}
+                                            className={`flex h-12 min-w-12 items-center justify-center border px-3 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:text-ink-soft/45 disabled:line-through ${
+                                                selected
+                                                    ? orderable
+                                                        ? 'border-ochre bg-ochre text-paper'
+                                                        : 'border-denim bg-denim text-paper'
+                                                    : orderable
+                                                      ? 'border-dashed border-ochre/70 text-ink hover:border-ochre hover:bg-ochre/10'
+                                                      : 'border-ink/25 hover:border-ink'
+                                            }`}
+                                        >
+                                            {item.size}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                            {product.in_stock && product.on_order && variants.some((v) => v.stock === 0) && (
+                                <p className="mt-2 text-xs text-ink-soft">
+                                    {isToy
+                                        ? 'Los modelos con borde punteado se consiguen por encargo.'
+                                        : 'Las tallas con borde punteado se confeccionan por encargo.'}
+                                </p>
+                            )}
+                        </fieldset>
+                    )}
 
                     {isVariantOnOrder ? (
                         <div className="space-y-3">
@@ -408,8 +432,18 @@ export default function AddToCart({ product }: { product: Product }) {
                                 )}
                             </div>
                             <p className="text-sm text-ink-soft">
-                                Confeccionamos la talla <strong className="text-ink">{variant?.size}</strong> a pedido ({money(product.price)} c/u).
-                                Escríbenos por WhatsApp y te confirmamos el tiempo de entrega.
+                                {single ? (
+                                    <>
+                                        Lo conseguimos por encargo ({money(product.price)} c/u). Escríbenos por WhatsApp y
+                                        te confirmamos el tiempo de entrega.
+                                    </>
+                                ) : (
+                                    <>
+                                        {isToy ? 'Conseguimos el modelo' : 'Confeccionamos la talla'}{' '}
+                                        <strong className="text-ink">{variant?.size}</strong> a pedido ({money(product.price)} c/u).
+                                        Escríbenos por WhatsApp y te confirmamos el tiempo de entrega.
+                                    </>
+                                )}
                             </p>
                         </div>
                     ) : (
@@ -474,21 +508,31 @@ export default function AddToCart({ product }: { product: Product }) {
                             <p className="text-sm text-ink-soft">
                                 {variant ? (
                                     available > 0 ? (
-                                        `Llevas ${money(product.price)} por unidad talla ${variant.size}.`
+                                        single ? (
+                                            `Llevas ${money(product.price)} por unidad.`
+                                        ) : (
+                                            `Llevas ${money(product.price)} por unidad ${word.size} ${variant.size}.`
+                                        )
                                     ) : allInCart ? (
                                         <>
-                                            Ya tienes en el carrito todo el stock de la talla {variant.size}.{' '}
+                                            {single
+                                                ? 'Ya tienes en el carrito todo el stock disponible. '
+                                                : `Ya tienes en el carrito todo el stock de ${isToy ? 'este modelo' : 'la talla'} ${variant.size}. `}
                                             <a href="/carrito" className="inline-flex min-h-11 items-center font-semibold text-thread-dark underline underline-offset-4">
                                                 Ver carrito
                                             </a>
                                         </>
                                     ) : (
-                                        'Esta talla está agotada por el momento.'
+                                        single
+                                            ? 'Está agotado por el momento.'
+                                            : isToy
+                                              ? 'Este modelo está agotado por el momento.'
+                                              : 'Esta talla está agotada por el momento.'
                                     )
                                 ) : !product.in_stock ? (
-                                    'Esta prenda está agotada por el momento.'
+                                    `Este ${word.noun} está ${isToy ? 'agotado' : 'agotada'} por el momento.`
                                 ) : (
-                                    'Elige una talla para continuar.'
+                                    `Elige ${isToy ? 'un modelo' : 'una talla'} para continuar.`
                                 )}
                             </p>
                         </>

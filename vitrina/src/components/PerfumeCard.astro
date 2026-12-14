@@ -1,0 +1,85 @@
+---
+import Placeholder from './Placeholder.astro';
+import { asset, money } from '../lib/format';
+import type { PerfumeCard as PerfumeCardType } from '../lib/types';
+
+type Props = {
+    product: PerfumeCardType;
+    index?: number;
+    headingTag?: 'h2' | 'h3';
+    eager?: boolean;
+};
+
+const { product, index = 0, headingTag = 'h3', eager = false } = Astro.props;
+const Heading = headingTag;
+
+const hasSavings = Boolean(product.catalog_price && Number(product.catalog_price) > Number(product.price));
+const savings = hasSavings ? Number(product.catalog_price) - Number(product.price) : 0;
+const genderLabels: Record<string, string> = { mujer: 'Mujer', hombre: 'Hombre', unisex: 'Unisex' };
+---
+
+<a href={`/perfumes/${product.slug}`} class="group reveal block" style={`--i: ${index}`}>
+    <div class="card-soft overflow-hidden">
+        <div transition:name={`perfume-${product.slug}`} class="relative aspect-[4/5] overflow-hidden bg-linen sm:aspect-[3/4]">
+            {
+                product.image ? (
+                    <img
+                        src={asset(product.image)}
+                        alt={product.name}
+                        loading={eager ? 'eager' : 'lazy'}
+                        fetchpriority={eager && index === 0 ? 'high' : undefined}
+                        decoding="async"
+                        class="h-full w-full object-cover transition-transform duration-700 group-hover:scale-110"
+                    />
+                ) : (
+                    <Placeholder name={product.name} kind="perfumes" />
+                )
+            }
+            {
+                product.brand && (
+                    <span class="tag absolute top-3 left-3 rounded-full border-ink/20 bg-paper/95 text-ink">
+                        {product.brand}
+                    </span>
+                )
+            }
+            {
+                !product.in_stock && product.on_order ? (
+                    <span class="tag absolute top-3 right-3 rounded-full border-ochre bg-ochre text-paper">
+                        Bajo pedido
+                    </span>
+                ) : (
+                    !product.in_stock && (
+                        <span class="tag absolute top-3 right-3 rounded-full bg-paper text-ink-soft">
+                            Agotado
+                        </span>
+                    )
+                )
+            }
+            {
+                hasSavings && (
+                    <span class="tag absolute bottom-3 left-3 rounded-full border-moss bg-moss text-paper">
+                        Ahorra {money(savings)}
+                    </span>
+                )
+            }
+        </div>
+        <div class="flex items-start justify-between gap-3 p-4">
+            <div class="min-w-0">
+                <Heading class="font-display text-lg leading-tight font-semibold">{product.name}</Heading>
+                <p class="mt-0.5 text-xs text-ink-soft">
+                    {[product.volume, product.gender ? genderLabels[product.gender] ?? product.gender : null, product.fragrance_type]
+                        .filter(Boolean)
+                        .join(' · ')}
+                </p>
+            </div>
+            <div class="shrink-0 text-right">
+                <p class="ctitle font-display font-bold tabular-nums">{money(product.price)}</p>
+                {
+                    hasSavings && product.catalog_price && (
+                        <p class="text-xs text-ink-soft line-through tabular-nums">{money(product.catalog_price)}</p>
+                    )
+                }
+            </div>
+        </div>
+    </div>
+</a>

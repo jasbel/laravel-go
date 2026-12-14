@@ -132,7 +132,7 @@ func Destroy(r *web.Request) *web.Response {
 }
 
 func withPhotos(r *web.Request) (models.Product, error) {
-	return model.Query[models.Product]().WithQuery("images", models.ImagesInOrder).FromRoute(r, "product")
+	return model.Query[models.Product]().Scope(models.MainStore).WithQuery("images", models.ImagesInOrder).FromRoute(r, "product")
 }
 
 func indexOfRoutePhoto(r *web.Request, product models.Product) (int, error) {

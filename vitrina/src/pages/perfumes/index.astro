@@ -1,0 +1,310 @@
+---
+import Base from '../../layouts/Base.astro';
+import PerfumeCard from '../../components/PerfumeCard.astro';
+import { api } from '../../lib/api';
+import { ApiError } from '../../lib/errors';
+import { whatsappTo } from '../../lib/format';
+import type { PerfumeCatalog } from '../../lib/types';
+
+const category = Astro.url.searchParams.get('categoria') ?? '';
+const brand = Astro.url.searchParams.get('marca') ?? '';
+const gender = Astro.url.searchParams.get('genero') ?? '';
+const query = (Astro.url.searchParams.get('q') ?? '').trim();
+const rawAvailable = Astro.url.searchParams.get('disponibilidad') ?? '';
+const available = rawAvailable === 'stock' || rawAvailable === 'order' ? rawAvailable : '';
+const rawSort = Astro.url.searchParams.get('orden') ?? '';
+const sort = rawSort === 'price_asc' || rawSort === 'price_desc' ? rawSort : '';
+const page = Number.parseInt(Astro.url.searchParams.get('page') ?? '1', 10);
+
+const apiParams = new URLSearchParams();
+if (category) apiParams.set('category', category);
+if (brand) apiParams.set('brand', brand);
+if (gender) apiParams.set('gender', gender);
+if (query) apiParams.set('q', query);
+if (available) apiParams.set('available', available);
+if (sort) apiParams.set('sort', sort);
+if (Number.isInteger(page) && page > 1) apiParams.set('page', String(page));
+
+let catalog: PerfumeCatalog;
+
+try {
+    catalog = await api<PerfumeCatalog>(`/api/perfumes?${apiParams}`);
+} catch (error) {
+    Astro.response.status = error instanceof ApiError ? error.status : 502;
+
+    return Astro.rewrite(error instanceof ApiError && error.status === 404 ? '/404' : '/503');
+}
+
+const genderLabels: Record<string, string> = { mujer: 'Mujer', hombre: 'Hombre', unisex: 'Unisex' };
+const title = catalog.category?.name ?? (brand ? `Perfumes ${brand}` : catalog.config.seller_name || 'Perfumería');
+const hasFilters = Boolean(category || brand || gender || query || available || sort);
+const help = whatsappTo(
+    catalog.config.whatsapp,
+    query
+        ? `Hola, estoy buscando el perfume «${query}» con entrega en Cochabamba. ¿Lo tienes disponible?`
+        : 'Hola, estoy viendo la sección de perfumes (Yanbal y más) y tengo una consulta.',
+);
+
+type FilterChange = {
+    categoria?: string;
+    marca?: string;
+    genero?: string;
+    q?: string;
+    disponibilidad?: string;
+    orden?: string;
+    page?: number | null;
+};
+
+const filterHref = (change: FilterChange) => {
+    const next = new URLSearchParams();
+    const nextCategory = change.categoria !== undefined ? change.categoria : category;
+    const nextBrand = change.marca !== undefined ? change.marca : brand;
+    const nextGender = change.genero !== undefined ? change.genero : gender;
+    const nextQuery = change.q !== undefined ? change.q : query;
+    const nextAvailable = change.disponibilidad !== undefined ? change.disponibilidad : available;
+    const nextSort = change.orden !== undefined ? change.orden : sort;
+    const nextPage = change.page !== undefined ? change.page : null;
+
+    if (nextCategory) next.set('categoria', nextCategory);
+    if (nextBrand) next.set('marca', nextBrand);
+    if (nextGender) next.set('genero', nextGender);
+    if (nextQuery) next.set('q', nextQuery);
+    if (nextAvailable) next.set('disponibilidad', nextAvailable);
+    if (nextSort) next.set('orden', nextSort);
+    if (nextPage && nextPage > 1) next.set('page', String(nextPage));
+
+    const qs = next.toString();
+    return qs ? `/perfumes?${qs}` : '/perfumes';
+};
+---
+
+<Base
+    title={title}
+    description="Perfumes originales de Yanbal y otras marcas. Entrega personal en Cochabamba, pago contra entrega o QR, y acuerdos de rebaja."
+>
+    <div class="relative isolate mx-auto max-w-7xl overflow-x-clip px-4 py-6 sm:px-6 sm:py-12">
+        <span class="blob -top-6 -left-10 h-40 w-60" style="--blob-from: var(--color-thread); --blob-to: var(--color-ochre)"></span>
+
+        <div class="flex flex-wrap items-end justify-between gap-4 border-b border-ink/15 pb-6">
+            <div>
+                <p class="tag text-thread-dark">
+                    Yanbal y otras marcas · Entrega personal en {catalog.config.allowed_cities.join(', ')}
+                </p>
+                <h1 class="ctitle mt-2 font-display text-3xl font-extrabold tracking-tight sm:text-5xl md:text-6xl">
+                    {title}
+                </h1>
+                <p class="mt-2 max-w-2xl text-sm text-ink-soft sm:text-base">
+                    Perfumes originales con entrega en persona en <strong class="text-ink">{catalog.config.allowed_cities.join(', ')}</strong>.
+                    {catalog.config.allow_on_delivery && ' Puedes pagar contra entrega (efectivo o QR) o proponer tu precio en cada perfume.'}
+                </p>
+            </div>
+            {
+                help && (
+                    <a href={help} target="_blank" rel="noreferrer" class="btn btn-whatsapp w-full sm:w-auto">
+                        Consultar por WhatsApp
+                    </a>
+                )
+            }
+        </div>
+
+        <form action="/perfumes" method="get" role="search" data-perfume-filters class="mt-6 space-y-3">
+            {category && <input type="hidden" name="categoria" value={category} />}
+            {brand && <input type="hidden" name="marca" value={brand} />}
+            {gender && <input type="hidden" name="genero" value={gender} />}
+            {available && <input type="hidden" name="disponibilidad" value={available} />}
+
+            <div class="grid gap-2.5 md:grid-cols-[minmax(0,1fr)_auto] md:gap-3">
+                <div class="relative flex gap-2">
+                    <input
+                        class="input flex-1"
+                        type="search"
+                        name="q"
+                        value={query}
+                        placeholder="Buscar perfume, marca o aroma (ej. Ccori, Ohm, Yanbal)…"
+                        aria-label="Buscar perfumes"
+                    />
+                    <button type="submit" class="btn btn-denim px-4 sm:px-5">Buscar</button>
+                </div>
+
+                <label class="flex items-center gap-2 text-sm font-semibold">
+                    <span class="shrink-0 text-ink-soft">Ordenar</span>
+                    <select name="orden" data-auto-submit class="input w-full md:w-48">
+                        <option value="" selected={sort === ''}>Más recientes</option>
+                        <option value="price_asc" selected={sort === 'price_asc'}>Menor precio</option>
+                        <option value="price_desc" selected={sort === 'price_desc'}>Mayor precio</option>
+                    </select>
+                </label>
+            </div>
+        </form>
+
+        <div class="mt-4 space-y-3">
+            {
+                catalog.brands.length > 0 && (
+                    <nav class="no-scrollbar flex items-center gap-2 overflow-x-auto pb-1 sm:flex-wrap" aria-label="Marcas">
+                        <a
+                            href={filterHref({ marca: '', page: null })}
+                            class:list={[
+                                'inline-flex min-h-10 shrink-0 items-center border px-3.5 text-sm font-semibold transition-colors',
+                                !brand ? 'border-denim bg-denim text-paper' : 'border-ink/25 bg-paper text-ink hover:border-ink',
+                            ]}
+                        >
+                            Todas las marcas
+                        </a>
+                        {catalog.brands.map((item) => (
+                            <a
+                                href={filterHref({ marca: item, page: null })}
+                                class:list={[
+                                    'inline-flex min-h-10 shrink-0 items-center border px-3.5 text-sm font-semibold transition-colors',
+                                    brand === item ? 'border-denim bg-denim text-paper' : 'border-ink/25 bg-paper text-ink hover:border-ink',
+                                ]}
+                            >
+                                {item}
+                            </a>
+                        ))}
+                    </nav>
+                )
+            }
+
+            <div class="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+                <nav class="no-scrollbar flex items-center gap-2 overflow-x-auto" aria-label="Categorías y género">
+                    <a
+                        href={filterHref({ genero: '', page: null })}
+                        class:list={[
+                            'inline-flex min-h-10 shrink-0 items-center border px-3 text-xs font-semibold transition-colors',
+                            !gender ? 'border-ink bg-linen text-ink' : 'border-ink/20 text-ink-soft hover:border-ink',
+                        ]}
+                    >
+                        Todos
+                    </a>
+                    {catalog.config.genders.map((g) => (
+                        <a
+                            href={filterHref({ genero: g, page: null })}
+                            class:list={[
+                                'inline-flex min-h-10 shrink-0 items-center border px-3 text-xs font-semibold transition-colors',
+                                gender === g ? 'border-thread bg-thread text-paper' : 'border-ink/20 text-ink-soft hover:border-thread',
+                            ]}
+                        >
+                            {genderLabels[g] ?? g}
+                        </a>
+                    ))}
+                    {catalog.categories.map((cat) => (
+                        <a
+                            href={filterHref({ categoria: category === cat.slug ? '' : cat.slug, page: null })}
+                            class:list={[
+                                'inline-flex min-h-10 shrink-0 items-center border px-3 text-xs font-semibold transition-colors',
+                                category === cat.slug ? 'border-denim bg-denim text-paper' : 'border-ink/20 text-ink-soft hover:border-ink',
+                            ]}
+                        >
+                            {cat.name}
+                        </a>
+                    ))}
+                </nav>
+
+                <nav class="no-scrollbar flex items-center gap-2 overflow-x-auto" aria-label="Disponibilidad">
+                    <a
+                        href={filterHref({ disponibilidad: '', page: null })}
+                        class:list={[
+                            'inline-flex min-h-10 shrink-0 items-center border px-3 text-xs font-semibold transition-colors',
+                            available === '' ? 'border-ink bg-linen text-ink' : 'border-ink/20 text-ink-soft hover:border-ink',
+                        ]}
+                    >
+                        Todos
+                    </a>
+                    <a
+                        href={filterHref({ disponibilidad: 'stock', page: null })}
+                        class:list={[
+                            'inline-flex min-h-10 shrink-0 items-center border px-3 text-xs font-semibold transition-colors',
+                            available === 'stock' ? 'border-moss bg-moss text-paper' : 'border-ink/20 text-ink-soft hover:border-moss',
+                        ]}
+                    >
+                        Entrega inmediata
+                    </a>
+                    <a
+                        href={filterHref({ disponibilidad: 'order', page: null })}
+                        class:list={[
+                            'inline-flex min-h-10 shrink-0 items-center border px-3 text-xs font-semibold transition-colors',
+                            available === 'order' ? 'border-ochre bg-ochre text-paper' : 'border-ink/20 text-ink-soft hover:border-ochre',
+                        ]}
+                    >
+                        Bajo pedido
+                    </a>
+                </nav>
+            </div>
+        </div>
+
+        {
+            catalog.products.length === 0 ? (
+                <div class="mt-10 max-w-xl border border-ink/15 bg-paper p-6 sm:mt-14 sm:p-8">
+                    <p class="font-display text-2xl font-bold">
+                        No encontramos perfumes{query ? ` con «${query}»` : ''}.
+                    </p>
+                    <p class="mt-2 text-ink-soft">
+                        ¿Buscas alguna fragancia de Yanbal u otra marca que todavía no subimos? Pregúntanos directo por WhatsApp.
+                    </p>
+                    <div class="mt-6 flex flex-wrap gap-3">
+                        {hasFilters && (
+                            <a href="/perfumes" class="btn btn-secondary w-full sm:w-auto">
+                                Ver todos los perfumes
+                            </a>
+                        )}
+                        {help && (
+                            <a href={help} target="_blank" rel="noreferrer" class="btn btn-whatsapp w-full sm:w-auto">
+                                Preguntar por WhatsApp
+                            </a>
+                        )}
+                    </div>
+                </div>
+            ) : (
+                <>
+                    <div class="mt-6 flex flex-wrap items-center justify-between gap-2 text-sm text-ink-soft">
+                        <p>
+                            {catalog.page.total} {catalog.page.total === 1 ? 'producto' : 'productos'}
+                        </p>
+                        {hasFilters && (
+                            <a href="/perfumes" class="font-semibold text-thread-dark underline-offset-4 hover:underline">
+                                Limpiar filtros
+                            </a>
+                        )}
+                    </div>
+                    <div class="mt-4 grid gap-x-6 gap-y-8 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                        {catalog.products.map((product, index) => (
+                            <PerfumeCard product={product} index={Math.min(index, 8)} headingTag="h2" eager={index < 2} />
+                        ))}
+                    </div>
+                    {catalog.page.last > 1 && (
+                        <nav class="mt-10 flex flex-wrap items-center justify-center gap-2" aria-label="Páginas">
+                            {catalog.page.current > 1 && (
+                                <a href={filterHref({ page: catalog.page.current - 1 })} class="btn btn-secondary px-4 py-1.5 text-sm">
+                                    Anterior
+                                </a>
+                            )}
+                            {Array.from({ length: catalog.page.last }, (_, idx) => idx + 1).map((num) => (
+                                <a
+                                    href={filterHref({ page: num })}
+                                    class:list={['btn px-3 py-1.5 text-sm', num === catalog.page.current ? 'btn-denim' : 'btn-secondary']}
+                                >
+                                    {num}
+                                </a>
+                            ))}
+                            {catalog.page.current < catalog.page.last && (
+                                <a href={filterHref({ page: catalog.page.current + 1 })} class="btn btn-secondary px-4 py-1.5 text-sm">
+                                    Siguiente
+                                </a>
+                            )}
+                        </nav>
+                    )}
+                </>
+            )
+        }
+    </div>
+</Base>
+
+<script>
+    function bindPerfumeFilters() {
+        const select = document.querySelector<HTMLSelectElement>('[data-perfume-filters] [data-auto-submit]');
+        if (!select || select.dataset.bound === '1') return;
+        select.dataset.bound = '1';
+        select.addEventListener('change', () => select.form?.requestSubmit());
+    }
+    document.addEventListener('astro:page-load', bindPerfumeFilters);
+</script>

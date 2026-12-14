@@ -15,14 +15,16 @@ import (
 )
 
 type CategoryForm struct {
-	Name string `json:"name"`
-	Slug string `json:"slug"`
+	Section models.StoreSection `json:"section"`
+	Name    string              `json:"name"`
+	Slug    string              `json:"slug"`
 	// Except is the category being edited, which may keep its own name.
 	Except int64 `json:"-"`
 }
 
 func (f *CategoryForm) Rules() validation.Rules {
 	return validation.For(f,
+		rule.Field(&f.Section, rule.In(models.StoreSection(""), models.SectionApparel, models.SectionToys)).Label("la sección"),
 		rule.Field(&f.Name, rules.Required, rules.MaxChars(100), rule.Func(nameIsFree(f.Except))).Label("el nombre"),
 		rule.Field(&f.Slug, rules.MaxChars(100), rules.Slug).Label("el slug"),
 	)
@@ -49,7 +51,7 @@ func nameIsFree(except int64) func(context.Context, validation.Field) error {
 }
 
 func Index(r *web.Request) *web.Response {
-	categories, err := model.Query[models.Category]().Scope(models.ApparelCategories).WithCount("products").OrderBy("name").Get(r)
+	categories, err := model.Query[models.Category]().Scope(models.MainStoreCategories).WithCount("products").OrderBy("name").Get(r)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -63,7 +65,12 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	category := models.Category{Section: models.SectionApparel, Name: form.Name, Slug: form.Slug}
+	section := form.Section
+	if section == "" {
+		section = models.SectionApparel
+	}
+
+	category := models.Category{Section: section, Name: form.Name, Slug: form.Slug}
 	if err := model.Create(r, &category); err != nil {
 		return web.Fail(taken(err))
 	}
@@ -74,7 +81,7 @@ func Store(r *web.Request) *web.Response {
 }
 
 func Update(r *web.Request) *web.Response {
-	category, err := model.FromRoute[models.Category](r, "category")
+	category, err := model.Query[models.Category]().Scope(models.MainStoreCategories).FromRoute(r, "category")
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -98,7 +105,7 @@ func Update(r *web.Request) *web.Response {
 }
 
 func Destroy(r *web.Request) *web.Response {
-	category, err := model.Query[models.Category]().WithCount("products").FromRoute(r, "category")
+	category, err := model.Query[models.Category]().Scope(models.MainStoreCategories).WithCount("products").FromRoute(r, "category")
 	if err != nil {
 		return web.Fail(err)
 	}

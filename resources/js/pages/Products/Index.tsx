@@ -6,16 +6,45 @@ import { Badge, Button, EmptyState, Input, List, PageHeader, Thumb, useConfirm, 
 import { useAsset, money } from '@/lib/format';
 import type { Product } from '@/types';
 
-export default function Index({ products }: { products: Product[] }) {
+type SectionFilter = 'all' | 'apparel' | 'toys';
+
+const sectionOf = (product: Product): 'apparel' | 'toys' => (product.section === 'toys' ? 'toys' : 'apparel');
+
+function variantsSummary(product: Product): string {
+    if (sectionOf(product) === 'toys') {
+        if (product.variants.length === 0) {
+            return 'Sin stock';
+        }
+        if (product.variants.length === 1 && product.variants[0].size === 'Único') {
+            return 'Unidad única';
+        }
+
+        return product.variants.map((variant) => variant.size).join(' · ');
+    }
+
+    return product.variants.map((variant) => variant.size).join(' · ');
+}
+
+export default function Index({ products, section }: { products: Product[]; section?: string }) {
     const asset = useAsset();
     const [query, setQuery] = useState('');
+    const [tab, setTab] = useState<SectionFilter>(() =>
+        section === 'toys' || section === 'apparel' ? section : 'all',
+    );
     const confirmDestroy = useConfirm('¿Eliminar este producto? Los pedidos ya hechos conservan su información.');
     const search = query.trim().toLowerCase();
+    const counts = {
+        all: products.length,
+        apparel: products.filter((product) => sectionOf(product) === 'apparel').length,
+        toys: products.filter((product) => sectionOf(product) === 'toys').length,
+    };
     const shown = products.filter(
         (product) =>
-            product.name.toLowerCase().includes(search) ||
-            (product.category?.name ?? '').toLowerCase().includes(search),
+            (tab === 'all' || sectionOf(product) === tab) &&
+            (product.name.toLowerCase().includes(search) ||
+                (product.category?.name ?? '').toLowerCase().includes(search)),
     );
+    const targetSection = tab === 'toys' ? 'toys' : 'apparel';
 
     const columns: Column<Product>[] = [
         {
@@ -46,9 +75,7 @@ export default function Index({ products }: { products: Product[] }) {
                             {product.name}
                         </Link>
                     )}
-                    <span className="block truncate text-xs font-normal text-ink-soft">
-                        {product.variants.map((variant) => variant.size).join(' · ')}
-                    </span>
+                    <span className="block truncate text-xs font-normal text-ink-soft">{variantsSummary(product)}</span>
                 </>
             ),
         },
@@ -57,6 +84,11 @@ export default function Index({ products }: { products: Product[] }) {
             cell: (product) => (
                 <>
                     {product.category?.name ?? '—'}
+                    {tab === 'all' && sectionOf(product) === 'toys' && (
+                        <span className="ml-1.5 inline-block align-middle">
+                            <Badge tone="ochre">Juguetes</Badge>
+                        </span>
+                    )}
                     <span className="md:hidden"> · {stockNote(product)}</span>
                 </>
             ),
@@ -106,20 +138,48 @@ export default function Index({ products }: { products: Product[] }) {
         <AppLayout title="Productos">
             <PageHeader
                 title="Productos"
-                description="Camisas y poleras a la venta. Cada producto tiene sus tallas, su stock y sus fotos."
+                description="Ropa y juguetes diminutos a la venta. Cada producto tiene su stock, variantes y fotos."
                 actions={
                     <>
-                        <Button variant="primary" href="/products/capture">
+                        <Button
+                            variant="primary"
+                            href={targetSection === 'toys' ? '/products/capture?section=toys' : '/products/capture'}
+                        >
                             <Camera className="size-4" aria-hidden />
-                            Desde el celular
+                            {targetSection === 'toys' ? 'Capturar juguete' : 'Desde el celular'}
                         </Button>
-                        <Button href="/products/create">
+                        <Button href={targetSection === 'toys' ? '/products/create?section=toys' : '/products/create'}>
                             <Plus className="size-4" aria-hidden />
-                            Nuevo producto
+                            {targetSection === 'toys' ? 'Nuevo juguete' : 'Nuevo producto'}
                         </Button>
                     </>
                 }
             />
+
+            <div className="mb-4 flex flex-wrap gap-2" role="tablist" aria-label="Filtrar por sección">
+                {(
+                    [
+                        ['all', `Todos (${counts.all})`],
+                        ['apparel', `Ropa (${counts.apparel})`],
+                        ['toys', `Juguetes (${counts.toys})`],
+                    ] as const
+                ).map(([key, label]) => (
+                    <button
+                        key={key}
+                        type="button"
+                        role="tab"
+                        aria-selected={tab === key}
+                        onClick={() => setTab(key)}
+                        className={`border px-3.5 py-2 text-sm font-semibold transition-colors ${
+                            tab === key
+                                ? 'border-denim bg-denim text-paper'
+                                : 'border-ink/20 bg-paper text-ink hover:border-ink'
+                        }`}
+                    >
+                        {label}
+                    </button>
+                ))}
+            </div>
 
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                 <Input
@@ -131,23 +191,34 @@ export default function Index({ products }: { products: Product[] }) {
                     className="sm:max-w-xs"
                 />
                 <span className="text-sm text-ink-soft">
-                    {shown.length} de {products.length}
+                    {shown.length} de {tab === 'all' ? products.length : counts[tab]}
                 </span>
             </div>
 
             {shown.length === 0 ? (
                 <div className="border border-dashed border-ink/30">
                     <EmptyState
-                        title={products.length === 0 ? 'Sube tu primer producto' : 'Sin coincidencias'}
+                        title={
+                            products.length === 0
+                                ? 'Sube tu primer producto'
+                                : tab === 'toys' && counts.toys === 0
+                                  ? 'Todavía no hay juguetes cargados'
+                                  : 'Sin coincidencias'
+                        }
                         hint={
                             products.length === 0
-                                ? 'Con fotos y tallas ya aparece en la vitrina.'
-                                : 'Prueba con otro nombre.'
+                                ? 'Con fotos y stock ya aparece en la vitrina.'
+                                : tab === 'toys' && counts.toys === 0
+                                  ? 'Sube el primer juguete diminuto desde el celular o con el formulario.'
+                                  : 'Prueba con otro nombre.'
                         }
                     >
-                        {products.length === 0 && (
-                            <Button variant="primary" href="/products/create">
-                                Crear producto
+                        {(products.length === 0 || (tab === 'toys' && counts.toys === 0)) && (
+                            <Button
+                                variant="primary"
+                                href={targetSection === 'toys' ? '/products/create?section=toys' : '/products/create'}
+                            >
+                                {targetSection === 'toys' ? 'Crear juguete' : 'Crear producto'}
                             </Button>
                         )}
                     </EmptyState>

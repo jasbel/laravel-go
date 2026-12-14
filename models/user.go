@@ -89,7 +89,9 @@ func (u *User) CanAccessSection(section StoreSection) bool {
 	case AdminScopeAll:
 		return true
 	case AdminScopeApparel:
-		return section == SectionApparel
+		return section == SectionApparel || section == SectionToys
+	case AdminScopeToys:
+		return section == SectionToys
 	case AdminScopePerfumes:
 		return section == SectionPerfumes
 	default:
@@ -117,6 +119,18 @@ func ManageStore() auth.Ability[User] {
 func ManageSection(section StoreSection) auth.Ability[User] {
 	return func(_ context.Context, user *User) error {
 		if !user.CanAccessSection(section) {
+			return auth.Deny("No tienes permiso para entrar a esta sección del panel.")
+		}
+
+		return nil
+	}
+}
+
+// ManageMainStore restringe un grupo del backoffice a quienes administran la
+// tienda principal, sea la ropa, los juguetes o ambas.
+func ManageMainStore() auth.Ability[User] {
+	return func(_ context.Context, user *User) error {
+		if !user.CanAccessSection(SectionApparel) && !user.CanAccessSection(SectionToys) {
 			return auth.Deny("No tienes permiso para entrar a esta sección del panel.")
 		}
 

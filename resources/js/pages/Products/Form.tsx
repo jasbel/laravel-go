@@ -8,24 +8,63 @@ import { useAsset } from '@/lib/format';
 import { allSizes } from '@/lib/prices';
 import type { Category, Product, SizeGroup } from '@/types';
 
-type Props = { product?: Product; categories: Category[]; sizeGroups: SizeGroup[] };
+type Props = {
+    product?: Product;
+    categories: Category[];
+    sizeGroups: SizeGroup[];
+    section?: 'apparel' | 'toys';
+};
 
 type SizeRow = { id: number; size: string; stock: string };
 
+const SINGLE_VARIANT = 'Único';
+
 const emptyRow = (): SizeRow => ({ id: 0, size: '', stock: '' });
 
-export default function ProductForm({ product, categories, sizeGroups }: Props) {
+export default function ProductForm({ product, categories, sizeGroups, section: initialSection }: Props) {
     const asset = useAsset();
     const editing = product !== undefined;
     const known = allSizes(sizeGroups);
-    const [rows, setRows] = useState<SizeRow[]>(
-        () =>
-            product?.variants.map((variant) => ({
+    const [section, setSection] = useState<'apparel' | 'toys'>(() =>
+        product?.section === 'toys' || (!editing && initialSection === 'toys') ? 'toys' : 'apparel',
+    );
+    const isToy = section === 'toys';
+    const sectionCategories = useMemo(
+        () => categories.filter((category) => (category.section === 'toys' ? 'toys' : 'apparel') === section),
+        [categories, section],
+    );
+    const [categoryId, setCategoryId] = useState<string>(() => (product ? String(product.category_id) : ''));
+    const [singleUnit, setSingleUnit] = useState<boolean>(() => {
+        if (product) {
+            return (
+                product.section === 'toys' &&
+                product.variants.length === 1 &&
+                product.variants[0].size === SINGLE_VARIANT
+            );
+        }
+
+        return initialSection === 'toys';
+    });
+    const [singleStock, setSingleStock] = useState<string>(() =>
+        product?.section === 'toys' && product.variants.length === 1 && product.variants[0].size === SINGLE_VARIANT
+            ? String(product.variants[0].stock)
+            : '',
+    );
+    const singleVariantId =
+        product?.section === 'toys' && product.variants.length === 1 && product.variants[0].size === SINGLE_VARIANT
+            ? product.variants[0].id
+            : 0;
+    const [rows, setRows] = useState<SizeRow[]>(() => {
+        if (product && product.variants.length > 0) {
+            return product.variants.map((variant) => ({
                 id: variant.id,
                 size: variant.size,
                 stock: String(variant.stock),
-            })) ?? [emptyRow()],
-    );
+            }));
+        }
+
+        return [emptyRow()];
+    });
     const [removed, setRemoved] = useState<number[]>([]);
     const [chosen, setChosen] = useState<File[]>([]);
     // Cuál de las fotos elegidas está abierta en el recortador, si alguna.
@@ -36,6 +75,29 @@ export default function ProductForm({ product, categories, sizeGroups }: Props) 
 
     const previews = useMemo(() => chosen.map((file) => URL.createObjectURL(file)), [chosen]);
     useEffect(() => () => previews.forEach((url) => URL.revokeObjectURL(url)), [previews]);
+
+    function switchSection(next: 'apparel' | 'toys') {
+        if (editing || next === section) {
+            return;
+        }
+        setSection(next);
+        setCategoryId('');
+        if (next === 'toys') {
+            setSingleUnit(true);
+            setSingleStock('');
+            setRows([emptyRow()]);
+        } else {
+            setSingleUnit(false);
+            setRows([emptyRow()]);
+        }
+    }
+
+    function switchVariantMode(simple: boolean) {
+        setSingleUnit(simple);
+        if (!simple && rows.length === 1 && rows[0].size === SINGLE_VARIANT) {
+            setRows([{ id: 0, size: '', stock: singleStock }]);
+        }
+    }
 
     /**
      * Cambia una de las fotos elegidas por su recorte. El formulario sube lo que
@@ -69,16 +131,47 @@ export default function ProductForm({ product, categories, sizeGroups }: Props) 
         setRemoved((current) => (current.includes(id) ? current.filter((value) => value !== id) : [...current, id]));
 
     return (
-        <AppLayout title={editing ? 'Editar producto' : 'Nuevo producto'}>
+        <AppLayout title={editing ? 'Editar producto' : isToy ? 'Nuevo juguete' : 'Nuevo producto'}>
             <PageHeader
-                title={editing ? product.name : 'Nuevo producto'}
+                title={editing ? product.name : isToy ? 'Nuevo juguete' : 'Nuevo producto'}
                 description={
                     editing
                         ? 'Los cambios aparecen en la vitrina en cuanto guardas.'
-                        : 'Sube las fotos, define las tallas y publica.'
+                        : isToy
+                          ? 'Sube las fotos, define el stock (o variantes) y publica en la sección de juguetes.'
+                          : 'Sube las fotos, define las tallas y publica.'
                 }
-                actions={<Button href="/products">Volver a productos</Button>}
+                actions={<Button href={isToy ? '/products?section=toys' : '/products'}>Volver a productos</Button>}
             />
+
+            {!editing && (
+                <div
+                    className="mb-6 inline-flex border border-ink/25 bg-paper"
+                    role="group"
+                    aria-label="Sección del producto"
+                >
+                    <button
+                        type="button"
+                        onClick={() => switchSection('apparel')}
+                        aria-pressed={!isToy}
+                        className={`px-4 py-2 text-sm font-semibold transition-colors ${
+                            !isToy ? 'bg-denim text-paper' : 'text-ink-soft hover:text-ink'
+                        }`}
+                    >
+                        Ropa
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => switchSection('toys')}
+                        aria-pressed={isToy}
+                        className={`px-4 py-2 text-sm font-semibold transition-colors ${
+                            isToy ? 'bg-denim text-paper' : 'text-ink-soft hover:text-ink'
+                        }`}
+                    >
+                        Juguetes diminutos
+                    </button>
+                </div>
+            )}
 
             {product?.status === 'draft' && (
                 <p className="seam mb-6 bg-linen px-4 py-3 text-sm text-ink">
@@ -97,33 +190,52 @@ export default function ProductForm({ product, categories, sizeGroups }: Props) 
             <Form action={editing ? `/products/${product.id}` : '/products'} method={editing ? 'put' : 'post'}>
                 {({ errors, processing }) => (
                     <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
+                        <input type="hidden" name="section" value={section} />
+                        {isToy && <input type="hidden" name="dozen_price" value="0" />}
+
                         <div className="space-y-6">
-                            <Card title="Datos del producto">
+                            <Card title={isToy ? 'Datos del juguete' : 'Datos del producto'}>
                                 <div className="grid gap-4 sm:grid-cols-2">
                                     <Field label="Nombre" error={errors.name} className="sm:col-span-2">
                                         <Input
                                             name="name"
                                             defaultValue={product?.name}
                                             required
-                                            placeholder="Camisa Oxford azul"
+                                            placeholder={isToy ? 'Auto clásico escala 1:64' : 'Camisa Oxford azul'}
                                         />
                                     </Field>
                                     <Field label="Categoría" error={errors.category_id}>
-                                        <Select name="category_id" defaultValue={product?.category_id} required>
+                                        <Select
+                                            name="category_id"
+                                            value={categoryId}
+                                            onChange={(event) => setCategoryId(event.target.value)}
+                                            required
+                                        >
                                             <option value="" disabled>
                                                 Elige una categoría
                                             </option>
-                                            {categories.map((category) => (
+                                            {sectionCategories.map((category) => (
                                                 <option key={category.id} value={category.id}>
                                                     {category.name}
                                                 </option>
                                             ))}
                                         </Select>
+                                        {sectionCategories.length === 0 && (
+                                            <p className="mt-2 text-xs text-ink-soft">
+                                                No hay categorías de {isToy ? 'juguetes' : 'ropa'} aún.{' '}
+                                                <Link
+                                                    href="/categories"
+                                                    className="font-semibold text-thread-dark underline"
+                                                >
+                                                    Crear una
+                                                </Link>
+                                            </p>
+                                        )}
                                     </Field>
                                     <Field
                                         label="Precio por unidad (Bs)"
                                         error={errors.price}
-                                        hint="Hasta dos decimales, por ejemplo 149.90"
+                                        hint="Hasta dos decimales, por ejemplo 35.00"
                                     >
                                         <Input
                                             name="price"
@@ -134,19 +246,21 @@ export default function ProductForm({ product, categories, sizeGroups }: Props) 
                                             placeholder="0.00"
                                         />
                                     </Field>
-                                    <Field
-                                        label="Precio por docena (Bs)"
-                                        error={errors.dozen_price}
-                                        hint="Solo lo ven los clientes con cuenta. En 0 no se vende por docena."
-                                    >
-                                        <Input
-                                            name="dozen_price"
-                                            type="text"
-                                            inputMode="decimal"
-                                            defaultValue={product?.dozen_price ?? '0'}
-                                            placeholder="500.00"
-                                        />
-                                    </Field>
+                                    {!isToy && (
+                                        <Field
+                                            label="Precio por docena (Bs)"
+                                            error={errors.dozen_price}
+                                            hint="Solo lo ven los clientes con cuenta. En 0 no se vende por docena."
+                                        >
+                                            <Input
+                                                name="dozen_price"
+                                                type="text"
+                                                inputMode="decimal"
+                                                defaultValue={product?.dozen_price ?? '0'}
+                                                placeholder="500.00"
+                                            />
+                                        </Field>
+                                    )}
                                     <Field
                                         label="Slug"
                                         error={errors.slug}
@@ -156,7 +270,7 @@ export default function ProductForm({ product, categories, sizeGroups }: Props) 
                                         <Input
                                             name="slug"
                                             defaultValue={product?.slug}
-                                            placeholder="camisa-oxford-azul"
+                                            placeholder={isToy ? 'auto-clasico-escala-1-64' : 'camisa-oxford-azul'}
                                         />
                                     </Field>
                                     <Field label="Descripción" error={errors.description} className="sm:col-span-2">
@@ -164,94 +278,233 @@ export default function ProductForm({ product, categories, sizeGroups }: Props) 
                                             name="description"
                                             rows={5}
                                             defaultValue={product?.description ?? ''}
-                                            placeholder="Tela, corte, cómo queda…"
+                                            placeholder={
+                                                isToy
+                                                    ? 'Medidas aproximadas, material, escala, detalles…'
+                                                    : 'Tela, corte, cómo queda…'
+                                            }
                                         />
                                     </Field>
                                 </div>
                             </Card>
 
-                            <Card title="Tallas y stock">
-                                <datalist id="tallas">
-                                    {known.map((size) => (
-                                        <option key={size} value={size} />
-                                    ))}
-                                </datalist>
-                                <div className="mb-3 hidden grid-cols-[1fr_1fr_auto] gap-3 text-xs font-semibold tracking-wider text-ink-soft uppercase sm:grid">
-                                    <span>Talla</span>
-                                    <span>Unidades</span>
-                                    <span />
-                                </div>
-                                <div className="space-y-2">
-                                    {rows.map((row, index) => (
-                                        <div
-                                            key={row.id || `new-${index}`}
-                                            className="grid grid-cols-[1fr_1fr_auto] items-center gap-3"
+                            {isToy ? (
+                                <Card title="Stock y variantes">
+                                    <div
+                                        className="mb-4 inline-flex border border-ink/25"
+                                        role="group"
+                                        aria-label="Tipo de stock"
+                                    >
+                                        <button
+                                            type="button"
+                                            onClick={() => switchVariantMode(true)}
+                                            aria-pressed={singleUnit}
+                                            className={`px-3.5 py-2 text-xs font-semibold transition-colors ${
+                                                singleUnit ? 'bg-denim text-paper' : 'text-ink-soft hover:text-ink'
+                                            }`}
                                         >
-                                            <Input
-                                                name={`variants[${index}][size]`}
-                                                list="tallas"
-                                                value={row.size}
-                                                onChange={(event) => updateRow(index, { size: event.target.value })}
-                                                placeholder="4"
-                                                required
-                                            />
-                                            <div className="flex items-center gap-2">
+                                            Unidad única
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => switchVariantMode(false)}
+                                            aria-pressed={!singleUnit}
+                                            className={`px-3.5 py-2 text-xs font-semibold transition-colors ${
+                                                !singleUnit ? 'bg-denim text-paper' : 'text-ink-soft hover:text-ink'
+                                            }`}
+                                        >
+                                            Con variantes (modelos / colores)
+                                        </button>
+                                    </div>
+
+                                    {singleUnit ? (
+                                        <div>
+                                            <input type="hidden" name="variants[0][size]" value={SINGLE_VARIANT} />
+                                            {singleVariantId > 0 && (
+                                                <input type="hidden" name="variants[0][id]" value={singleVariantId} />
+                                            )}
+                                            <Field
+                                                label="Stock disponible (unidades)"
+                                                error={errors['variants.0.stock']}
+                                                hint="En la vitrina se compra directo sin selector de talla ni variante."
+                                            >
                                                 <Input
-                                                    name={`variants[${index}][stock]`}
+                                                    name="variants[0][stock]"
                                                     type="number"
                                                     min="0"
                                                     step="1"
-                                                    value={row.stock}
-                                                    onChange={(event) =>
-                                                        updateRow(index, { stock: event.target.value })
-                                                    }
+                                                    value={singleStock}
+                                                    onChange={(event) => setSingleStock(event.target.value)}
                                                     placeholder="0"
                                                     required
+                                                    className="sm:max-w-xs"
                                                 />
-                                                <Button
-                                                    size="sm"
-                                                    onClick={() => byDozen(index, row.stock)}
-                                                    title="Multiplicar por 12"
-                                                    aria-label={`Multiplicar por 12 las unidades de la talla ${row.size || index + 1}`}
-                                                >
-                                                    ×12
-                                                </Button>
-                                            </div>
-                                            <Button
-                                                variant="ghost"
-                                                size="sm"
-                                                onClick={() => removeRow(index)}
-                                                disabled={rows.length === 1}
-                                                aria-label="Quitar talla"
-                                            >
-                                                <Trash2 className="size-4" aria-hidden />
-                                            </Button>
-                                            {row.id > 0 && (
-                                                <input type="hidden" name={`variants[${index}][id]`} value={row.id} />
-                                            )}
+                                            </Field>
                                         </div>
-                                    ))}
-                                </div>
-                                <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-                                    <Button onClick={() => setRows((current) => [...current, emptyRow()])}>
-                                        <Plus className="size-4" aria-hidden />
-                                        Agregar talla
-                                    </Button>
-                                    <span className="text-xs text-ink-soft">
-                                        «×12» convierte lo escrito en docenas. Quitar una talla libera su stock.
-                                    </span>
-                                </div>
-                                {(errors.variants ||
-                                    Object.keys(errors).some((key) => key.startsWith('variants.'))) && (
-                                    <ul className="mt-3 space-y-1 text-xs font-semibold text-thread-dark">
-                                        {Object.entries(errors)
-                                            .filter(([key]) => key.startsWith('variants'))
-                                            .map(([key, message]) => (
-                                                <li key={key}>{message}</li>
-                                            ))}
-                                    </ul>
-                                )}
-                            </Card>
+                                    ) : (
+                                        <>
+                                            <div className="mb-3 hidden grid-cols-[1fr_1fr_auto] gap-3 text-xs font-semibold tracking-wider text-ink-soft uppercase sm:grid">
+                                                <span>Modelo / color</span>
+                                                <span>Stock</span>
+                                                <span />
+                                            </div>
+                                            <div className="space-y-2">
+                                                {rows.map((row, index) => (
+                                                    <div
+                                                        key={row.id || `new-${index}`}
+                                                        className="grid grid-cols-[1fr_1fr_auto] items-center gap-3"
+                                                    >
+                                                        <Input
+                                                            name={`variants[${index}][size]`}
+                                                            value={row.size}
+                                                            onChange={(event) =>
+                                                                updateRow(index, { size: event.target.value })
+                                                            }
+                                                            placeholder="Ej. Rojo, Modelo A…"
+                                                            required
+                                                        />
+                                                        <Input
+                                                            name={`variants[${index}][stock]`}
+                                                            type="number"
+                                                            min="0"
+                                                            step="1"
+                                                            value={row.stock}
+                                                            onChange={(event) =>
+                                                                updateRow(index, { stock: event.target.value })
+                                                            }
+                                                            placeholder="0"
+                                                            required
+                                                        />
+                                                        <Button
+                                                            variant="ghost"
+                                                            size="sm"
+                                                            onClick={() => removeRow(index)}
+                                                            disabled={rows.length === 1}
+                                                            aria-label="Quitar variante"
+                                                        >
+                                                            <Trash2 className="size-4" aria-hidden />
+                                                        </Button>
+                                                        {row.id > 0 && (
+                                                            <input
+                                                                type="hidden"
+                                                                name={`variants[${index}][id]`}
+                                                                value={row.id}
+                                                            />
+                                                        )}
+                                                    </div>
+                                                ))}
+                                            </div>
+                                            <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+                                                <Button onClick={() => setRows((current) => [...current, emptyRow()])}>
+                                                    <Plus className="size-4" aria-hidden />
+                                                    Agregar variante
+                                                </Button>
+                                                <span className="text-xs text-ink-soft">
+                                                    Cada variante tiene su propio stock.
+                                                </span>
+                                            </div>
+                                        </>
+                                    )}
+
+                                    {(errors.variants ||
+                                        Object.keys(errors).some((key) => key.startsWith('variants.'))) && (
+                                        <ul className="mt-3 space-y-1 text-xs font-semibold text-thread-dark">
+                                            {Object.entries(errors)
+                                                .filter(([key]) => key.startsWith('variants'))
+                                                .map(([key, message]) => (
+                                                    <li key={key}>{message}</li>
+                                                ))}
+                                        </ul>
+                                    )}
+                                </Card>
+                            ) : (
+                                <Card title="Tallas y stock">
+                                    <datalist id="tallas">
+                                        {known.map((size) => (
+                                            <option key={size} value={size} />
+                                        ))}
+                                    </datalist>
+                                    <div className="mb-3 hidden grid-cols-[1fr_1fr_auto] gap-3 text-xs font-semibold tracking-wider text-ink-soft uppercase sm:grid">
+                                        <span>Talla</span>
+                                        <span>Unidades</span>
+                                        <span />
+                                    </div>
+                                    <div className="space-y-2">
+                                        {rows.map((row, index) => (
+                                            <div
+                                                key={row.id || `new-${index}`}
+                                                className="grid grid-cols-[1fr_1fr_auto] items-center gap-3"
+                                            >
+                                                <Input
+                                                    name={`variants[${index}][size]`}
+                                                    list="tallas"
+                                                    value={row.size}
+                                                    onChange={(event) => updateRow(index, { size: event.target.value })}
+                                                    placeholder="4"
+                                                    required
+                                                />
+                                                <div className="flex items-center gap-2">
+                                                    <Input
+                                                        name={`variants[${index}][stock]`}
+                                                        type="number"
+                                                        min="0"
+                                                        step="1"
+                                                        value={row.stock}
+                                                        onChange={(event) =>
+                                                            updateRow(index, { stock: event.target.value })
+                                                        }
+                                                        placeholder="0"
+                                                        required
+                                                    />
+                                                    <Button
+                                                        size="sm"
+                                                        onClick={() => byDozen(index, row.stock)}
+                                                        title="Multiplicar por 12"
+                                                        aria-label={`Multiplicar por 12 las unidades de la talla ${row.size || index + 1}`}
+                                                    >
+                                                        ×12
+                                                    </Button>
+                                                </div>
+                                                <Button
+                                                    variant="ghost"
+                                                    size="sm"
+                                                    onClick={() => removeRow(index)}
+                                                    disabled={rows.length === 1}
+                                                    aria-label="Quitar talla"
+                                                >
+                                                    <Trash2 className="size-4" aria-hidden />
+                                                </Button>
+                                                {row.id > 0 && (
+                                                    <input
+                                                        type="hidden"
+                                                        name={`variants[${index}][id]`}
+                                                        value={row.id}
+                                                    />
+                                                )}
+                                            </div>
+                                        ))}
+                                    </div>
+                                    <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+                                        <Button onClick={() => setRows((current) => [...current, emptyRow()])}>
+                                            <Plus className="size-4" aria-hidden />
+                                            Agregar talla
+                                        </Button>
+                                        <span className="text-xs text-ink-soft">
+                                            «×12» convierte lo escrito en docenas. Quitar una talla libera su stock.
+                                        </span>
+                                    </div>
+                                    {(errors.variants ||
+                                        Object.keys(errors).some((key) => key.startsWith('variants.'))) && (
+                                        <ul className="mt-3 space-y-1 text-xs font-semibold text-thread-dark">
+                                            {Object.entries(errors)
+                                                .filter(([key]) => key.startsWith('variants'))
+                                                .map(([key, message]) => (
+                                                    <li key={key}>{message}</li>
+                                                ))}
+                                        </ul>
+                                    )}
+                                </Card>
+                            )}
                         </div>
 
                         <div className="space-y-6">
@@ -308,7 +561,8 @@ export default function ProductForm({ product, categories, sizeGroups }: Props) 
                                 </label>
                                 <p className="mt-2 text-xs text-ink-soft">
                                     JPG, PNG o WebP de hasta 4 MB. La primera foto es la portada. Toca «Quitar fondo» en
-                                    una foto para dejar la prenda sola; verás el recorte antes de aceptarlo.
+                                    una foto para dejar {isToy ? 'el juguete solo' : 'la prenda sola'}; verás el recorte
+                                    antes de aceptarlo.
                                 </p>
                                 {errors.images && (
                                     <p className="mt-2 text-xs font-semibold text-thread-dark">{errors.images}</p>

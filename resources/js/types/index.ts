@@ -1,6 +1,6 @@
-export type AdminScope = 'all' | 'apparel' | 'perfumes';
+export type AdminScope = 'all' | 'apparel' | 'toys' | 'perfumes';
 
-export type StoreSection = 'apparel' | 'perfumes';
+export type StoreSection = 'apparel' | 'toys' | 'perfumes';
 
 export type User = {
     id: number;

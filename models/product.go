@@ -13,6 +13,10 @@ import (
 const (
 	ProductDraft     = "draft"
 	ProductPublished = "published"
+
+	// SingleVariantSize es la etiqueta interna para productos que se venden por
+	// unidad sin tallas ni variantes nombradas (por ejemplo juguetes diminutos).
+	SingleVariantSize = "Único"
 )
 
 type Product struct {
@@ -64,7 +68,7 @@ func (p *Product) IsDraft() bool {
 // SellsByDozen reporta si el producto tiene un precio de mayoreo, que es lo
 // que habilita la compra por paquetes a los clientes con cuenta.
 func (p *Product) SellsByDozen() bool {
-	return p.DozenPrice.Sign() > 0
+	return p.Section != SectionToys && p.Section != SectionPerfumes && p.DozenPrice.Sign() > 0
 }
 
 // ProductSlug returns the slug a product named name may use.
@@ -115,12 +119,52 @@ func Apparel(q *model.Builder[Product]) *model.Builder[Product] {
 	return q.WhereEq("section", SectionApparel)
 }
 
+func Toys(q *model.Builder[Product]) *model.Builder[Product] {
+	return q.WhereEq("section", SectionToys)
+}
+
+func MainStore(q *model.Builder[Product]) *model.Builder[Product] {
+	return q.WhereIn("section", []any{SectionApparel, SectionToys})
+}
+
 func Perfumes(q *model.Builder[Product]) *model.Builder[Product] {
 	return q.WhereEq("section", SectionPerfumes)
 }
 
+func (p *Product) IsToy() bool {
+	return p.Section == SectionToys
+}
+
 func (p *Product) IsPerfume() bool {
 	return p.Section == SectionPerfumes
+}
+
+// HasNamedVariants reporta si el producto ofrece varias opciones o una variante
+// explícita que el cliente deba ver; un juguete con una sola variante "Único"
+// se vende directo por unidad sin selector.
+func (p *Product) HasNamedVariants() bool {
+	if !p.IsToy() {
+		return true
+	}
+	if len(p.Variants) == 0 {
+		return false
+	}
+	if len(p.Variants) == 1 && p.Variants[0].Size == SingleVariantSize {
+		return false
+	}
+
+	return true
+}
+
+// VisibleSizes devuelve las tallas o variantes con stock que conviene mostrar
+// en una tarjeta. En juguetes de unidad única devuelve vacío para no pintar
+// «Único» como si fuera una talla.
+func (p *Product) VisibleSizes() []string {
+	if !p.HasNamedVariants() {
+		return []string{}
+	}
+
+	return p.Sizes()
 }
 
 func (p *Product) Presentation() string {

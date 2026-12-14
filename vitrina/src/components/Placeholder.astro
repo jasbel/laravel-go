@@ -1,9 +1,10 @@
 ---
 import { garment } from '../lib/garment';
+import type { StoreSection } from '../lib/types';
 
-type Props = { name: string; kind: string };
+type Props = { name: string; kind: string; section?: StoreSection };
 
-const { name, kind } = Astro.props;
+const { name, kind, section } = Astro.props;
 ---
 
-<span class="block h-full w-full [&>svg]:h-full [&>svg]:w-full" role="img" aria-label={`${name} (sin foto aún)`} set:html={garment(name, kind)} />
+<span class="block h-full w-full [&>svg]:h-full [&>svg]:w-full" role="img" aria-label={`${name} (sin foto aún)`} set:html={garment(name, kind, true, section)} />

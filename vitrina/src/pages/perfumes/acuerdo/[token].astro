@@ -1,0 +1,24 @@
+---
+import Base from '../../../layouts/Base.astro';
+import PerfumeAgreementPage from '../../../components/react/PerfumeAgreementPage';
+import { api, perfumeConfig } from '../../../lib/api';
+import { ApiError } from '../../../lib/errors';
+import type { AgreementView } from '../../../lib/types';
+
+const token = Astro.params.token ?? '';
+let agreement: AgreementView;
+
+try {
+    agreement = await api<AgreementView>(`/api/perfumes/agreements/${encodeURIComponent(token)}`);
+} catch (error) {
+    const missing = error instanceof ApiError && error.status === 404;
+    Astro.response.status = missing ? 404 : 502;
+    return Astro.rewrite(missing ? '/404' : '/503');
+}
+
+const config = await perfumeConfig();
+---
+
+<Base title={`Acuerdo ${agreement.code}`} description="Precio especial acordado para entrega personal en Cochabamba.">
+    <PerfumeAgreementPage client:load agreement={agreement} config={config} />
+</Base>

@@ -15,14 +15,20 @@ import (
 )
 
 type Category struct {
-	ID            int64  `json:"id"`
-	Name          string `json:"name"`
-	Slug          string `json:"slug"`
-	ProductsCount *int   `json:"products_count,omitempty"`
+	ID            int64               `json:"id"`
+	Section       models.StoreSection `json:"section"`
+	Name          string              `json:"name"`
+	Slug          string              `json:"slug"`
+	ProductsCount *int                `json:"products_count,omitempty"`
 }
 
 func NewCategory(category models.Category) Category {
-	return Category{ID: category.ID, Name: category.Name, Slug: category.Slug, ProductsCount: category.ProductsCount}
+	section := category.Section
+	if section == "" {
+		section = models.SectionApparel
+	}
+
+	return Category{ID: category.ID, Section: section, Name: category.Name, Slug: category.Slug, ProductsCount: category.ProductsCount}
 }
 
 type Image struct {
@@ -38,15 +44,16 @@ type Variant struct {
 
 // ProductCard is a product as the catalog lists it.
 type ProductCard struct {
-	ID       int64           `json:"id"`
-	Slug     string          `json:"slug"`
-	Name     string          `json:"name"`
-	Price    numeric.Decimal `json:"price"`
-	Image    *string         `json:"image"`
-	Category Category        `json:"category"`
-	InStock  bool            `json:"in_stock"`
-	OnOrder  bool            `json:"on_order"`
-	Sizes    []string        `json:"sizes"`
+	ID       int64               `json:"id"`
+	Section  models.StoreSection `json:"section"`
+	Slug     string              `json:"slug"`
+	Name     string              `json:"name"`
+	Price    numeric.Decimal     `json:"price"`
+	Image    *string             `json:"image"`
+	Category Category            `json:"category"`
+	InStock  bool                `json:"in_stock"`
+	OnOrder  bool                `json:"on_order"`
+	Sizes    []string            `json:"sizes"`
 }
 
 // Pack es una de las formas de comprar al por mayor, con el precio que paga el
@@ -69,15 +76,20 @@ type Product struct {
 }
 
 func NewProductCard(ctx context.Context, product models.Product) ProductCard {
+	section := product.Section
+	if section == "" {
+		section = models.SectionApparel
+	}
 	card := ProductCard{
 		ID:      product.ID,
+		Section: section,
 		Slug:    product.Slug,
 		Name:    product.Name,
 		Price:   money(product.Price),
 		Image:   imageURL(ctx, product.Cover()),
 		InStock: product.Stock() > 0,
 		OnOrder: product.OnOrder,
-		Sizes:   product.Sizes(),
+		Sizes:   product.VisibleSizes(),
 	}
 	if product.Category != nil {
 		card.Category = NewCategory(*product.Category)
@@ -189,13 +201,14 @@ type Customer struct {
 }
 
 type Item struct {
-	ProductName string          `json:"product_name"`
-	Kind        string          `json:"kind"`
-	Size        string          `json:"size"`
-	UnitPrice   numeric.Decimal `json:"unit_price"`
-	Quantity    int64           `json:"quantity"`
-	Subtotal    numeric.Decimal `json:"subtotal"`
-	Image       *string         `json:"image"`
+	ProductName string              `json:"product_name"`
+	Section     models.StoreSection `json:"section"`
+	Kind        string              `json:"kind"`
+	Size        string              `json:"size"`
+	UnitPrice   numeric.Decimal     `json:"unit_price"`
+	Quantity    int64               `json:"quantity"`
+	Subtotal    numeric.Decimal     `json:"subtotal"`
+	Image       *string             `json:"image"`
 	// PackUnits dice de qué paquete salió la línea, para que el pedido se lea
 	// como la docena surtida que el cliente compró.
 	PackUnits *int64 `json:"pack_units"`
@@ -310,14 +323,19 @@ func NewOrder(ctx context.Context, order models.Order) Order {
 	for _, item := range order.Items {
 		var image *string
 		kind := ""
+		itemSection := models.SectionApparel
 		if item.Product != nil {
 			image = imageURL(ctx, item.Product.Cover())
 			if item.Product.Category != nil {
 				kind = item.Product.Category.Slug
 			}
+			if item.Product.Section != "" {
+				itemSection = item.Product.Section
+			}
 		}
 		page.Items = append(page.Items, Item{
 			ProductName: item.ProductName,
+			Section:     itemSection,
 			Kind:        kind,
 			Size:        item.Size,
 			UnitPrice:   money(item.UnitPrice),

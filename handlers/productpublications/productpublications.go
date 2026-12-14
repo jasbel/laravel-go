@@ -26,7 +26,7 @@ type SizeInput struct {
 
 func (s *SizeInput) Rules() validation.Rules {
 	return validation.For(s,
-		rule.Field(&s.Size, rules.Required, rules.MaxChars(20)).Label("la talla"),
+		rule.Field(&s.Size, rules.Required, rules.MaxChars(60)).Label("la talla o variante"),
 		rule.Field(&s.Stock, rules.Required, rules.Between(0, 999999)).Label("el stock").Invalid("Escribe un número entero."),
 	)
 }
@@ -51,12 +51,12 @@ func (f *Publication) Rules() validation.Rules {
 		rule.Field(&f.Description, rules.MaxChars(5000)).Label("la descripción"),
 		rule.Field(&f.Price, rules.Required, rules.AtLeast(1)).Label("el precio").Invalid("Escribe un precio válido, por ejemplo 149.90."),
 		rule.Field(&f.DozenPrice, rules.AtLeast(0)).Label("el precio por docena").Invalid("Escribe un precio válido, por ejemplo 500.00."),
-		rule.Field(&f.Sizes, rules.Required, rule.Message(rule.Max(20), "Un producto puede tener hasta :max tallas.")).Label("las tallas"),
+		rule.Field(&f.Sizes, rules.Required, rule.Message(rule.Max(20), "Un producto puede tener hasta :max variantes.")).Label("las variantes"),
 	)
 }
 
 func Store(r *web.Request) *web.Response {
-	draft, err := model.Query[models.Product]().With("images").FromRoute(r, "product")
+	draft, err := model.Query[models.Product]().Scope(models.MainStore).With("images").FromRoute(r, "product")
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -68,11 +68,31 @@ func Store(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
+	category, err := model.Find[models.Category](r, form.CategoryID)
+	if err != nil {
+		return web.Fail(err)
+	}
+	draftSection := draft.Section
+	if draftSection == "" {
+		draftSection = models.SectionApparel
+	}
+	catSection := category.Section
+	if catSection == "" {
+		catSection = models.SectionApparel
+	}
+	if catSection != draftSection {
+		return web.Invalid("category_id", "Elige una categoría que corresponda a esta sección.")
+	}
 	if len(draft.Images) == 0 {
 		return web.Invalid("photos", "Saca al menos una foto del producto.")
 	}
-	if invalid := repeatedSizes(form.Sizes); invalid != nil {
+	if invalid := repeatedSizes(form.Sizes, draft.IsToy()); invalid != nil {
 		return web.InvalidErrors(*invalid)
+	}
+
+	dozenPrice := form.DozenPrice
+	if draft.IsToy() {
+		dozenPrice = numeric.Decimal{}
 	}
 
 	details := actions.ProductDetails{
@@ -80,7 +100,7 @@ func Store(r *web.Request) *web.Response {
 		CategoryID:  form.CategoryID,
 		Description: form.Description,
 		Price:       form.Price,
-		DozenPrice:  form.DozenPrice,
+		DozenPrice:  dozenPrice,
 		Active:      form.Active,
 		OnOrder:     form.OnOrder,
 		Sizes:       sizesOf(form.Sizes),
@@ -103,13 +123,17 @@ func sizesOf(inputs []SizeInput) []actions.Size {
 	return sizes
 }
 
-func repeatedSizes(inputs []SizeInput) *validation.Errors {
+func repeatedSizes(inputs []SizeInput, isToy bool) *validation.Errors {
 	seen := map[string]bool{}
 	var invalid validation.Errors
+	message := "Esta talla ya está en la lista."
+	if isToy {
+		message = "Esta variante ya está en la lista."
+	}
 
 	for i, input := range inputs {
 		if seen[input.Size] {
-			invalid.Add(fmt.Sprintf("sizes.%d.size", i), "Esta talla ya está en la lista.")
+			invalid.Add(fmt.Sprintf("sizes.%d.size", i), message)
 		}
 		seen[input.Size] = true
 	}

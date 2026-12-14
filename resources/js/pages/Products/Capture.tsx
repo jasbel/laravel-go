@@ -7,6 +7,7 @@ import {
     Copy,
     ImagePlus,
     Loader,
+    Plus,
     RotateCcw,
     Scissors,
     Sparkles,
@@ -34,6 +35,7 @@ import type {
 } from '@/types';
 
 type Props = {
+    section?: 'apparel' | 'toys';
     categories: Category[];
     presets: ProductPreset[];
     sizeGroups: SizeGroup[];
@@ -45,6 +47,10 @@ type Props = {
     /** The draft this screen was reopened on. */
     draft?: Product;
 };
+
+type ToyVariantRow = { name: string; stock: string };
+
+const SINGLE_VARIANT = 'Único';
 
 type Shot = {
     key: string;
@@ -198,8 +204,17 @@ export default function Capture({
     assistant,
     drafts,
     draft,
+    section: initialSection,
 }: Props) {
     const asset = useAsset();
+    const isToy = initialSection === 'toys' || draft?.section === 'toys';
+    // Cada sección guarda sus defaults a parte: lo que se repite cargando ropa
+    // no tiene nada que ver con lo que se repite cargando juguetes.
+    const memory = isToy ? 'capture.toys' : 'capture';
+    const defaultsOf = {
+        read: (key: string) => (typeof window === 'undefined' ? null : window.localStorage.getItem(`${memory}.${key}`)),
+        write: (key: string, value: string) => window.localStorage.setItem(`${memory}.${key}`, value),
+    };
     const [id, setId] = useState<number | null>(draft?.id ?? null);
     const [known, setKnown] = useState(presets);
     const [shots, setShots] = useState<Shot[]>(() =>
@@ -217,17 +232,41 @@ export default function Capture({
     const [words, setWords] = useState(startingName === '');
     const [description, setDescription] = useState(draft?.description ?? '');
     const [categoryId, setCategoryId] = useState(() =>
-        String(draft?.category_id ?? defaults.read('category') ?? last?.category_id ?? categories[0]?.id ?? ''),
+        String(draft?.category_id ?? defaultsOf.read('category') ?? last?.category_id ?? categories[0]?.id ?? ''),
     );
     const [price, setPrice] = useState(() =>
-        draft && Number(draft.price) > 0 ? String(Number(draft.price)) : (defaults.read('price') ?? ''),
+        draft && Number(draft.price) > 0 ? String(Number(draft.price)) : (defaultsOf.read('price') ?? ''),
     );
     const [dozenPrice, setDozenPrice] = useState(() =>
-        draft && Number(draft.dozen_price) > 0 ? String(Number(draft.dozen_price)) : (defaults.read('dozen') ?? ''),
+        isToy
+            ? ''
+            : draft && Number(draft.dozen_price) > 0
+              ? String(Number(draft.dozen_price))
+              : (defaultsOf.read('dozen') ?? ''),
     );
     const catalog = sizeGroups.flatMap((group) => group.sizes);
     const [sizes, setSizes] = useState<Size[]>(() =>
         draft && draft.variants.length > 0 ? knownSizes(ofVariants(draft.variants), catalog) : savedSizes(catalog),
+    );
+    // Un juguete se carga por unidad única salvo que tenga modelos o colores:
+    // entonces cada uno es una variante con su propio stock.
+    const singleSaved = (value: Product | null | undefined): boolean =>
+        Boolean(value && value.variants.length === 1 && value.variants[0].size === SINGLE_VARIANT);
+    // Un juguete nuevo abre por unidad única: es lo común. Solo arranca con
+    // variantes si así lo cerró la captura anterior, y siempre con las filas
+    // vacías: el stock de un juguete no se hereda de otro.
+    const [toySingle, setToySingle] = useState<boolean>(() => defaultsOf.read('single') !== '0');
+    const [toyStock, setToyStock] = useState<string>(() => {
+        const saved = draft?.variants.find((variant) => variant.size === SINGLE_VARIANT);
+
+        return saved ? String(saved.stock) : '';
+    });
+    const [toyVariants, setToyVariants] = useState<ToyVariantRow[]>(() =>
+        draft && draft.variants.some((variant) => variant.size !== SINGLE_VARIANT)
+            ? draft.variants
+                  .filter((variant) => variant.size !== SINGLE_VARIANT)
+                  .map((variant) => ({ name: variant.size, stock: String(variant.stock) }))
+            : [{ name: '', stock: '' }],
     );
     // Las docenas escritas para repartir entre las tallas de cada grupo.
     const [dozensByGroup, setDozensByGroup] = useState<Record<string, string>>({});
@@ -240,7 +279,7 @@ export default function Capture({
     const [camera, setCamera] = useState(false);
     // Quitar el fondo se queda prendido entre productos: quien lo usa lo usa
     // para todo el lote que está cargando.
-    const [cutBackground, setCutBackground] = useState(() => defaults.read('cutout') === '1');
+    const [cutBackground, setCutBackground] = useState(() => defaultsOf.read('cutout') === '1');
     const [cutting, setCutting] = useState('');
     const gallery = useRef<HTMLInputElement>(null);
 
@@ -256,12 +295,14 @@ export default function Capture({
     const sizeErrors = Object.entries(errors).filter(([key]) => key.startsWith('sizes'));
     const total = sizes.reduce((sum, row) => sum + unitsOf(row), 0);
 
-    // El precio sugerido se recalcula solo: cambia con la categoría, el nombre y
-    // las tallas elegidas, y llena los campos vacíos una vez por regla, para que
-    // cargar un producto sea escribir lo menos posible.
+    // El precio sugerido es de la ropa: se recalcula solo con la categoría, el
+    // nombre y las tallas, y llena los campos vacíos una vez por regla.
     const suggestion = useMemo(
-        () => suggestedPrice(priceRules, sizeGroups, { categoryId, name, sizes: sizes.map((row) => row.size) }),
-        [priceRules, sizeGroups, categoryId, name, sizes],
+        () =>
+            isToy
+                ? null
+                : suggestedPrice(priceRules, sizeGroups, { categoryId, name, sizes: sizes.map((row) => row.size) }),
+        [isToy, priceRules, sizeGroups, categoryId, name, sizes],
     );
     const filled = useRef('');
 
@@ -298,7 +339,7 @@ export default function Capture({
         if (price !== '') {
             typed.price = price;
         }
-        if (dozenPrice !== '') {
+        if (dozenPrice !== '' && !isToy) {
             typed.dozen_price = dozenPrice;
         }
 
@@ -307,7 +348,7 @@ export default function Capture({
         }, 1200);
 
         return () => window.clearTimeout(saving);
-    }, [id, name, description, categoryId, price, dozenPrice]);
+    }, [id, name, description, categoryId, price, dozenPrice, isToy]);
 
     async function ensureDraft(): Promise<number> {
         if (id !== null) {
@@ -356,7 +397,7 @@ export default function Capture({
      */
     function toggleCutout(on: boolean) {
         setCutBackground(on);
-        defaults.write('cutout', on ? '1' : '');
+        defaultsOf.write('cutout', on ? '1' : '');
         if (!on) {
             return;
         }
@@ -366,7 +407,7 @@ export default function Capture({
                 const tool = await import('@/lib/cutout');
                 if (!tool.supported()) {
                     setCutBackground(false);
-                    defaults.write('cutout', '');
+                    defaultsOf.write('cutout', '');
                     setNotice('Este navegador no puede quitar el fondo. Las fotos se suben tal como salen.');
 
                     return;
@@ -551,8 +592,33 @@ export default function Capture({
         setDescription(last.description ?? '');
         setCategoryId(String(last.category_id));
         setPrice(last.price);
+        if (isToy) {
+            setToySingle(singleSaved(last));
+            const only = last.variants.find((variant) => variant.size === SINGLE_VARIANT);
+            if (only) {
+                setToyStock(String(only.stock));
+            }
+            setToyVariants(
+                last.variants
+                    .filter((variant) => variant.size !== SINGLE_VARIANT)
+                    .map((variant) => ({ name: '', stock: String(variant.stock) })),
+            );
+            setDozenPrice('');
+
+            return;
+        }
+
         setDozenPrice(Number(last.dozen_price) > 0 ? String(Number(last.dozen_price)) : '');
         setSizes(knownSizes(ofVariants(last.variants), catalog));
+    }
+
+    /** Las variantes del juguete tal como las pide la publicación. */
+    function toySizes(): { size: string; stock: number }[] {
+        if (toySingle) {
+            return [{ size: SINGLE_VARIANT, stock: Number(toyStock) || 0 }];
+        }
+
+        return toyVariants.map((row) => ({ size: row.name.trim(), stock: Number(row.stock) || 0 }));
     }
 
     function publish() {
@@ -562,10 +628,14 @@ export default function Capture({
             return;
         }
 
-        defaults.write('category', String(categoryId));
-        defaults.write('price', price);
-        defaults.write('dozen', dozenPrice);
-        defaults.write('sizes', JSON.stringify(sizes));
+        defaultsOf.write('category', String(categoryId));
+        defaultsOf.write('price', price);
+        if (isToy) {
+            defaultsOf.write('single', toySingle ? '1' : '0');
+        } else {
+            defaultsOf.write('dozen', dozenPrice);
+            defaultsOf.write('sizes', JSON.stringify(sizes));
+        }
 
         setPublishing(true);
         setErrors({});
@@ -576,9 +646,9 @@ export default function Capture({
                 category_id: Number(categoryId),
                 description: description === '' ? null : description,
                 price,
-                dozen_price: dozenPrice === '' ? '0' : dozenPrice,
+                dozen_price: isToy || dozenPrice === '' ? '0' : dozenPrice,
                 active: true,
-                sizes: sizes.map((row) => ({ size: row.size, stock: unitsOf(row) })),
+                sizes: isToy ? toySizes() : sizes.map((row) => ({ size: row.size, stock: unitsOf(row) })),
             },
             {
                 onError: (failed) => setErrors(failed as Record<string, string>),
@@ -589,14 +659,17 @@ export default function Capture({
 
     return (
         <div className="grain flex min-h-screen flex-col bg-linen">
-            <Head title="Agregar producto · Hilo" />
+            <Head title={isToy ? 'Agregar juguete · Hilo' : 'Agregar producto · Hilo'} />
 
             <header className="sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-ink/15 bg-paper px-4 py-3">
-                <Link href="/products" className="flex items-center gap-1.5 text-sm font-semibold text-ink-soft">
+                <Link
+                    href={isToy ? '/products?section=toys' : '/products'}
+                    className="flex items-center gap-1.5 text-sm font-semibold text-ink-soft"
+                >
                     <X className="size-4" aria-hidden />
                     Salir
                 </Link>
-                <span className="font-display text-lg font-bold">Agregar producto</span>
+                <span className="font-display text-lg font-bold">{isToy ? 'Agregar juguete' : 'Agregar producto'}</span>
                 {last ? (
                     <button
                         type="button"
@@ -651,7 +724,7 @@ export default function Capture({
                     <p className="border border-ochre/40 bg-ochre/10 px-3 py-2 text-sm text-ink">
                         Sigues con un producto que dejaste a medias.{' '}
                         <Link
-                            href="/products/capture"
+                            href={isToy ? '/products/capture?section=toys' : '/products/capture'}
                             className="font-semibold text-thread-dark underline underline-offset-4"
                         >
                             Empezar otro
@@ -689,7 +762,7 @@ export default function Capture({
                             <p className="mt-2 text-xs text-ink-soft">
                                 Y {waitingElsewhere} más sin terminar, en{' '}
                                 <Link
-                                    href="/products"
+                                    href={isToy ? '/products?section=toys' : '/products'}
                                     className="font-semibold text-thread-dark underline underline-offset-4"
                                 >
                                     Productos
@@ -702,7 +775,9 @@ export default function Capture({
 
                 {categories.length === 0 && (
                     <p className="border border-ochre/40 bg-ochre/10 px-3 py-2 text-sm font-semibold text-ochre">
-                        Primero crea una categoría en el panel.
+                        {isToy
+                            ? 'Primero crea una categoría de juguetes en Categorías, sección Juguetes.'
+                            : 'Primero crea una categoría en el panel.'}
                     </p>
                 )}
 
@@ -722,8 +797,9 @@ export default function Capture({
                                 Quitar el fondo
                             </span>
                             <span className="mt-0.5 block text-xs text-ink-soft">
-                                La prenda queda sola, sin la pared ni la mesa. Pasa dentro del teléfono y la primera vez
-                                baja 4,5 MB.
+                                {isToy
+                                    ? 'El juguete queda solo, sin la mesa ni la mano. Pasa dentro del teléfono y la primera vez baja 4,5 MB.'
+                                    : 'La prenda queda sola, sin la pared ni la mesa. Pasa dentro del teléfono y la primera vez baja 4,5 MB.'}
                             </span>
                         </span>
                     </label>
@@ -871,7 +947,13 @@ export default function Capture({
                                 setWords(event.target.value === '');
                             }}
                             aria-busy={reading.busy}
-                            placeholder={reading.busy ? 'Leyendo la foto…' : 'Camisa de lino blanca'}
+                            placeholder={
+                                reading.busy
+                                    ? 'Leyendo la foto…'
+                                    : isToy
+                                      ? 'Auto clásico escala 1:64'
+                                      : 'Camisa de lino blanca'
+                            }
                             autoCapitalize="sentences"
                             enterKeyHint="done"
                         />
@@ -880,40 +962,42 @@ export default function Capture({
                     {/* Las palabras solo sirven para armar el nombre a mano: en cuanto hay
                         un nombre quedan plegadas en un enlace, para que no parezcan
                         etiquetas del producto. Tocarlas las mantiene abiertas. */}
-                    <div className="mt-3">
-                        {words ? (
-                            <Chips presets={known} categoryId={categoryId} onPick={addWord} onLearned={remember} />
-                        ) : (
-                            <button
-                                type="button"
-                                onClick={() => setWords(true)}
-                                aria-expanded={false}
-                                className="flex w-full items-center justify-center gap-1.5 border border-dashed border-ink/25 px-3 py-2.5 text-sm font-semibold text-ink-soft"
-                            >
-                                <ChevronDown className="size-4" aria-hidden />
-                                Armar el nombre con palabras
-                            </button>
-                        )}
-                        {name !== '' && (
-                            <div className="mt-2 flex items-center justify-between gap-3 text-xs font-semibold text-ink-soft">
-                                {words && (
-                                    <button type="button" onClick={() => setWords(false)} className="underline">
-                                        Ocultar las palabras
-                                    </button>
-                                )}
+                    {!isToy && (
+                        <div className="mt-3">
+                            {words ? (
+                                <Chips presets={known} categoryId={categoryId} onPick={addWord} onLearned={remember} />
+                            ) : (
                                 <button
                                     type="button"
-                                    onClick={() => {
-                                        setName('');
-                                        setWords(true);
-                                    }}
-                                    className="ml-auto underline"
+                                    onClick={() => setWords(true)}
+                                    aria-expanded={false}
+                                    className="flex w-full items-center justify-center gap-1.5 border border-dashed border-ink/25 px-3 py-2.5 text-sm font-semibold text-ink-soft"
                                 >
-                                    Borrar el nombre
+                                    <ChevronDown className="size-4" aria-hidden />
+                                    Armar el nombre con palabras
                                 </button>
-                            </div>
-                        )}
-                    </div>
+                            )}
+                            {name !== '' && (
+                                <div className="mt-2 flex items-center justify-between gap-3 text-xs font-semibold text-ink-soft">
+                                    {words && (
+                                        <button type="button" onClick={() => setWords(false)} className="underline">
+                                            Ocultar las palabras
+                                        </button>
+                                    )}
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setName('');
+                                            setWords(true);
+                                        }}
+                                        className="ml-auto underline"
+                                    >
+                                        Borrar el nombre
+                                    </button>
+                                </div>
+                            )}
+                        </div>
+                    )}
 
                     <Field
                         label="Descripción"
@@ -926,7 +1010,13 @@ export default function Capture({
                             onChange={(event) => setDescription(event.target.value)}
                             rows={4}
                             aria-busy={reading.busy}
-                            placeholder={reading.busy ? 'Leyendo la foto…' : 'Tela, corte, cómo queda…'}
+                            placeholder={
+                                reading.busy
+                                    ? 'Leyendo la foto…'
+                                    : isToy
+                                      ? 'Medidas aproximadas, material, escala…'
+                                      : 'Tela, corte, cómo queda…'
+                            }
                             autoCapitalize="sentences"
                         />
                     </Field>
@@ -945,33 +1035,39 @@ export default function Capture({
                             </Select>
                         </Field>
                         <Field
-                            label="Precio sugerido por unidad (Bs)"
+                            label={isToy ? 'Precio por unidad (Bs)' : 'Precio sugerido por unidad (Bs)'}
                             error={errors.price}
-                            hint="Es una sugerencia: cámbialo si este producto vale otra cosa."
+                            hint={
+                                isToy
+                                    ? 'Lo que paga el cliente por cada juguete.'
+                                    : 'Es una sugerencia: cámbialo si este producto vale otra cosa.'
+                            }
                         >
                             <Input
                                 value={price}
                                 onChange={(event) => setPrice(event.target.value)}
                                 type="text"
                                 inputMode="decimal"
-                                placeholder="70.00"
+                                placeholder={isToy ? '35.00' : '70.00'}
                                 className="text-lg font-semibold"
                             />
                         </Field>
-                        <Field
-                            label="Precio por docena (Bs)"
-                            error={errors.dozen_price}
-                            hint="La docena surtida, solo para clientes con cuenta. Vacío: no se vende por docena."
-                            className="sm:col-span-2"
-                        >
-                            <Input
-                                value={dozenPrice}
-                                onChange={(event) => setDozenPrice(event.target.value)}
-                                type="text"
-                                inputMode="decimal"
-                                placeholder="500.00"
-                            />
-                        </Field>
+                        {!isToy && (
+                            <Field
+                                label="Precio por docena (Bs)"
+                                error={errors.dozen_price}
+                                hint="La docena surtida, solo para clientes con cuenta. Vacío: no se vende por docena."
+                                className="sm:col-span-2"
+                            >
+                                <Input
+                                    value={dozenPrice}
+                                    onChange={(event) => setDozenPrice(event.target.value)}
+                                    type="text"
+                                    inputMode="decimal"
+                                    placeholder="500.00"
+                                />
+                            </Field>
+                        )}
                     </div>
 
                     {suggestion && (
@@ -993,143 +1089,275 @@ export default function Capture({
                     )}
                 </section>
 
-                <section className="border border-ink/15 bg-paper p-4">
-                    <h2 className="mb-3 font-display text-base font-semibold">4. Tallas y cantidad</h2>
-                    <p className="mb-4 text-xs text-ink-soft">
-                        Casi todo entra por docena. Escribe cuántas y repártelas entre las tallas del grupo: acepta
-                        coma, y 1,33 docenas son 16 prendas.
-                    </p>
-                    {sizeGroups.map((group) => {
-                        const typed = dozensByGroup[group.name] ?? '';
-                        const dozen = dozenOf(typed);
-                        const split = shares(dozen.units, group.sizes.length);
+                {isToy ? (
+                    <section className="border border-ink/15 bg-paper p-4">
+                        <h2 className="mb-3 font-display text-base font-semibold">4. Stock y variantes</h2>
+                        <p className="mb-4 text-xs text-ink-soft">
+                            Un juguete sin modelos ni colores se vende directo por unidad. Si tiene versiones, cada una
+                            lleva su propio stock.
+                        </p>
+                        <div className="mb-4 inline-flex border border-ink/25" role="group" aria-label="Tipo de stock">
+                            <button
+                                type="button"
+                                onClick={() => setToySingle(true)}
+                                aria-pressed={toySingle}
+                                className={`flex min-h-11 items-center gap-1.5 px-3.5 py-2 text-sm font-semibold ${
+                                    toySingle ? 'bg-denim text-paper' : 'text-ink-soft'
+                                }`}
+                            >
+                                {toySingle && <Check className="size-3.5" aria-hidden />}
+                                Unidad única
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setToySingle(false)}
+                                aria-pressed={!toySingle}
+                                className={`flex min-h-11 items-center gap-1.5 px-3.5 py-2 text-sm font-semibold ${
+                                    !toySingle ? 'bg-denim text-paper' : 'text-ink-soft'
+                                }`}
+                            >
+                                {!toySingle && <Check className="size-3.5" aria-hidden />}
+                                Con variantes
+                            </button>
+                        </div>
 
-                        return (
-                            <div key={group.name} className="mb-4">
-                                <p className="mb-1.5 text-xs font-semibold tracking-wider text-ink-soft uppercase">
-                                    {group.name}
-                                </p>
-                                <div className="flex flex-wrap gap-2">
-                                    {group.sizes.map((size) => {
-                                        const chosen = sizes.some((row) => row.size === size);
-
-                                        return (
-                                            <button
-                                                key={size}
-                                                type="button"
-                                                onClick={() => toggleSize(size)}
-                                                aria-pressed={chosen}
-                                                className={`flex min-w-14 items-center justify-center gap-1 border px-3 py-2 text-sm font-semibold ${
-                                                    chosen
-                                                        ? 'border-transparent bg-thread text-paper'
-                                                        : 'border-ink/20 text-ink'
-                                                }`}
-                                            >
-                                                {chosen && <Check className="size-3.5" aria-hidden />}
-                                                {size}
-                                            </button>
-                                        );
-                                    })}
-                                </div>
-                                <div className="mt-2 flex flex-wrap items-center gap-2">
-                                    <div className="w-28 shrink-0">
-                                        <Input
-                                            value={typed}
-                                            onChange={(event) =>
-                                                setDozensByGroup((current) => ({
-                                                    ...current,
-                                                    [group.name]: readDozens(event.target.value),
-                                                }))
-                                            }
-                                            type="text"
-                                            inputMode="decimal"
-                                            placeholder="Docenas"
-                                            aria-label={`Docenas para repartir entre las tallas de ${group.name}`}
-                                        />
-                                    </div>
-                                    <Button size="sm" onClick={() => spread(group)} disabled={dozen.units === 0}>
-                                        Repartir
-                                    </Button>
-                                    {dozen.units > 0 && (
-                                        <span className="text-xs text-ink-soft tabular-nums">
-                                            {count(dozen.written, 'docena', 'docenas')} ·{' '}
-                                            {count(dozen.units, 'prenda', 'prendas')}
-                                            {group.sizes.length > 1 &&
-                                                (split[0] === split[split.length - 1]
-                                                    ? `: ${split[0]} en cada talla`
-                                                    : `: ${split.slice(0, -1).join(', ')} y ${split[split.length - 1]}`)}
-                                        </span>
-                                    )}
-                                </div>
-                                {group.hint && <p className="mt-1.5 text-xs text-ink-soft">{group.hint}</p>}
-                            </div>
-                        );
-                    })}
-
-                    {sizes.length > 0 && (
-                        <ul className="mt-1 divide-y divide-ink/10 border-t border-ink/10">
-                            {sizes.map((row) => (
-                                <li key={row.size} className="py-3">
-                                    <div className="flex items-center gap-2">
-                                        <span className="w-12 shrink-0 font-display text-base font-bold">
-                                            {row.size}
-                                        </span>
-                                        <label className="min-w-0 flex-1 text-[11px] font-semibold tracking-wider text-ink-soft uppercase">
-                                            Docenas
+                        {toySingle ? (
+                            <label className="block text-[11px] font-semibold tracking-wider text-ink-soft uppercase">
+                                Unidades disponibles
+                                <Input
+                                    value={toyStock}
+                                    onChange={(event) => setToyStock(event.target.value.replace(/[^\d]/g, ''))}
+                                    type="number"
+                                    min="0"
+                                    step="1"
+                                    inputMode="numeric"
+                                    placeholder="0"
+                                    className="mt-1 text-base font-semibold"
+                                />
+                            </label>
+                        ) : (
+                            <>
+                                <ul className="divide-y divide-ink/10 border-y border-ink/10">
+                                    {toyVariants.map((row, index) => (
+                                        <li
+                                            key={index}
+                                            className="grid grid-cols-[minmax(0,1fr)_5.5rem_auto] items-center gap-2 py-2.5"
+                                        >
                                             <Input
-                                                value={row.dozens}
+                                                value={row.name}
                                                 onChange={(event) =>
-                                                    setStock(row.size, { dozens: readDozens(event.target.value) })
+                                                    setToyVariants((current) =>
+                                                        current.map((one, at) =>
+                                                            at === index ? { ...one, name: event.target.value } : one,
+                                                        ),
+                                                    )
                                                 }
-                                                type="text"
-                                                inputMode="decimal"
-                                                placeholder="0"
-                                                aria-label={`Docenas de la talla ${row.size}`}
+                                                placeholder="Ej. Rojo, Modelo A…"
+                                                aria-label={`Nombre de la variante ${index + 1}`}
+                                                autoCapitalize="sentences"
                                             />
-                                        </label>
-                                        <label className="min-w-0 flex-1 text-[11px] font-semibold tracking-wider text-ink-soft uppercase">
-                                            Sueltas
                                             <Input
-                                                value={row.loose}
-                                                onChange={(event) => setStock(row.size, { loose: event.target.value })}
+                                                value={row.stock}
+                                                onChange={(event) =>
+                                                    setToyVariants((current) =>
+                                                        current.map((one, at) =>
+                                                            at === index ? { ...one, stock: event.target.value } : one,
+                                                        ),
+                                                    )
+                                                }
                                                 type="number"
                                                 min="0"
                                                 step="1"
                                                 inputMode="numeric"
                                                 placeholder="0"
-                                                aria-label={`Unidades sueltas de la talla ${row.size}`}
+                                                aria-label={`Stock de la variante ${index + 1}`}
+                                                className="text-center"
                                             />
-                                        </label>
-                                        <Button
-                                            variant="ghost"
-                                            size="sm"
-                                            onClick={() => toggleSize(row.size)}
-                                            aria-label={`Quitar la talla ${row.size}`}
-                                        >
-                                            <Trash2 className="size-4" aria-hidden />
-                                        </Button>
-                                    </div>
-                                    <p className="mt-1 pl-14 text-xs text-ink-soft" aria-live="polite">
-                                        {described(row)}
-                                    </p>
-                                </li>
-                            ))}
-                        </ul>
-                    )}
-
-                    {sizes.length > 0 && (
-                        <p className="mt-3 font-display text-sm font-bold tabular-nums">
-                            {count(total, 'prenda', 'prendas')} en total · {count(total / 12, 'docena', 'docenas')}
+                                            <Button
+                                                variant="ghost"
+                                                size="sm"
+                                                onClick={() =>
+                                                    setToyVariants((current) =>
+                                                        current.length > 1
+                                                            ? current.filter((_, at) => at !== index)
+                                                            : current,
+                                                    )
+                                                }
+                                                disabled={toyVariants.length === 1}
+                                                aria-label={`Quitar la variante ${index + 1}`}
+                                            >
+                                                <Trash2 className="size-4" aria-hidden />
+                                            </Button>
+                                        </li>
+                                    ))}
+                                </ul>
+                                <Button
+                                    size="sm"
+                                    onClick={() => setToyVariants((current) => [...current, { name: '', stock: '' }])}
+                                    className="mt-3"
+                                >
+                                    <Plus className="size-4" aria-hidden />
+                                    Agregar variante
+                                </Button>
+                                <p className="mt-3 font-display text-sm font-bold tabular-nums">
+                                    {count(
+                                        toyVariants.reduce((sum, row) => sum + (Number(row.stock) || 0), 0),
+                                        'unidad',
+                                        'unidades',
+                                    )}{' '}
+                                    en total
+                                </p>
+                            </>
+                        )}
+                        {sizeErrors.length > 0 && (
+                            <ul className="mt-2 space-y-1 text-xs font-semibold text-thread-dark">
+                                {sizeErrors.map(([key, problem]) => (
+                                    <li key={key}>{problem}</li>
+                                ))}
+                            </ul>
+                        )}
+                    </section>
+                ) : (
+                    <section className="border border-ink/15 bg-paper p-4">
+                        <h2 className="mb-3 font-display text-base font-semibold">4. Tallas y cantidad</h2>
+                        <p className="mb-4 text-xs text-ink-soft">
+                            Casi todo entra por docena. Escribe cuántas y repártelas entre las tallas del grupo: acepta
+                            coma, y 1,33 docenas son 16 prendas.
                         </p>
-                    )}
-                    {sizeErrors.length > 0 && (
-                        <ul className="mt-2 space-y-1 text-xs font-semibold text-thread-dark">
-                            {sizeErrors.map(([key, problem]) => (
-                                <li key={key}>{problem}</li>
-                            ))}
-                        </ul>
-                    )}
-                </section>
+                        {sizeGroups.map((group) => {
+                            const typed = dozensByGroup[group.name] ?? '';
+                            const dozen = dozenOf(typed);
+                            const split = shares(dozen.units, group.sizes.length);
+
+                            return (
+                                <div key={group.name} className="mb-4">
+                                    <p className="mb-1.5 text-xs font-semibold tracking-wider text-ink-soft uppercase">
+                                        {group.name}
+                                    </p>
+                                    <div className="flex flex-wrap gap-2">
+                                        {group.sizes.map((size) => {
+                                            const chosen = sizes.some((row) => row.size === size);
+
+                                            return (
+                                                <button
+                                                    key={size}
+                                                    type="button"
+                                                    onClick={() => toggleSize(size)}
+                                                    aria-pressed={chosen}
+                                                    className={`flex min-w-14 items-center justify-center gap-1 border px-3 py-2 text-sm font-semibold ${
+                                                        chosen
+                                                            ? 'border-transparent bg-thread text-paper'
+                                                            : 'border-ink/20 text-ink'
+                                                    }`}
+                                                >
+                                                    {chosen && <Check className="size-3.5" aria-hidden />}
+                                                    {size}
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
+                                    <div className="mt-2 flex flex-wrap items-center gap-2">
+                                        <div className="w-28 shrink-0">
+                                            <Input
+                                                value={typed}
+                                                onChange={(event) =>
+                                                    setDozensByGroup((current) => ({
+                                                        ...current,
+                                                        [group.name]: readDozens(event.target.value),
+                                                    }))
+                                                }
+                                                type="text"
+                                                inputMode="decimal"
+                                                placeholder="Docenas"
+                                                aria-label={`Docenas para repartir entre las tallas de ${group.name}`}
+                                            />
+                                        </div>
+                                        <Button size="sm" onClick={() => spread(group)} disabled={dozen.units === 0}>
+                                            Repartir
+                                        </Button>
+                                        {dozen.units > 0 && (
+                                            <span className="text-xs text-ink-soft tabular-nums">
+                                                {count(dozen.written, 'docena', 'docenas')} ·{' '}
+                                                {count(dozen.units, 'prenda', 'prendas')}
+                                                {group.sizes.length > 1 &&
+                                                    (split[0] === split[split.length - 1]
+                                                        ? `: ${split[0]} en cada talla`
+                                                        : `: ${split.slice(0, -1).join(', ')} y ${split[split.length - 1]}`)}
+                                            </span>
+                                        )}
+                                    </div>
+                                    {group.hint && <p className="mt-1.5 text-xs text-ink-soft">{group.hint}</p>}
+                                </div>
+                            );
+                        })}
+
+                        {sizes.length > 0 && (
+                            <ul className="mt-1 divide-y divide-ink/10 border-t border-ink/10">
+                                {sizes.map((row) => (
+                                    <li key={row.size} className="py-3">
+                                        <div className="flex items-center gap-2">
+                                            <span className="w-12 shrink-0 font-display text-base font-bold">
+                                                {row.size}
+                                            </span>
+                                            <label className="min-w-0 flex-1 text-[11px] font-semibold tracking-wider text-ink-soft uppercase">
+                                                Docenas
+                                                <Input
+                                                    value={row.dozens}
+                                                    onChange={(event) =>
+                                                        setStock(row.size, { dozens: readDozens(event.target.value) })
+                                                    }
+                                                    type="text"
+                                                    inputMode="decimal"
+                                                    placeholder="0"
+                                                    aria-label={`Docenas de la talla ${row.size}`}
+                                                />
+                                            </label>
+                                            <label className="min-w-0 flex-1 text-[11px] font-semibold tracking-wider text-ink-soft uppercase">
+                                                Sueltas
+                                                <Input
+                                                    value={row.loose}
+                                                    onChange={(event) =>
+                                                        setStock(row.size, { loose: event.target.value })
+                                                    }
+                                                    type="number"
+                                                    min="0"
+                                                    step="1"
+                                                    inputMode="numeric"
+                                                    placeholder="0"
+                                                    aria-label={`Unidades sueltas de la talla ${row.size}`}
+                                                />
+                                            </label>
+                                            <Button
+                                                variant="ghost"
+                                                size="sm"
+                                                onClick={() => toggleSize(row.size)}
+                                                aria-label={`Quitar la talla ${row.size}`}
+                                            >
+                                                <Trash2 className="size-4" aria-hidden />
+                                            </Button>
+                                        </div>
+                                        <p className="mt-1 pl-14 text-xs text-ink-soft" aria-live="polite">
+                                            {described(row)}
+                                        </p>
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
+
+                        {sizes.length > 0 && (
+                            <p className="mt-3 font-display text-sm font-bold tabular-nums">
+                                {count(total, 'prenda', 'prendas')} en total · {count(total / 12, 'docena', 'docenas')}
+                            </p>
+                        )}
+                        {sizeErrors.length > 0 && (
+                            <ul className="mt-2 space-y-1 text-xs font-semibold text-thread-dark">
+                                {sizeErrors.map(([key, problem]) => (
+                                    <li key={key}>{problem}</li>
+                                ))}
+                            </ul>
+                        )}
+                    </section>
+                )}
             </main>
 
             <div className="fixed inset-x-0 bottom-0 z-20 border-t border-ink/15 bg-paper px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
@@ -1140,7 +1368,13 @@ export default function Capture({
                         disabled={publishing || uploading || ready.length === 0}
                         className="flex-1 py-3 text-base"
                     >
-                        {publishing ? 'Publicando…' : uploading ? 'Subiendo fotos…' : 'Publicar en la vitrina'}
+                        {publishing
+                            ? 'Publicando…'
+                            : uploading
+                              ? 'Subiendo fotos…'
+                              : isToy
+                                ? 'Publicar en juguetes'
+                                : 'Publicar en la vitrina'}
                     </Button>
                 </div>
             </div>

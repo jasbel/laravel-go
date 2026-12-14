@@ -1,10 +1,14 @@
 import { useSyncExternalStore } from 'react';
+import type { StoreSection } from './types';
 
 export type CartLine = {
     variantId: number;
     productId: number;
     slug: string;
     name: string;
+    /** De qué sección es el producto: la ropa y los juguetes van juntos al checkout; los perfumes, aparte. */
+    section?: StoreSection;
+    brand?: string | null;
     /** Category of the product, which decides how it is drawn without a photo. */
     kind: string;
     size: string;
@@ -26,6 +30,7 @@ export type CartPack = {
     productId: number;
     slug: string;
     name: string;
+    section?: StoreSection;
     kind: string;
     image: string | null;
     units: number;
@@ -151,12 +156,56 @@ export const cart = {
     clear(): void {
         write({ lines: [], packs: [] });
     },
+    clearSection(section: 'apparel' | 'perfumes'): void {
+        const current = read();
+        if (section === 'perfumes') {
+            write({
+                lines: current.lines.filter((line) => (line.section ?? 'apparel') !== 'perfumes'),
+                packs: current.packs,
+            });
+            return;
+        }
+        write({
+            lines: current.lines.filter((line) => (line.section ?? 'apparel') === 'perfumes'),
+            packs: [],
+        });
+    },
 };
 
 const NOTHING: Contents = { lines: [], packs: [] };
 
 export function useCart(): Contents {
     return useSyncExternalStore(cart.subscribe, cart.get, () => NOTHING);
+}
+
+export function apparelLines(contents: Contents): CartLine[] {
+    return contents.lines.filter((line) => (line.section ?? 'apparel') !== 'perfumes');
+}
+
+export function perfumeLines(contents: Contents): CartLine[] {
+    return contents.lines.filter((line) => line.section === 'perfumes');
+}
+
+export function apparelTotal(contents: Contents): number {
+    return (
+        apparelLines(contents).reduce((sum, line) => sum + Number(line.price) * line.quantity, 0) +
+        contents.packs.reduce((sum, pack) => sum + Number(pack.price), 0)
+    );
+}
+
+export function perfumeTotal(contents: Contents): number {
+    return perfumeLines(contents).reduce((sum, line) => sum + Number(line.price) * line.quantity, 0);
+}
+
+export function apparelUnits(contents: Contents): number {
+    return (
+        apparelLines(contents).reduce((sum, line) => sum + line.quantity, 0) +
+        contents.packs.reduce((sum, pack) => sum + pack.units, 0)
+    );
+}
+
+export function perfumeUnits(contents: Contents): number {
+    return perfumeLines(contents).reduce((sum, line) => sum + line.quantity, 0);
 }
 
 export function total({ lines, packs }: Contents): number {

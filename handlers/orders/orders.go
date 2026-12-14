@@ -39,7 +39,7 @@ func Index(r *web.Request) *web.Response {
 	}
 
 	orders := model.Query[models.Order]().
-		WhereEq("section", models.SectionApparel).
+		Scope(models.MainStoreOrders).
 		When(filters.Status != "", func(q *model.Builder[models.Order]) *model.Builder[models.Order] {
 			return q.WhereEq("status", filters.Status)
 		}).
@@ -77,7 +77,7 @@ func Index(r *web.Request) *web.Response {
 
 func Show(r *web.Request) *web.Response {
 	order, err := model.Query[models.Order]().
-		WhereEq("section", models.SectionApparel).
+		Scope(models.MainStoreOrders).
 		WithQuery("items.product.images", models.ImagesInOrder).
 		With("payments.reviewed_by", "payments.payment_method").
 		FromRoute(r, "order")

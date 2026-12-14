@@ -1,7 +1,7 @@
 ---
 import Placeholder from './Placeholder.astro';
-import { asset, money, sortSizes } from '../lib/format';
-import type { ProductCard as ProductCardType } from '../lib/types';
+import { asset, money, productPath, sortSizes } from '../lib/format';
+import type { ProductCard as ProductCardType, StoreSection } from '../lib/types';
 
 type Props = {
     product: ProductCardType;
@@ -12,10 +12,19 @@ type Props = {
 
 const { product, index = 0, headingTag = 'h3', eager = false } = Astro.props;
 const Heading = headingTag;
+const section: StoreSection = product.section ?? 'apparel';
 const sizes = sortSizes(product.sizes);
+// Lo que va bajo el nombre: las tallas de una prenda, los modelos de un juguete, o nada si es único.
+const detail = (() => {
+    if (sizes.length > 0) {
+        return ` · ${sizes.join(' · ')}`;
+    }
+
+    return product.on_order ? ' · A pedido' : '';
+})();
 ---
 
-<a href={`/productos/${product.slug}`} class="group reveal block" style={`--i: ${index}`}>
+<a href={productPath(product.slug, section)} class="group reveal block" style={`--i: ${index}`}>
     <div class="card-soft overflow-hidden">
         <div transition:name={`product-${product.slug}`} class="relative aspect-[4/5] overflow-hidden bg-linen sm:aspect-[3/4]">
             {
@@ -29,7 +38,7 @@ const sizes = sortSizes(product.sizes);
                         class="h-full w-full object-cover transition-transform duration-700 group-hover:scale-110"
                     />
                 ) : (
-                    <Placeholder name={product.name} kind={product.category.slug} />
+                    <Placeholder name={product.name} kind={product.category.slug} section={section} />
                 )
             }
             {
@@ -51,11 +60,7 @@ const sizes = sortSizes(product.sizes);
                 <Heading class="font-display text-lg leading-tight font-semibold">{product.name}</Heading>
                 <p class="mt-0.5 text-xs text-ink-soft">
                     {product.category.name}
-                    {sizes.length > 0
-                        ? ` · ${sizes.join(' · ')}`
-                        : product.on_order
-                          ? ' · A pedido'
-                          : ''}
+                    {detail}
                 </p>
             </div>
             <p class="ctitle shrink-0 font-display font-bold tabular-nums">{money(product.price)}</p>

@@ -1,6 +1,40 @@
-import type { Payment } from './types';
+import type { Payment, StoreSection } from './types';
 
 const cents = new Intl.NumberFormat('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/** La raíz de las páginas de una sección: la ropa vive en /productos y los juguetes en /juguetes. */
+export const SECTION_ROOT: Record<StoreSection, string> = {
+    apparel: '/productos',
+    toys: '/juguetes',
+    perfumes: '/perfumes',
+};
+
+/** La ruta canónica de un producto, según la sección a la que pertenece. */
+export function productPath(slug: string, section?: StoreSection): string {
+    return `${SECTION_ROOT[section ?? 'apparel']}/${slug}`;
+}
+
+/** La etiqueta con la que una sección nombra lo que vende, para los textos de la vitrina. */
+export const SECTION_NOUN: Record<StoreSection, { one: string; many: string }> = {
+    apparel: { one: 'prenda', many: 'prendas' },
+    toys: { one: 'juguete', many: 'juguetes' },
+    perfumes: { one: 'perfume', many: 'perfumes' },
+};
+
+/**
+ * Lo que distingue una línea de pedido de las demás: la talla de una prenda, el
+ * modelo de un juguete, o nada cuando es una unidad sin variantes.
+ */
+export function lineDetail(size: string, section?: StoreSection): string {
+    if (section === 'toys') {
+        return size === 'Único' || size === '' ? 'Unidad' : size;
+    }
+    if (size === 'Único' || size === '') {
+        return 'Unidad';
+    }
+
+    return `Talla ${size}`;
+}
 
 /** Writes a decimal string from the API as a price in bolivianos. */
 export function money(value: string | number | null | undefined): string {
@@ -38,6 +72,22 @@ export function whatsappLink(message: string): string | null {
     const number = import.meta.env.PUBLIC_STORE_WHATSAPP?.replace(/\D/g, '');
 
     return number ? `https://wa.me/${number}?text=${encodeURIComponent(message)}` : null;
+}
+
+/**
+ * Abre WhatsApp apuntando a un número específico (como el WhatsApp propio de
+ * la sección de perfumería), y cae al número general de la tienda si está vacío.
+ */
+export function whatsappTo(phone: string | null | undefined, message: string): string | null {
+    let digits = (phone ?? '').replace(/\D/g, '');
+    if (digits.length === 8) {
+        digits = `591${digits}`;
+    }
+    if (digits.length >= 10) {
+        return `https://wa.me/${digits}?text=${encodeURIComponent(message)}`;
+    }
+
+    return whatsappLink(message);
 }
 
 export type SocialLink = { kind: 'facebook' | 'tiktok' | 'instagram'; label: string; href: string };

@@ -13,3 +13,7 @@ var Category = factory.New(func(fake *factory.Faker) models.Category {
 var PerfumeCategory = factory.New(func(fake *factory.Faker) models.Category {
 	return models.Category{Section: models.SectionPerfumes, Name: "Perfumes " + fake.Words(2)}
 })
+
+var ToyCategory = factory.New(func(fake *factory.Faker) models.Category {
+	return models.Category{Section: models.SectionToys, Name: "Juguetes " + fake.Words(2)}
+})

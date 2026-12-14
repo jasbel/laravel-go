@@ -15,12 +15,12 @@ func Show(r *web.Request) *web.Response {
 		return web.RedirectRoute("perfumes.dashboard")
 	}
 
-	pending, err := model.Query[models.Order]().WhereEq("section", models.SectionApparel).WhereEq("status", models.OrderPending).Count(r)
+	pending, err := model.Query[models.Order]().Scope(models.MainStoreOrders).WhereEq("status", models.OrderPending).Count(r)
 	if err != nil {
 		return web.Fail(err)
 	}
 
-	apparelOrders := model.Query[models.Order]().WhereEq("section", models.SectionApparel).Select("id")
+	apparelOrders := model.Query[models.Order]().Scope(models.MainStoreOrders).Select("id")
 	reviews, err := model.Query[models.Payment]().
 		WhereEq("status", models.PaymentReview).
 		WhereIn("order_id", apparelOrders).
@@ -43,7 +43,7 @@ func Show(r *web.Request) *web.Response {
 	// los clientes pagan por partes, así que casi siempre hay plata cobrada en
 	// pedidos que todavía deben.
 	paidTotal, err := model.Query[models.Order]().
-		WhereEq("section", models.SectionApparel).
+		Scope(models.MainStoreOrders).
 		WhereNe("status", models.OrderCancelled).
 		Sum[numeric.Decimal](r, "paid_amount")
 	if err != nil {
@@ -59,7 +59,7 @@ func Show(r *web.Request) *web.Response {
 		owed = owed.Add(debt.Balance)
 	}
 
-	recent, err := model.Query[models.Order]().WhereEq("section", models.SectionApparel).Latest("created_at").Limit(8).Get(r)
+	recent, err := model.Query[models.Order]().Scope(models.MainStoreOrders).Latest("created_at").Limit(8).Get(r)
 	if err != nil {
 		return web.Fail(err)
 	}

@@ -24,6 +24,8 @@ if (!Astro.props.categories) {
 }
 
 const isAllProducts = path === '/productos' && !activeCategory;
+const isPerfumes = path === '/perfumes' || path.startsWith('/perfumes/');
+const isToys = path === '/juguetes' || path.startsWith('/juguetes/');
 const isAbout = path === '/nosotros';
 const isDelivery = path === '/entregas';
 // En /productos los filtros ya viven dentro de la página y en /productos/[slug]
@@ -32,8 +34,24 @@ const showCategoryStrip = path === '/' && categories.length > 0;
 ---
 
 <p class="relative z-30 bg-denim px-4 py-1.5 text-center text-xs font-semibold tracking-wide text-paper/90">
-    <span class="sm:hidden">Pagas con QR · Entregas en Cbba, La Paz, Potosí y envíos</span>
-    <span class="hidden sm:inline">Pagas con QR desde la app de tu banco · Verificamos tu pago antes de preparar el pedido</span>
+    {
+        isPerfumes ? (
+            <>
+                <span class="sm:hidden">Perfumes Yanbal y más · Entrega personal en Cochabamba</span>
+                <span class="hidden sm:inline">Perfumes Yanbal y otras marcas · Entrega personal en Cochabamba · Pago contra entrega o QR</span>
+            </>
+        ) : isToys ? (
+            <>
+                <span class="sm:hidden">Juguetes diminutos · Por unidad · Pagas con QR</span>
+                <span class="hidden sm:inline">Miniaturas y juguetes de colección, detallitos a la vez · Se compran por unidad y pagas con QR</span>
+            </>
+        ) : (
+            <>
+                <span class="sm:hidden">Pagas con QR · Entregas en Cbba, La Paz, Potosí y envíos</span>
+                <span class="hidden sm:inline">Pagas con QR desde la app de tu banco · Verificamos tu pago antes de preparar el pedido</span>
+            </>
+        )
+    }
 </p>
 <header class="seam sticky top-0 z-30 border-b border-ink/15 bg-paper/95 backdrop-blur">
     <div class="mx-auto flex max-w-7xl items-center gap-x-5 px-4 py-1.5 sm:px-6 md:py-3">
@@ -67,6 +85,26 @@ const showCategoryStrip = path === '/' && categories.length > 0;
                     </a>
                 ))
             }
+            <a
+                href="/juguetes"
+                aria-current={isToys ? 'page' : undefined}
+                class:list={[
+                    'px-2.5 py-1.5 transition-colors hover:text-thread-dark',
+                    isToys && 'text-thread-dark underline decoration-thread underline-offset-8',
+                ]}
+            >
+                Juguetes
+            </a>
+            <a
+                href="/perfumes"
+                aria-current={isPerfumes ? 'page' : undefined}
+                class:list={[
+                    'px-2.5 py-1.5 transition-colors hover:text-thread-dark',
+                    isPerfumes && 'text-thread-dark underline decoration-thread underline-offset-8',
+                ]}
+            >
+                Perfumes
+            </a>
             <a
                 href="/nosotros"
                 aria-current={isAbout ? 'page' : undefined}
@@ -187,6 +225,26 @@ const showCategoryStrip = path === '/' && categories.length > 0;
                     {category.name}
                 </a>
             ))}
+            <a
+                href="/juguetes"
+                aria-current={isToys ? 'page' : undefined}
+                class:list={[
+                    'inline-flex min-h-11 shrink-0 items-center border px-3.5 text-sm font-semibold transition-colors',
+                    isToys ? 'border-ochre bg-ochre text-paper' : 'border-ochre/50 bg-ochre/10 text-ink hover:bg-ochre/20',
+                ]}
+            >
+                Juguetes
+            </a>
+            <a
+                href="/perfumes"
+                aria-current={isPerfumes ? 'page' : undefined}
+                class:list={[
+                    'inline-flex min-h-11 shrink-0 items-center border px-3.5 text-sm font-semibold transition-colors',
+                    isPerfumes ? 'border-thread bg-thread text-paper' : 'border-thread/40 bg-thread/8 text-thread-dark hover:bg-thread/15',
+                ]}
+            >
+                Perfumes
+            </a>
             <a
                 href="/entregas"
                 class="inline-flex min-h-11 shrink-0 items-center border border-ink/15 bg-linen/60 px-3.5 text-sm font-semibold text-ink transition-colors hover:bg-linen"

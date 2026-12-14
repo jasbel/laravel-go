@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, ChevronDown, LoaderCircle, MapPin } from 'lucide-react';
-import { cart, isEmpty, total, units, useCart } from '../../lib/cart';
+import { apparelLines, apparelTotal, apparelUnits, cart, useCart } from '../../lib/cart';
 import { account, deliveryOptions as fetchDeliveryOptions, knownAccount, placeOrder, rememberAccount, rememberOrder } from '../../lib/client';
 import { noProblem, problemOf, text, type Problem } from '../../lib/form';
-import { asset, money } from '../../lib/format';
+import { asset, lineDetail, money } from '../../lib/format';
 import type { Account, DeliveryOption } from '../../lib/types';
 import CityField from './CityField';
 import Field from './Field';
@@ -17,7 +17,8 @@ type Props = {
 /** Takes who is buying and registers the order; the payment comes on the next page. */
 export default function Checkout({ cities, deliveryOptions: initialOptions }: Props) {
     const contents = useCart();
-    const { lines, packs } = contents;
+    const lines = apparelLines(contents);
+    const { packs } = contents;
     const [mounted, setMounted] = useState(false);
     const [customer, setCustomer] = useState<Account | null>(null);
     const [options, setOptions] = useState<DeliveryOption[]>(initialOptions);
@@ -145,11 +146,11 @@ export default function Checkout({ cities, deliveryOptions: initialOptions }: Pr
         return <div className="mx-auto min-h-[70vh] w-full max-w-6xl px-4 py-8 sm:px-6 sm:py-12" aria-busy="true" />;
     }
 
-    if (isEmpty(contents)) {
+    if (lines.length === 0 && packs.length === 0) {
         return (
             <div className="mx-auto max-w-xl px-6 py-24 text-center">
-                <h1 className="font-display text-3xl font-extrabold tracking-tight sm:text-4xl">No hay nada para pagar</h1>
-                <p className="mt-3 text-ink-soft">Tu carrito está vacío.</p>
+                <h1 className="font-display text-3xl font-extrabold tracking-tight sm:text-4xl">No hay prendas para pagar</h1>
+                <p className="mt-3 text-ink-soft">Tu carrito de prendas está vacío.</p>
                 <a href="/productos" className="btn btn-primary mt-8 w-full sm:w-auto">
                     Ver la tienda
                 </a>
@@ -157,8 +158,8 @@ export default function Checkout({ cities, deliveryOptions: initialOptions }: Pr
         );
     }
 
-    const totalItems = units(contents);
-    const totalAmount = money(total(contents));
+    const totalItems = apparelUnits(contents);
+    const totalAmount = money(apparelTotal(contents));
 
     async function submit() {
         const data = new FormData(form.current ?? undefined);
@@ -214,7 +215,7 @@ export default function Checkout({ cities, deliveryOptions: initialOptions }: Pr
             });
 
             rememberOrder(placed.order, placed.token);
-            cart.clear();
+            cart.clearSection('apparel');
             window.location.assign(`/pago/${placed.order.id}?token=${encodeURIComponent(placed.token)}`);
         } catch (error) {
             const next = problemOf(error, 'No pudimos registrar tu pedido. Vuelve a intentar.', 'customer.');
@@ -246,11 +247,11 @@ export default function Checkout({ cities, deliveryOptions: initialOptions }: Pr
             ))}
             {lines.map((line) => (
                 <li key={line.variantId} className="flex items-center gap-3 py-3">
-                    <Thumbnail image={asset(line.image)} name={line.name} kind={line.kind} className="aspect-[3/4] w-12 shrink-0" />
+                    <Thumbnail image={asset(line.image)} name={line.name} kind={line.kind} section={line.section} className="aspect-[3/4] w-12 shrink-0" />
                     <div className="min-w-0 flex-1">
                         <p className="truncate font-semibold">{line.name}</p>
                         <p className="text-xs text-ink-soft">
-                            Talla {line.size} · {line.quantity} × {money(line.price)}
+                            {lineDetail(line.size, line.section)} · {line.quantity} × {money(line.price)}
                         </p>
                     </div>
                     <p className="shrink-0 text-sm font-semibold whitespace-nowrap tabular-nums">{money(Number(line.price) * line.quantity)}</p>
@@ -265,7 +266,7 @@ export default function Checkout({ cities, deliveryOptions: initialOptions }: Pr
                 <details className="mb-5 border border-ink/15 bg-linen/50 lg:hidden">
                     <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-semibold">
                         <span className="flex items-center gap-1.5">
-                            <span>Tu pedido ({totalItems} {totalItems === 1 ? 'prenda' : 'prendas'})</span>
+                            <span>Tu pedido ({totalItems} {totalItems === 1 ? 'artículo' : 'artículos'})</span>
                             <ChevronDown className="size-4 text-ink-soft" aria-hidden />
                         </span>
                         <span className="font-display text-lg font-extrabold whitespace-nowrap tabular-nums">{totalAmount}</span>

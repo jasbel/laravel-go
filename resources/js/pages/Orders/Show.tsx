@@ -365,10 +365,10 @@ function lines(asset: Asset): Column<OrderItem>[] {
             ),
         },
         {
-            label: 'Talla',
+            label: 'Talla / Variante',
             cell: (item) => (
                 <>
-                    {item.size}
+                    {item.size === 'Único' ? 'Unidad' : item.size}
                     <span className="md:hidden">
                         {' '}
                         · {item.quantity} × {money(item.unit_price)}

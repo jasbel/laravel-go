@@ -457,10 +457,10 @@ func FindAgreementByKey(ctx context.Context, rawKey string) (*models.PriceAgreem
 }
 
 type PerfumeCheckout struct {
-	Customer      Customer
-	Lines         []Line
-	AgreementKey  *string
-	PaymentMode   models.PaymentMode
+	Customer     Customer
+	Lines        []Line
+	AgreementKey *string
+	PaymentMode  models.PaymentMode
 }
 
 // PlacePerfumeOrder registra un pedido exclusivo de perfumería: exige entrega

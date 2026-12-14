@@ -5,7 +5,8 @@ import CartBadge from './react/CartBadge';
 const path = Astro.url.pathname;
 
 const isHome = path === '/';
-const isShop = path === '/productos' || path.startsWith('/productos/');
+// La sección de juguetes es parte de la tienda: comparte carrito, checkout y pedidos.
+const isShop = path === '/productos' || path.startsWith('/productos/') || path === '/juguetes' || path.startsWith('/juguetes/');
 const isCart = path === '/carrito' || path === '/checkout';
 const isOrders = path === '/pedidos' || path.startsWith('/pedidos/') || path.startsWith('/pago/');
 const isAccount = path === '/cuenta' || path.startsWith('/cuenta/');

@@ -19,7 +19,7 @@ import {
 import QRCode from 'qrcode';
 import { knownAccount, orderStatus, paymentMethods, requestQr, uploadVoucher } from '../../lib/client';
 import { ApiError } from '../../lib/errors';
-import { asset, day, money, paymentLabels, whatsappLink } from '../../lib/format';
+import { asset, day, lineDetail, money, paymentLabels, whatsappLink, whatsappTo } from '../../lib/format';
 import Thumbnail from './Thumbnail';
 import type { Order, PaymentInstruction } from '../../lib/types';
 
@@ -217,14 +217,22 @@ export default function Payment({ id, order: initial, token = '' }: Props) {
         return <p className="px-6 py-24 text-center text-ink-soft">Abriendo tu pedido…</p>;
     }
 
+    const isPerfume = order.section === 'perfumes';
+    const isOnDelivery = order.payment_mode === 'on_delivery';
+    const waForOrder = (msg: string) => (isPerfume ? whatsappTo(order.section_whatsapp, msg) : whatsappLink(msg));
+
     // Para la mayoría de los clientes de la tienda, WhatsApp es el camino que
     // ya conocen cuando algo no sale como esperaban.
-    const help = whatsappLink(`Hola, soy ${order.customer.name}. Mi pedido es ${order.code}.`);
+    const help = waForOrder(
+        isPerfume && isOnDelivery
+            ? `Hola, soy ${order.customer.name}. Confirmé mi pedido de perfumes ${order.code} por ${money(order.total)} (pago contra entrega en ${order.customer.city || 'Cochabamba'}${order.delivery_option_name ? `, ${order.delivery_option_name}` : ''}). ¿Coordinamos el horario de entrega?`
+            : `Hola, soy ${order.customer.name}. Mi pedido es ${order.code}.`,
+    );
 
     // Casi ningún cliente tiene correo, así que su única copia durable del
     // pedido es anotar el código a mano, y nadie lo hace. Mandándose el enlace
     // por WhatsApp queda guardado en el chat de la tienda, de los dos lados.
-    const keep = here === '' ? null : whatsappLink(`Guardo mi pedido ${order.code} por ${money(order.total)}. Lo abro aquí: ${here}`);
+    const keep = here === '' ? null : waForOrder(`Guardo mi pedido ${order.code} por ${money(order.total)}. Lo abro aquí: ${here}`);
 
     const expires = payment?.expires_at ? Date.parse(payment.expires_at) : 0;
     const left = clock === null ? 0 : Math.max(0, expires - clock);
@@ -281,11 +289,11 @@ export default function Payment({ id, order: initial, token = '' }: Props) {
                         <ul className="mt-4 divide-y divide-ink/10 border-y border-ink/15 lg:mt-6">
                             {order.items.map((item, index) => (
                                 <li key={index} className="flex items-center gap-3 py-3">
-                                    <Thumbnail image={asset(item.image)} name={item.product_name} kind={item.kind} className="aspect-[3/4] w-12 shrink-0" />
+                                    <Thumbnail image={asset(item.image)} name={item.product_name} kind={item.kind} section={item.section} className="aspect-[3/4] w-12 shrink-0" />
                                     <div className="min-w-0 flex-1">
                                         <p className="truncate font-semibold">{item.product_name}</p>
                                         <p className="text-xs text-ink-soft break-words">
-                                            Talla {item.size} · {item.quantity} × {money(item.unit_price)}
+                                            {isPerfume ? item.size : lineDetail(item.size, item.section)} · {item.quantity} × {money(item.unit_price)}
                                             {item.pack_units !== null && ` · de una ${packLabel(item.pack_units)} surtida`}
                                         </p>
                                     </div>
@@ -298,6 +306,18 @@ export default function Payment({ id, order: initial, token = '' }: Props) {
                     {/* La cuenta del pedido: lo que cuesta, lo que ya pagó y lo
                         que le falta, que es lo que el cliente viene a mirar. */}
                     <dl className="mt-4 space-y-1.5 text-sm">
+                        {order.original_total && Number(order.discount_amount ?? 0) > 0 && (
+                            <>
+                                <div className="flex justify-between gap-4">
+                                    <dt className="text-ink-soft">Precio normal</dt>
+                                    <dd className="tabular-nums line-through">{money(order.original_total)}</dd>
+                                </div>
+                                <div className="flex justify-between gap-4 font-semibold text-moss">
+                                    <dt>Rebaja acordada</dt>
+                                    <dd className="tabular-nums">− {money(order.discount_amount)}</dd>
+                                </div>
+                            </>
+                        )}
                         <div className="flex justify-between gap-4">
                             <dt className="text-ink-soft">Total</dt>
                             <dd className="font-semibold tabular-nums">{money(order.total)}</dd>
@@ -405,8 +425,8 @@ export default function Payment({ id, order: initial, token = '' }: Props) {
                                     {order.delivery_option_name && ` (${order.delivery_option_name})`}. No tienes que hacer nada más.
                                 </p>
                             )}
-                            <a href="/productos" className="btn btn-primary mt-8 w-full sm:w-auto">
-                                Seguir comprando
+                            <a href={isPerfume ? '/perfumes' : '/productos'} className="btn btn-primary mt-8 w-full sm:w-auto">
+                                {isPerfume ? 'Seguir viendo perfumes' : 'Seguir comprando'}
                                 <ArrowRight className="size-4 shrink-0" aria-hidden />
                             </a>
                         </div>
@@ -496,6 +516,30 @@ export default function Payment({ id, order: initial, token = '' }: Props) {
                             }}
                             onPaid={() => setShowVoucher(true)}
                         />
+                    )}
+
+                    {owes && !waiting && payment?.status !== 'review' && chosen === null && isOnDelivery && (
+                        <div className="mb-8 border border-moss/40 bg-moss/8 p-6 sm:p-8">
+                            <Banknote className="size-10 text-moss" aria-hidden />
+                            <h2 className="mt-4 font-display text-3xl font-extrabold tracking-tight sm:text-4xl">
+                                ¡Pedido confirmado contra entrega!
+                            </h2>
+                            <p className="mt-3 text-ink-soft">
+                                Reservamos tus perfumes en el pedido <strong className="text-ink">{order.code}</strong>. Pagas{' '}
+                                <strong className="text-ink">{money(order.balance)}</strong> en efectivo o por QR al momento de recibirlo en persona
+                                {order.customer.city ? ` en ${order.customer.city}` : ' en Cochabamba'}
+                                {order.delivery_option_name ? ` (${order.delivery_option_name})` : ''}.
+                            </p>
+                            {help && (
+                                <a href={help} target="_blank" rel="noreferrer" className="btn btn-whatsapp mt-6 w-full sm:w-auto">
+                                    <MessageCircle className="size-5 shrink-0" aria-hidden />
+                                    Coordinar hora por WhatsApp
+                                </a>
+                            )}
+                            <p className="mt-4 text-xs text-ink-soft">
+                                Si prefieres adelantarlo ahora con QR o transferencia, también puedes hacerlo abajo.
+                            </p>
+                        </div>
                     )}
 
                     {owes && !waiting && payment?.status !== 'review' && chosen === null && (

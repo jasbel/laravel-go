@@ -32,6 +32,7 @@ const apparelDaily: Destination[] = [
 ];
 
 const apparelSetup: Destination[] = [
+    { href: '/products?section=toys', label: 'Juguetes', icon: Sparkles },
     { href: '/catalogs', label: 'Catálogo', icon: BookOpen },
     { href: '/categories', label: 'Categorías', icon: Tag },
     { href: '/pricerules', label: 'Precios', icon: Coins },
@@ -64,10 +65,10 @@ function matches(href: string, path: string): boolean {
 }
 
 export default function AppLayout({ title, children }: { title: string; children: ReactNode }) {
-    const { url, props } = usePage();
+    const { url, props, flash } = usePage();
     const user = props.auth.user;
     const path = url.split('?')[0];
-    const toast = props.flash?.toast;
+    const toast = typeof flash?.toast === 'string' ? flash.toast : null;
     const [menu, setMenu] = useState(false);
 
     const scope = user?.admin_scope ?? 'all';

@@ -48,10 +48,24 @@ func (f *DraftForm) Rules() validation.Rules {
 // it instead of starting another product.
 type ResumeQuery struct {
 	Product string `json:"product"`
+	Section string `json:"section"`
 }
 
 func (f *ResumeQuery) Rules() validation.Rules {
-	return validation.For(f, rule.Field(&f.Product, rule.DigitsBetween(1, 18)))
+	return validation.For(f,
+		rule.Field(&f.Product, rule.DigitsBetween(1, 18)),
+		rule.Field(&f.Section, rule.In("", string(models.SectionApparel), string(models.SectionToys))),
+	)
+}
+
+type StartDraftForm struct {
+	Section models.StoreSection `json:"section"`
+}
+
+func (f *StartDraftForm) Rules() validation.Rules {
+	return validation.For(f,
+		rule.Field(&f.Section, rule.In(models.StoreSection(""), models.SectionApparel, models.SectionToys)).Label("la sección"),
+	)
 }
 
 func Create(r *web.Request) *web.Response {
@@ -65,13 +79,16 @@ func Create(r *web.Request) *web.Response {
 		return web.Abort(http.StatusNotFound)
 	}
 
-	props, err := captureProps(r)
-	if err != nil {
-		return web.Fail(err)
-	}
-
 	if query.Product != "" {
 		draft, err := openDraft(r, query.Product)
+		if err != nil {
+			return web.Fail(err)
+		}
+		section := draft.Section
+		if section == "" {
+			section = models.SectionApparel
+		}
+		props, err := captureProps(r, section)
 		if err != nil {
 			return web.Fail(err)
 		}
@@ -80,10 +97,20 @@ func Create(r *web.Request) *web.Response {
 		return inertia.Render("Products/Capture", props)
 	}
 
+	section := models.SectionApparel
+	if models.StoreSection(query.Section) == models.SectionToys {
+		section = models.SectionToys
+	}
+
+	props, err := captureProps(r, section)
+	if err != nil {
+		return web.Fail(err)
+	}
+
 	// The products left halfway through wait here, so an interrupted capture is
 	// continued instead of started over.
 	drafts, err := model.Query[models.Product]().
-		Scope(models.Apparel).
+		Scope(sectionScope(section)).
 		WhereEq("status", models.ProductDraft).
 		WithQuery("images", models.ImagesInOrder).
 		Latest("updated_at").
@@ -105,7 +132,7 @@ func openDraft(r *web.Request, id string) (models.Product, error) {
 		return models.Product{}, web.Errorf(http.StatusNotFound, "Ese producto no existe.")
 	}
 
-	draft, err := model.Query[models.Product]().Scope(models.WithGallery).Find(r, key)
+	draft, err := model.Query[models.Product]().Scope(models.MainStore).Scope(models.WithGallery).Find(r, key)
 	if err != nil {
 		return draft, err
 	}
@@ -118,30 +145,35 @@ func openDraft(r *web.Request, id string) (models.Product, error) {
 
 // captureProps is what the capture screen always needs, whether it starts a
 // product or reopens one.
-func captureProps(r *web.Request) (inertia.Props, error) {
-	categories, err := model.Query[models.Category]().Scope(models.ApparelCategories).OrderBy("name").Get(r)
+func captureProps(r *web.Request, section models.StoreSection) (inertia.Props, error) {
+	categories, err := model.Query[models.Category]().Scope(categoryScope(section)).OrderBy("name").Get(r)
 	if err != nil {
 		return nil, err
 	}
 
-	presets, err := model.Query[models.ProductPreset]().Scope(models.PresetsInOrder).Get(r)
+	last, err := lastPublished(r, section)
 	if err != nil {
 		return nil, err
 	}
 
-	last, err := lastPublished(r)
-	if err != nil {
-		return nil, err
-	}
+	presets := []models.ProductPreset{}
+	suggested := []models.PriceRule{}
+	if section == models.SectionApparel {
+		presets, err = model.Query[models.ProductPreset]().Scope(models.PresetsInOrder).Get(r)
+		if err != nil {
+			return nil, err
+		}
 
-	// Los precios sugeridos viajan enteros: la pantalla propone uno en cuanto
-	// cambia la categoría o las tallas, sin volver a pedirlo al servidor.
-	suggested, err := model.Query[models.PriceRule]().With("category").OrderBy("id").Get(r)
-	if err != nil {
-		return nil, err
+		// Los precios sugeridos viajan enteros: la pantalla propone uno en cuanto
+		// cambia la categoría o las tallas, sin volver a pedirlo al servidor.
+		suggested, err = model.Query[models.PriceRule]().With("category").OrderBy("id").Get(r)
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	return inertia.Props{
+		"section":    section,
 		"categories": categories,
 		"presets":    presets,
 		"last":       last,
@@ -152,15 +184,31 @@ func captureProps(r *web.Request) (inertia.Props, error) {
 }
 
 func Store(r *web.Request) *web.Response {
-	category, err := startingCategory(r)
+	section := models.SectionApparel
+	if r.ContentLength > 0 {
+		form, err := r.Validate[StartDraftForm]()
+		if err != nil {
+			return web.Fail(err)
+		}
+		if form.Section == models.SectionToys {
+			section = models.SectionToys
+		}
+	}
+
+	category, err := startingCategory(r, section)
 	if err != nil {
 		return web.Fail(err)
 	}
 	if category == nil {
+		if section == models.SectionToys {
+			return web.Abortf(http.StatusConflict, "Crea una categoría de juguetes antes de agregar productos.")
+		}
+
 		return web.Abortf(http.StatusConflict, "Crea una categoría antes de agregar productos.")
 	}
 
 	draft := models.Product{
+		Section:    section,
 		CategoryID: *category,
 		Name:       "Borrador",
 		Price:      numeric.MustParse("0"),
@@ -184,6 +232,24 @@ func Update(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
+	if catID, sent := form.CategoryID.Get(); sent {
+		category, err := model.Find[models.Category](r, catID)
+		if err != nil {
+			return web.Fail(err)
+		}
+		draftSection := draft.Section
+		if draftSection == "" {
+			draftSection = models.SectionApparel
+		}
+		catSection := category.Section
+		if catSection == "" {
+			catSection = models.SectionApparel
+		}
+		if catSection != draftSection {
+			return web.Invalid("category_id", "Elige una categoría que corresponda a esta sección.")
+		}
+	}
+
 	values := db.Values{
 		"name":        form.Name,
 		"category_id": form.CategoryID,
@@ -192,7 +258,7 @@ func Update(r *web.Request) *web.Response {
 	if price, sent := form.Price.Get(); sent {
 		values["price"] = price.Round(2)
 	}
-	if dozen, sent := form.DozenPrice.Get(); sent {
+	if dozen, sent := form.DozenPrice.Get(); sent && !draft.IsToy() {
 		values["dozen_price"] = dozen.Round(2)
 	}
 
@@ -221,7 +287,7 @@ func Destroy(r *web.Request) *web.Response {
 
 // fromRoute finds the draft the URL names, and leaves published products alone.
 func fromRoute(r *web.Request) (models.Product, error) {
-	draft, err := model.Query[models.Product]().With("images").FromRoute(r, "product")
+	draft, err := model.Query[models.Product]().Scope(models.MainStore).With("images").FromRoute(r, "product")
 	if err != nil {
 		return draft, err
 	}
@@ -234,8 +300,8 @@ func fromRoute(r *web.Request) (models.Product, error) {
 
 // startingCategory is the category a new draft opens with: the one the last
 // product used, or the first of the store. It is nil when the store has none.
-func startingCategory(ctx context.Context) (*int64, error) {
-	recent, err := model.Query[models.Product]().Scope(models.Apparel).Latest("id").Limit(1).Get(ctx)
+func startingCategory(ctx context.Context, section models.StoreSection) (*int64, error) {
+	recent, err := model.Query[models.Product]().Scope(sectionScope(section)).Latest("id").Limit(1).Get(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -243,7 +309,7 @@ func startingCategory(ctx context.Context) (*int64, error) {
 		return &recent[0].CategoryID, nil
 	}
 
-	categories, err := model.Query[models.Category]().Scope(models.ApparelCategories).OrderBy("name").Limit(1).Get(ctx)
+	categories, err := model.Query[models.Category]().Scope(categoryScope(section)).OrderBy("name").Limit(1).Get(ctx)
 	if err != nil || len(categories) == 0 {
 		return nil, err
 	}
@@ -252,9 +318,9 @@ func startingCategory(ctx context.Context) (*int64, error) {
 }
 
 // lastPublished is the product the capture screen copies its defaults from.
-func lastPublished(ctx context.Context) (*models.Product, error) {
+func lastPublished(ctx context.Context, section models.StoreSection) (*models.Product, error) {
 	recent, err := model.Query[models.Product]().
-		Scope(models.Apparel).
+		Scope(sectionScope(section)).
 		Scope(models.OnSale).
 		WithQuery("variants", func(q *model.Builder[models.ProductVariant]) *model.Builder[models.ProductVariant] {
 			return q.OrderBy("id")
@@ -267,4 +333,20 @@ func lastPublished(ctx context.Context) (*models.Product, error) {
 	}
 
 	return &recent[0], nil
+}
+
+func sectionScope(section models.StoreSection) func(*model.Builder[models.Product]) *model.Builder[models.Product] {
+	if section == models.SectionToys {
+		return models.Toys
+	}
+
+	return models.Apparel
+}
+
+func categoryScope(section models.StoreSection) func(*model.Builder[models.Category]) *model.Builder[models.Category] {
+	if section == models.SectionToys {
+		return models.ToyCategories
+	}
+
+	return models.ApparelCategories
 }

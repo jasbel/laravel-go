@@ -47,7 +47,11 @@ func Store(r *web.Request) *web.Response {
 		return web.Abortf(http.StatusConflict, "El asistente de fotos no está configurado.")
 	}
 
-	categories, err := model.Query[models.Category]().OrderBy("name").Get(r)
+	catQuery := model.Query[models.Category]().Scope(models.ApparelCategories)
+	if product.IsToy() {
+		catQuery = model.Query[models.Category]().Scope(models.ToyCategories)
+	}
+	categories, err := catQuery.OrderBy("name").Get(r)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -65,6 +69,10 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 	if read.Name == "" && read.Description == "" {
+		if product.IsToy() {
+			return web.Abortf(http.StatusConflict, "El asistente no reconoció un producto en la foto. Escribe el nombre a mano.")
+		}
+
 		return web.Abortf(http.StatusConflict, "El asistente no reconoció una prenda en la foto. Escribe el nombre a mano.")
 	}
 

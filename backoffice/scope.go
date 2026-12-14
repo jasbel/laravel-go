@@ -20,3 +20,16 @@ func (s Scope) Handle(r *web.Request, next web.Next) *web.Response {
 
 	return next(r)
 }
+
+// MainStore deja pasar a quien administra la tienda principal: la ropa, los
+// juguetes o ambas. Es lo que rodea a los productos y categorías, que comparten
+// pantalla, y a los pedidos y cobros, que son los mismos para las dos.
+type MainStore struct{}
+
+func (MainStore) Handle(r *web.Request, next web.Next) *web.Response {
+	if err := auth.Authorize(r, models.ManageMainStore()); err != nil {
+		return web.Fail(err)
+	}
+
+	return next(r)
+}

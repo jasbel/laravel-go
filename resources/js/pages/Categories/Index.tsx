@@ -1,14 +1,37 @@
-import { Form, Link } from '@inertiajs/react';
+import { useState } from 'react';
+import { Form, Link, usePage } from '@inertiajs/react';
 import { Plus } from 'lucide-react';
 import AppLayout from '@/layouts/AppLayout';
-import { usePage } from '@inertiajs/react';
-import { Button, Card, EmptyState, Input, List, PageHeader, useConfirm, type Column } from '@/components/ui';
+import {
+    Badge,
+    Button,
+    Card,
+    EmptyState,
+    Input,
+    List,
+    PageHeader,
+    Select,
+    useConfirm,
+    type Column,
+} from '@/components/ui';
 import type { Category } from '@/types';
+
+type SectionFilter = 'all' | 'apparel' | 'toys';
+
+const sectionOf = (category: Category): 'apparel' | 'toys' => (category.section === 'toys' ? 'toys' : 'apparel');
 
 export default function Index({ categories }: { categories: Category[] }) {
     const { props } = usePage();
+    const [filter, setFilter] = useState<SectionFilter>('all');
     const confirmDestroy = useConfirm('¿Eliminar esta categoría?');
-    const problem = props.errors.name ?? props.errors.slug ?? props.errors.category;
+    const problem = props.errors.name ?? props.errors.slug ?? props.errors.category ?? props.errors.section;
+
+    const counts = {
+        all: categories.length,
+        apparel: categories.filter((c) => sectionOf(c) === 'apparel').length,
+        toys: categories.filter((c) => sectionOf(c) === 'toys').length,
+    };
+    const shown = filter === 'all' ? categories : categories.filter((c) => sectionOf(c) === filter);
 
     const columns: Column<Category>[] = [
         {
@@ -36,6 +59,16 @@ export default function Index({ categories }: { categories: Category[] }) {
             ),
         },
         {
+            label: 'Sección',
+            slot: 'badge',
+            cell: (category) =>
+                sectionOf(category) === 'toys' ? (
+                    <Badge tone="ochre">Juguetes</Badge>
+                ) : (
+                    <Badge tone="denim">Ropa</Badge>
+                ),
+        },
+        {
             label: 'Slug',
             cell: (category) => <span className="font-mono text-xs text-ink-soft">{category.slug}</span>,
         },
@@ -43,7 +76,7 @@ export default function Index({ categories }: { categories: Category[] }) {
             label: 'Productos',
             className: 'tabular-nums',
             cell: (category) => (
-                <Link href="/products" className="underline-offset-4 hover:underline">
+                <Link href={`/products?section=${sectionOf(category)}`} className="underline-offset-4 hover:underline">
                     {category.products_count ?? 0}
                     <span className="md:hidden"> producto{(category.products_count ?? 0) === 1 ? '' : 's'}</span>
                 </Link>
@@ -67,10 +100,7 @@ export default function Index({ categories }: { categories: Category[] }) {
 
     return (
         <AppLayout title="Categorías">
-            <PageHeader
-                title="Categorías"
-                description="Los grupos de la vitrina: camisas, poleras y lo que sumes después."
-            />
+            <PageHeader title="Categorías" description="Los grupos de la vitrina para ropa y juguetes diminutos." />
 
             {problem && (
                 <p role="alert" className="seam mb-4 bg-linen px-4 py-3 text-sm font-semibold text-thread-dark">
@@ -82,10 +112,19 @@ export default function Index({ categories }: { categories: Category[] }) {
                 <Form action="/categories" method="post">
                     {({ processing }) => (
                         <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+                            <Select
+                                name="section"
+                                defaultValue={filter === 'toys' ? 'toys' : 'apparel'}
+                                aria-label="Sección de la categoría"
+                                className="sm:w-44"
+                            >
+                                <option value="apparel">Ropa</option>
+                                <option value="toys">Juguetes</option>
+                            </Select>
                             <Input
                                 name="name"
                                 required
-                                placeholder="Poleras"
+                                placeholder={filter === 'toys' ? 'Miniaturas' : 'Poleras'}
                                 aria-label="Nombre de la categoría"
                                 className="sm:max-w-xs"
                             />
@@ -98,13 +137,41 @@ export default function Index({ categories }: { categories: Category[] }) {
                 </Form>
             </Card>
 
-            {categories.length === 0 ? (
+            <div className="mb-4 flex flex-wrap gap-2" role="tablist" aria-label="Filtrar categorías por sección">
+                {(
+                    [
+                        ['all', `Todas (${counts.all})`],
+                        ['apparel', `Ropa (${counts.apparel})`],
+                        ['toys', `Juguetes (${counts.toys})`],
+                    ] as const
+                ).map(([key, label]) => (
+                    <button
+                        key={key}
+                        type="button"
+                        role="tab"
+                        aria-selected={filter === key}
+                        onClick={() => setFilter(key)}
+                        className={`border px-3.5 py-2 text-sm font-semibold transition-colors ${
+                            filter === key
+                                ? 'border-denim bg-denim text-paper'
+                                : 'border-ink/20 bg-paper text-ink hover:border-ink'
+                        }`}
+                    >
+                        {label}
+                    </button>
+                ))}
+            </div>
+
+            {shown.length === 0 ? (
                 <div className="border border-dashed border-ink/30">
-                    <EmptyState title="Sin categorías" hint="Crea la primera con el formulario de arriba." />
+                    <EmptyState
+                        title={categories.length === 0 ? 'Sin categorías' : 'Sin categorías en esta sección'}
+                        hint="Crea la primera con el formulario de arriba."
+                    />
                 </div>
             ) : (
                 <div className="border border-ink/15 bg-paper">
-                    <List items={categories} columns={columns} itemKey={(category) => category.id} />
+                    <List items={shown} columns={columns} itemKey={(category) => category.id} />
                 </div>
             )}
         </AppLayout>

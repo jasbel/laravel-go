@@ -2,13 +2,18 @@
 
 export type Category = {
     id: number;
+    section?: StoreSection;
     name: string;
     slug: string;
     products_count?: number;
 };
 
+/** Las líneas de la tienda: la ropa y los juguetes diminutos comparten sitio. */
+export type StoreSection = 'apparel' | 'toys' | 'perfumes';
+
 export type ProductCard = {
     id: number;
+    section?: StoreSection;
     slug: string;
     name: string;
     price: string;
@@ -41,6 +46,7 @@ export type Catalog = {
     query: string;
     available?: string;
     sort?: string;
+    section?: StoreSection;
     products: ProductCard[];
     /** Where this page of the catalog stands, so more pages can be offered. */
     page: { current: number; last: number; total: number };
@@ -93,15 +99,123 @@ export type DeliveryOption = {
     description: string | null;
 };
 
+
+export type PaymentMode = 'prepaid' | 'on_delivery';
+
+export type PerfumeCard = {
+    id: number;
+    slug: string;
+    name: string;
+    brand: string | null;
+    gender: string | null;
+    fragrance_type: string | null;
+    volume: string;
+    catalog_price: string | null;
+    price: string;
+    image: string | null;
+    category: Category;
+    in_stock: boolean;
+    on_order: boolean;
+    stock: number;
+    default_variant_id: number | null;
+    can_negotiate: boolean;
+};
+
+export type Perfume = PerfumeCard & {
+    description: string | null;
+    images: { id: number; url: string }[];
+    variants: { id: number; size: string; stock: number }[];
+};
+
+export type PerfumeConfig = {
+    seller_name: string;
+    whatsapp: string;
+    allowed_cities: string[];
+    allow_on_delivery: boolean;
+    delivery_options: DeliveryOption[];
+    brands: string[];
+    genders: string[];
+};
+
+export type PerfumeCatalog = {
+    config: PerfumeConfig;
+    categories: Category[];
+    category: Category | null;
+    brands: string[];
+    brand: string;
+    gender: string;
+    query: string;
+    available?: string;
+    sort?: string;
+    products: PerfumeCard[];
+    page: { current: number; last: number; total: number };
+};
+
+export type AgreementStatus = 'pending' | 'approved' | 'countered' | 'rejected' | 'redeemed' | 'expired' | 'cancelled';
+
+export type AgreementItemView = {
+    product_id: number;
+    variant_id: number | null;
+    slug: string;
+    product_name: string;
+    presentation: string;
+    image: string | null;
+    quantity: number;
+    regular_unit_price: string;
+    agreed_unit_price: string;
+    subtotal: string;
+};
+
+export type AgreementView = {
+    code: string;
+    token?: string;
+    status: AgreementStatus;
+    source: string;
+    auto_approved: boolean;
+    redeemable: boolean;
+    customer_name: string | null;
+    original_total: string;
+    proposed_total?: string;
+    agreed_total?: string;
+    discount_amount: string;
+    seller_note?: string;
+    expires_at?: string;
+    items: AgreementItemView[];
+};
+
+export type OfferInput = {
+    product_id: number;
+    variant_id?: number;
+    quantity: number;
+    proposed_total: string;
+    customer_name: string;
+    customer_phone: string;
+    note?: string;
+};
+
+export type PerfumeCheckoutInput = {
+    customer: { name: string; phone: string; city: string; email?: string };
+    items: { variant_id: number; quantity: number }[];
+    agreement?: string;
+    payment_mode: PaymentMode;
+    delivery_option_id?: number;
+    delivery_note?: string;
+};
+
 /** Un pedido de la tienda, o una deuda de antes que la tienda cargó a mano. */
 export type OrderKind = 'store' | 'carryover';
 
 export type Order = {
     id: number;
     code: string;
+    section?: StoreSection;
     status: OrderStatus;
     kind: OrderKind;
+    payment_mode?: PaymentMode;
     total: string;
+    original_total?: string;
+    discount_amount?: string;
+    agreement_note?: string;
     /** Lo que el cliente ya abonó, y lo que todavía debe: se paga por partes. */
     paid: string;
     balance: string;
@@ -111,6 +225,8 @@ export type Order = {
     customer: { name: string; phone: string; city: string; email: string };
     items: {
         product_name: string;
+        /** De qué sección es el producto: decide cómo se dibuja sin foto y a dónde enlaza. */
+        section?: StoreSection;
         /** Category of the product, which decides how it is drawn without a photo. */
         kind: string;
         size: string;
@@ -134,6 +250,7 @@ export type Order = {
     delivery_note: string | null;
     /** Cuándo la tienda entregó el pedido en mano, o null si todavía viene. */
     delivered_at: string | null;
+    section_whatsapp?: string;
 };
 
 export type PlacedOrder = { order: Order; token: string };
@@ -170,8 +287,10 @@ export type Account = {
 export type OrderCard = {
     id: number;
     code: string;
+    section?: StoreSection;
     status: OrderStatus;
     kind: OrderKind;
+    payment_mode?: PaymentMode;
     total: string;
     paid: string;
     balance: string;

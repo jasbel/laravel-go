@@ -225,7 +225,15 @@ func reserve(ctx context.Context, lines []Line) ([]models.OrderItem, error) {
 			return nil, err
 		}
 		if !reserved {
-			invalid.Add(field, fmt.Sprintf("Solo quedan %d unidades de %s talla %s.", variant.Stock, product.Name, variant.Size))
+			if product.IsToy() {
+				if variant.Size == models.SingleVariantSize {
+					invalid.Add(field, fmt.Sprintf("Solo quedan %d unidades de %s.", variant.Stock, product.Name))
+				} else {
+					invalid.Add(field, fmt.Sprintf("Solo quedan %d unidades de %s (%s).", variant.Stock, product.Name, variant.Size))
+				}
+			} else {
+				invalid.Add(field, fmt.Sprintf("Solo quedan %d unidades de %s talla %s.", variant.Stock, product.Name, variant.Size))
+			}
 			continue
 		}
 

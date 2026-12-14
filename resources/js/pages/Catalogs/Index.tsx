@@ -19,6 +19,7 @@ import { printableImage } from '@/lib/image';
 
 type Item = {
     id: number;
+    section?: 'apparel' | 'toys';
     name: string;
     description: string | null;
     category_id: number;
@@ -35,7 +36,7 @@ type Agreed = { user_id: number; product_id: number; dozen_price: string };
 
 type Props = {
     products: Item[];
-    categories: { id: number; name: string }[];
+    categories: { id: number; name: string; section?: 'apparel' | 'toys' }[];
     customers: { id: number; name: string }[];
     prices: Agreed[];
 };
@@ -45,6 +46,7 @@ type Progress = { done: number; total: number };
 
 export default function Index({ products, categories, customers, prices }: Props) {
     const asset = useAsset();
+    const [section, setSection] = useState<'apparel' | 'toys'>('apparel');
     const [wholesale, setWholesale] = useState(false);
     const [customer, setCustomer] = useState(0);
     const [days, setDays] = useState(14);
@@ -53,10 +55,23 @@ export default function Index({ products, categories, customers, prices }: Props
     const [progress, setProgress] = useState<Progress | null>(null);
     const [failed, setFailed] = useState(false);
 
+    const hasToys = useMemo(() => products.some((p) => p.section === 'toys'), [products]);
+    const inSection = useMemo(
+        () => products.filter((product) => (product.section === 'toys' ? 'toys' : 'apparel') === section),
+        [products, section],
+    );
+    const sectionCategories = useMemo(
+        () => categories.filter((c) => (c.section === 'toys' ? 'toys' : 'apparel') === section),
+        [categories, section],
+    );
+
     // El mayoreo solo se imprime de los productos que tienen precio por docena.
     const sellable = useMemo(
-        () => (wholesale ? products.filter((product) => Number(product.dozen_price) > 0) : products),
-        [products, wholesale],
+        () =>
+            wholesale && section === 'apparel'
+                ? inSection.filter((product) => Number(product.dozen_price) > 0)
+                : inSection,
+        [inSection, wholesale, section],
     );
 
     // Lo que se puede ofrecer hoy entra marcado: lo que hay en stock y lo que
@@ -86,11 +101,21 @@ export default function Index({ products, categories, customers, prices }: Props
 
     const priceOf = (product: Item) => (wholesale ? (agreed.get(product.id) ?? product.dozen_price) : product.price);
 
+    function chooseSection(next: 'apparel' | 'toys') {
+        setSection(next);
+        setCategory(0);
+        if (next === 'toys') {
+            setWholesale(false);
+        }
+        const nextProducts = products.filter((p) => (p.section === 'toys' ? 'toys' : 'apparel') === next);
+        setChosen(nextProducts.filter((p) => p.stock > 0 || p.on_order).map((p) => p.id));
+    }
+
     /** Al cambiar de modo se sueltan los productos que ese modo no imprime. */
     function chooseMode(next: boolean) {
         setWholesale(next);
         if (next) {
-            const byDozen = new Set(products.filter((p) => Number(p.dozen_price) > 0).map((p) => p.id));
+            const byDozen = new Set(inSection.filter((p) => Number(p.dozen_price) > 0).map((p) => p.id));
             setChosen((current) => current.filter((id) => byDozen.has(id)));
         }
     }
@@ -160,7 +185,13 @@ export default function Index({ products, categories, customers, prices }: Props
                 <>
                     <span className="block truncate font-semibold">{product.name}</span>
                     <span className="block truncate text-xs font-normal text-ink-soft">
-                        {product.sizes.join(' · ') || 'Sin tallas con stock'}
+                        {product.sizes.length > 0
+                            ? product.sizes.join(' · ')
+                            : product.section === 'toys'
+                              ? product.stock > 0
+                                  ? 'Unidad única'
+                                  : 'Sin stock'
+                              : 'Sin tallas con stock'}
                     </span>
                 </>
             ),
@@ -205,17 +236,31 @@ export default function Index({ products, categories, customers, prices }: Props
 
             <Card className="mb-4">
                 <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                    <Field label="Precios">
-                        <Select
-                            value={wholesale ? 'wholesale' : 'retail'}
-                            onChange={(event) => chooseMode(event.target.value === 'wholesale')}
-                        >
-                            <option value="retail">Por unidad</option>
-                            <option value="wholesale">Por docena</option>
-                        </Select>
-                    </Field>
+                    {hasToys && (
+                        <Field label="Sección">
+                            <Select
+                                value={section}
+                                onChange={(event) => chooseSection(event.target.value === 'toys' ? 'toys' : 'apparel')}
+                            >
+                                <option value="apparel">Ropa</option>
+                                <option value="toys">Juguetes</option>
+                            </Select>
+                        </Field>
+                    )}
 
-                    {wholesale && (
+                    {section === 'apparel' && (
+                        <Field label="Precios">
+                            <Select
+                                value={wholesale ? 'wholesale' : 'retail'}
+                                onChange={(event) => chooseMode(event.target.value === 'wholesale')}
+                            >
+                                <option value="retail">Por unidad</option>
+                                <option value="wholesale">Por docena</option>
+                            </Select>
+                        </Field>
+                    )}
+
+                    {section === 'apparel' && wholesale && (
                         <Field label="Cliente" hint="Usa el precio acordado con él, si tiene uno.">
                             <Select value={customer} onChange={(event) => setCustomer(Number(event.target.value))}>
                                 <option value={0}>Precio general</option>
@@ -250,7 +295,7 @@ export default function Index({ products, categories, customers, prices }: Props
                     <Field label="Categoría">
                         <Select value={category} onChange={(event) => setCategory(Number(event.target.value))}>
                             <option value={0}>Todas</option>
-                            {categories.map((item) => (
+                            {sectionCategories.map((item) => (
                                 <option key={item.id} value={item.id}>
                                     {item.name}
                                 </option>

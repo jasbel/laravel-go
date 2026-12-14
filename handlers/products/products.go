@@ -27,34 +27,36 @@ type VariantInput struct {
 
 func (v *VariantInput) Rules() validation.Rules {
 	return validation.For(v,
-		rule.Field(&v.Size, rules.Required, rules.MaxChars(20)).Label("la talla"),
+		rule.Field(&v.Size, rules.Required, rules.MaxChars(60)).Label("la talla o variante"),
 		rule.Field(&v.Stock, rules.Required, rules.Between(0, 999999)).Label("el stock").Invalid("Escribe un número entero."),
 	)
 }
 
 type ProductForm struct {
-	Name          string          `json:"name"`
-	Slug          string          `json:"slug"`
-	CategoryID    int64           `json:"category_id"`
-	Description   *string         `json:"description"`
-	Price         numeric.Decimal `json:"price"`
-	DozenPrice    numeric.Decimal `json:"dozen_price"`
-	Active        bool            `json:"active"`
-	OnOrder       bool            `json:"on_order"`
-	Variants      []VariantInput  `json:"variants"`
-	Images        []*web.Upload   `json:"images"`
-	RemovedImages []int64         `json:"removed_images"`
+	Section       models.StoreSection `json:"section"`
+	Name          string              `json:"name"`
+	Slug          string              `json:"slug"`
+	CategoryID    int64               `json:"category_id"`
+	Description   *string             `json:"description"`
+	Price         numeric.Decimal     `json:"price"`
+	DozenPrice    numeric.Decimal     `json:"dozen_price"`
+	Active        bool                `json:"active"`
+	OnOrder       bool                `json:"on_order"`
+	Variants      []VariantInput      `json:"variants"`
+	Images        []*web.Upload       `json:"images"`
+	RemovedImages []int64             `json:"removed_images"`
 }
 
 func (f *ProductForm) Rules() validation.Rules {
 	return validation.For(f,
+		rule.Field(&f.Section, rule.In(models.StoreSection(""), models.SectionApparel, models.SectionToys)).Label("la sección"),
 		rule.Field(&f.Name, rules.Required, rules.MaxChars(255)).Label("el nombre"),
 		rule.Field(&f.Slug, rules.MaxChars(255), rules.Slug).Label("el slug"),
 		rule.Field(&f.CategoryID, rules.Required, rule.Message(model.Exists[models.Category](), "Elige una categoría.")).Label("la categoría").Invalid("Elige una categoría."),
 		rule.Field(&f.Description, rules.MaxChars(5000)).Label("la descripción"),
 		rule.Field(&f.Price, rules.Required, rules.AtLeast(1)).Label("el precio").Invalid("Escribe un precio válido, por ejemplo 149.90."),
 		rule.Field(&f.DozenPrice, rules.AtLeast(0)).Label("el precio por docena").Invalid("Escribe un precio válido, por ejemplo 500.00."),
-		rule.Field(&f.Variants, rules.Required, rule.Message(rule.Max(20), "Un producto puede tener hasta :max tallas.")).Label("las tallas"),
+		rule.Field(&f.Variants, rules.Required, rule.Message(rule.Max(20), "Un producto puede tener hasta :max variantes.")).Label("las variantes"),
 		rule.Field(&f.Images,
 			rule.Message(rule.Max(6), "Puedes subir hasta :max imágenes."),
 			rule.Each(rules.Image, rules.MaxKB(4096)).Label("una imagen"),
@@ -63,16 +65,23 @@ func (f *ProductForm) Rules() validation.Rules {
 }
 
 func Index(r *web.Request) *web.Response {
-	products, err := model.Query[models.Product]().Scope(models.Apparel).Scope(models.WithGallery).Latest("created_at").Get(r)
+	products, err := model.Query[models.Product]().Scope(models.MainStore).Scope(models.WithGallery).Latest("created_at").Get(r)
 	if err != nil {
 		return web.Fail(err)
 	}
 
-	return inertia.Render("Products/Index", inertia.Props{"products": products})
+	section := requestedSection(r)
+
+	return inertia.Render("Products/Index", inertia.Props{"products": products, "section": section})
 }
 
 func Create(r *web.Request) *web.Response {
-	return renderForm(r, nil)
+	section := requestedSection(r)
+	if section == "" {
+		section = models.SectionApparel
+	}
+
+	return renderForm(r, nil, section)
 }
 
 func Store(r *web.Request) *web.Response {
@@ -80,10 +89,17 @@ func Store(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
+	section := form.Section
+	if section == "" {
+		section = models.SectionApparel
+	}
+	if err := ensureCategoryMatchesSection(r, form.CategoryID, section); err != nil {
+		return web.Fail(err)
+	}
 	if len(form.Images) == 0 {
 		return web.Invalid("images", "Sube al menos una imagen del producto.")
 	}
-	if invalid := repeatedSizes(form.Variants); invalid != nil {
+	if invalid := repeatedSizes(form.Variants, section == models.SectionToys); invalid != nil {
 		return web.InvalidErrors(*invalid)
 	}
 
@@ -92,14 +108,19 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
+	dozenPrice := form.DozenPrice.Round(2)
+	if section == models.SectionToys {
+		dozenPrice = numeric.Decimal{}
+	}
+
 	product := models.Product{
-		Section:     models.SectionApparel,
+		Section:     section,
 		CategoryID:  form.CategoryID,
 		Name:        form.Name,
 		Slug:        form.Slug,
 		Description: form.Description,
 		Price:       form.Price.Round(2),
-		DozenPrice:  form.DozenPrice.Round(2),
+		DozenPrice:  dozenPrice,
 		Active:      form.Active,
 		OnOrder:     form.OnOrder,
 	}
@@ -126,16 +147,21 @@ func Store(r *web.Request) *web.Response {
 }
 
 func Edit(r *web.Request) *web.Response {
-	product, err := model.Query[models.Product]().Scope(models.Apparel).Scope(models.WithGallery).FromRoute(r, "product")
+	product, err := model.Query[models.Product]().Scope(models.MainStore).Scope(models.WithGallery).FromRoute(r, "product")
 	if err != nil {
 		return web.Fail(err)
 	}
 
-	return renderForm(r, &product)
+	section := product.Section
+	if section == "" {
+		section = models.SectionApparel
+	}
+
+	return renderForm(r, &product, section)
 }
 
 func Update(r *web.Request) *web.Response {
-	product, err := model.Query[models.Product]().Scope(models.Apparel).Scope(models.WithGallery).FromRoute(r, "product")
+	product, err := model.Query[models.Product]().Scope(models.MainStore).Scope(models.WithGallery).FromRoute(r, "product")
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -144,7 +170,14 @@ func Update(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	if invalid := repeatedSizes(form.Variants); invalid != nil {
+	section := product.Section
+	if section == "" {
+		section = models.SectionApparel
+	}
+	if err := ensureCategoryMatchesSection(r, form.CategoryID, section); err != nil {
+		return web.Fail(err)
+	}
+	if invalid := repeatedSizes(form.Variants, section == models.SectionToys); invalid != nil {
 		return web.InvalidErrors(*invalid)
 	}
 
@@ -156,12 +189,17 @@ func Update(r *web.Request) *web.Response {
 	wasDraft := product.IsDraft()
 	placeholderSlug := wasDraft && strings.HasPrefix(product.Slug, "borrador") && (form.Slug == "" || form.Slug == product.Slug)
 
+	dozenPrice := form.DozenPrice.Round(2)
+	if section == models.SectionToys {
+		dozenPrice = numeric.Decimal{}
+	}
+
 	err = db.Transaction(r, func(ctx context.Context) error {
 		product.CategoryID = form.CategoryID
 		product.Name = form.Name
 		product.Description = form.Description
 		product.Price = form.Price.Round(2)
-		product.DozenPrice = form.DozenPrice.Round(2)
+		product.DozenPrice = dozenPrice
 		product.Active = form.Active
 		product.OnOrder = form.OnOrder
 		if form.Active {
@@ -201,7 +239,7 @@ func Update(r *web.Request) *web.Response {
 }
 
 func Destroy(r *web.Request) *web.Response {
-	product, err := model.Query[models.Product]().Scope(models.Apparel).With("images").FromRoute(r, "product")
+	product, err := model.Query[models.Product]().Scope(models.MainStore).With("images").FromRoute(r, "product")
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -218,13 +256,17 @@ func Destroy(r *web.Request) *web.Response {
 	return web.RedirectRoute("products.index")
 }
 
-func renderForm(r *web.Request, product *models.Product) *web.Response {
-	categories, err := model.Query[models.Category]().Scope(models.ApparelCategories).OrderBy("name").Get(r)
+func renderForm(r *web.Request, product *models.Product, section models.StoreSection) *web.Response {
+	categories, err := model.Query[models.Category]().Scope(models.MainStoreCategories).OrderBy("name").Get(r)
 	if err != nil {
 		return web.Fail(err)
 	}
 
-	props := inertia.Props{"categories": categories, "sizeGroups": models.SizeGroups}
+	props := inertia.Props{
+		"categories": categories,
+		"sizeGroups": models.SizeGroups,
+		"section":    section,
+	}
 	if product != nil {
 		props["product"] = product
 	}
@@ -232,13 +274,44 @@ func renderForm(r *web.Request, product *models.Product) *web.Response {
 	return inertia.Render("Products/Form", props)
 }
 
-func repeatedSizes(inputs []VariantInput) *validation.Errors {
+func requestedSection(r *web.Request) models.StoreSection {
+	switch models.StoreSection(r.URL.Query().Get("section")) {
+	case models.SectionApparel:
+		return models.SectionApparel
+	case models.SectionToys:
+		return models.SectionToys
+	default:
+		return ""
+	}
+}
+
+func ensureCategoryMatchesSection(ctx context.Context, categoryID int64, section models.StoreSection) error {
+	category, err := model.Find[models.Category](ctx, categoryID)
+	if err != nil {
+		return err
+	}
+	catSection := category.Section
+	if catSection == "" {
+		catSection = models.SectionApparel
+	}
+	if catSection != section {
+		return rules.Fail("category_id", "Elige una categoría que corresponda a esta sección.")
+	}
+
+	return nil
+}
+
+func repeatedSizes(inputs []VariantInput, isToy bool) *validation.Errors {
 	seen := map[string]bool{}
 	var invalid validation.Errors
+	message := "Esta talla ya está en la lista."
+	if isToy {
+		message = "Esta variante ya está en la lista."
+	}
 
 	for i, input := range inputs {
 		if seen[input.Size] {
-			invalid.Add(fmt.Sprintf("variants.%d.size", i), "Esta talla ya está en la lista.")
+			invalid.Add(fmt.Sprintf("variants.%d.size", i), message)
 		}
 		seen[input.Size] = true
 	}

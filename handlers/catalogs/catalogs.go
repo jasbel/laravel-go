@@ -16,17 +16,18 @@ import (
 // disco público, no como dirección: la pantalla la resuelve con useAsset, igual
 // que el resto del backoffice.
 type item struct {
-	ID          int64           `json:"id"`
-	Name        string          `json:"name"`
-	Description *string         `json:"description"`
-	CategoryID  int64           `json:"category_id"`
-	Category    string          `json:"category"`
-	Price       numeric.Decimal `json:"price"`
-	DozenPrice  numeric.Decimal `json:"dozen_price"`
-	Sizes       []string        `json:"sizes"`
-	Stock       int64           `json:"stock"`
-	OnOrder     bool            `json:"on_order"`
-	Image       *string         `json:"image"`
+	ID          int64               `json:"id"`
+	Section     models.StoreSection `json:"section"`
+	Name        string              `json:"name"`
+	Description *string             `json:"description"`
+	CategoryID  int64               `json:"category_id"`
+	Category    string              `json:"category"`
+	Price       numeric.Decimal     `json:"price"`
+	DozenPrice  numeric.Decimal     `json:"dozen_price"`
+	Sizes       []string            `json:"sizes"`
+	Stock       int64               `json:"stock"`
+	OnOrder     bool                `json:"on_order"`
+	Image       *string             `json:"image"`
 }
 
 // customer es un cliente mayorista en el selector del modo por docena.
@@ -46,7 +47,7 @@ type agreed struct {
 
 func Index(r *web.Request) *web.Response {
 	products, err := model.Query[models.Product]().
-		Scope(models.Apparel).
+		Scope(models.MainStore).
 		Scope(models.OnSale).
 		Scope(models.WithGallery).
 		OrderBy("name").
@@ -55,7 +56,7 @@ func Index(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	categories, err := model.Query[models.Category]().Scope(models.ApparelCategories).OrderBy("name").Get(r)
+	categories, err := model.Query[models.Category]().Scope(models.MainStoreCategories).OrderBy("name").Get(r)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -98,14 +99,19 @@ func Index(r *web.Request) *web.Response {
 }
 
 func newItem(product models.Product) item {
+	section := product.Section
+	if section == "" {
+		section = models.SectionApparel
+	}
 	view := item{
 		ID:          product.ID,
+		Section:     section,
 		Name:        product.Name,
 		Description: product.Description,
 		CategoryID:  product.CategoryID,
 		Price:       models.Bolivianos(product.Price),
 		DozenPrice:  models.Bolivianos(product.DozenPrice),
-		Sizes:       product.Sizes(),
+		Sizes:       product.VisibleSizes(),
 		Stock:       product.Stock(),
 		OnOrder:     product.OnOrder,
 	}

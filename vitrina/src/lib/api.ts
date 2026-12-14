@@ -1,5 +1,5 @@
 import { ApiError } from './errors';
-import type { DeliveryOption } from './types';
+import type { DeliveryOption, PerfumeConfig } from './types';
 
 // Baked in when the storefront is built, because a Cloudflare Worker has no
 // environment to read at runtime. Empty means development, where the API answers
@@ -43,5 +43,22 @@ export async function deliveryOptions(): Promise<DeliveryOption[]> {
         return (await api<{ options: DeliveryOption[] }>('/api/delivery-options')).options;
     } catch {
         return [];
+    }
+}
+
+/** Configuración pública de perfumería: ciudades permitidas, entrega personal y WhatsApp. */
+export async function perfumeConfig(): Promise<PerfumeConfig> {
+    try {
+        return await api<PerfumeConfig>('/api/perfumes/config');
+    } catch {
+        return {
+            seller_name: 'Perfumería',
+            whatsapp: '',
+            allowed_cities: ['Cochabamba'],
+            allow_on_delivery: true,
+            delivery_options: [],
+            brands: [],
+            genders: ['mujer', 'hombre', 'unisex'],
+        };
     }
 }

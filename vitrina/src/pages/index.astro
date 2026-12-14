@@ -8,6 +8,8 @@ import { asset, money, whatsappLink } from '../lib/format';
 import type { Catalog } from '../lib/types';
 
 let catalog: Catalog;
+// Los juguetes tienen su propio catálogo: la portada solo los muestra cuando ya hay alguno publicado.
+let toys: Catalog | null = null;
 
 try {
     catalog = await api<Catalog>('/api/catalog');
@@ -16,6 +18,15 @@ try {
 
     return Astro.rewrite('/503');
 }
+
+try {
+    toys = await api<Catalog>('/api/catalog?section=toys');
+} catch {
+    toys = null;
+}
+
+const featuredToys = (toys?.products ?? []).filter((product) => product.in_stock || product.on_order).slice(0, 4);
+const toyCount = toys?.page.total ?? 0;
 
 const featured = catalog.products.filter((product) => product.in_stock || product.on_order).slice(0, 4);
 const [first, second] = featured;
@@ -151,6 +162,52 @@ const steps = [
             }
         </div>
     </section>
+
+    <section class="border-b border-ink/15 bg-paper">
+        <div class="mx-auto flex max-w-7xl flex-col items-start justify-between gap-4 px-5 py-8 sm:flex-row sm:items-center sm:px-10">
+            <div>
+                <p class="tag text-thread-dark">Nueva sección · Solo Cochabamba</p>
+                <h2 class="mt-1 font-display text-3xl font-extrabold tracking-tight sm:text-4xl">
+                    Perfumes Yanbal y otras marcas
+                </h2>
+                <p class="mt-1 max-w-2xl text-sm text-ink-soft sm:text-base">
+                    Fragancias originales con entrega personal en Cochabamba, opción de pago contra entrega y precios acordables.
+                </p>
+            </div>
+            <a href="/perfumes" class="btn btn-primary w-full shrink-0 sm:w-auto">
+                Ver perfumería →
+            </a>
+        </div>
+    </section>
+
+    {
+        /* La sección de juguetes solo se anuncia cuando ya tiene algo que mostrar. */
+        toyCount > 0 && (
+            <section class="border-b border-ink/15 bg-ochre/8">
+                <div class="mx-auto max-w-7xl px-5 py-10 sm:px-10">
+                    <div class="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
+                        <div>
+                            <p class="tag text-ochre">Nueva sección</p>
+                            <h2 class="mt-1 font-display text-3xl font-extrabold tracking-tight sm:text-4xl">Juguetes diminutos</h2>
+                            <p class="mt-1 max-w-2xl text-sm text-ink-soft sm:text-base">
+                                Miniaturas, vehículos a escala y juguetes de colección, detallitos a la vez. Se compran por unidad y se pagan con QR.
+                            </p>
+                        </div>
+                        <a href="/juguetes" class="btn btn-secondary w-full shrink-0 sm:w-auto">
+                            Ver juguetes →
+                        </a>
+                    </div>
+                    {featuredToys.length > 0 && (
+                        <div class="mt-6 grid gap-x-6 gap-y-8 sm:grid-cols-2 lg:grid-cols-4">
+                            {featuredToys.map((product, index) => (
+                                <ProductCard product={product} index={index} />
+                            ))}
+                        </div>
+                    )}
+                </div>
+            </section>
+        )
+    }
 
     <section class="relative isolate mx-auto max-w-7xl overflow-x-clip px-4 py-14 sm:px-6 sm:py-20">
         <span class="blob top-40 left-1/2 hidden h-48 w-72 md:block" style="--blob-from: var(--color-moss); --blob-to: var(--color-thread)"></span>

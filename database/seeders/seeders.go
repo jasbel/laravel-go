@@ -18,6 +18,7 @@ var All = []laravel.Seeder{
 	{Name: "presets", Run: presets},
 	{Name: "prices", Run: prices},
 	{Name: "perfumes", Run: perfumes},
+	{Name: "toys", Run: toys},
 }
 
 // admin creates the first user of the backoffice, whose password is "password".
@@ -228,6 +229,71 @@ func perfumes(ctx context.Context) error {
 
 func newPerfumeCategory(ctx context.Context, name string) (models.Category, error) {
 	category := models.Category{Section: models.SectionPerfumes, Name: name}
+
+	return category, model.Create(ctx, &category)
+}
+
+// toys carga categorías iniciales y ejemplos de juguetes diminutos cuando la
+// sección todavía está vacía.
+func toys(ctx context.Context) error {
+	hasCategories, err := model.Query[models.Category]().Scope(models.ToyCategories).Exists(ctx)
+	if err != nil || hasCategories {
+		return err
+	}
+
+	return db.Transaction(ctx, func(ctx context.Context) error {
+		minis, err := newToyCategory(ctx, "Miniaturas")
+		if err != nil {
+			return err
+		}
+		vehicles, err := newToyCategory(ctx, "Vehículos a escala")
+		if err != nil {
+			return err
+		}
+
+		for _, item := range []struct {
+			category models.Category
+			name     string
+			price    string
+			variants []models.ProductVariant
+		}{
+			{
+				minis,
+				"Casita de madera en miniatura",
+				"45.00",
+				[]models.ProductVariant{{Size: models.SingleVariantSize, Stock: 6}},
+			},
+			{
+				vehicles,
+				"Auto clásico escala 1:64",
+				"35.00",
+				[]models.ProductVariant{
+					{Size: "Rojo", Stock: 4},
+					{Size: "Azul", Stock: 3},
+				},
+			},
+		} {
+			p := models.Product{
+				Section:    models.SectionToys,
+				CategoryID: item.category.ID,
+				Name:       item.name,
+				Price:      numeric.MustParse(item.price),
+				Active:     true,
+			}
+			if err := model.Create(ctx, &p); err != nil {
+				return err
+			}
+			if err := model.CreateManyRelated(ctx, &p, "variants", item.variants); err != nil {
+				return err
+			}
+		}
+
+		return nil
+	})
+}
+
+func newToyCategory(ctx context.Context, name string) (models.Category, error) {
+	category := models.Category{Section: models.SectionToys, Name: name}
 
 	return category, model.Create(ctx, &category)
 }

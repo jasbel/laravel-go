@@ -1,0 +1,135 @@
+---
+import Base from '../../layouts/Base.astro';
+import PerfumeCard from '../../components/PerfumeCard.astro';
+import PerfumeBuyBox from '../../components/react/PerfumeBuyBox';
+import ProductGallery from '../../components/react/ProductGallery';
+import { api, perfumeConfig } from '../../lib/api';
+import { ApiError } from '../../lib/errors';
+import { money } from '../../lib/format';
+import type { Perfume, PerfumeCatalog } from '../../lib/types';
+
+const slug = Astro.params.slug ?? '';
+let product: Perfume;
+let catalog: PerfumeCatalog;
+let config;
+
+try {
+    [product, catalog, config] = await Promise.all([
+        api<Perfume>(`/api/perfumes/${encodeURIComponent(slug)}`),
+        api<PerfumeCatalog>('/api/perfumes'),
+        perfumeConfig(),
+    ]);
+} catch (error) {
+    const missing = error instanceof ApiError && error.status === 404;
+    Astro.response.status = missing ? 404 : 502;
+    return Astro.rewrite(missing ? '/404' : '/503');
+}
+
+const genderLabels: Record<string, string> = { mujer: 'Mujer', hombre: 'Hombre', unisex: 'Unisex' };
+const hasSavings = Boolean(product.catalog_price && Number(product.catalog_price) > Number(product.price));
+const related = catalog.products.filter((item) => item.id !== product.id).slice(0, 4);
+---
+
+<Base
+    title={`${product.name}${product.brand ? ` · ${product.brand}` : ''}`}
+    description={product.description ?? `${product.name} (${product.volume}). Entrega personal en Cochabamba.`}
+>
+    <div class="mx-auto max-w-7xl px-4 py-4 sm:px-6 sm:py-10">
+        <nav class="flex flex-wrap items-center gap-1 text-sm text-ink-soft" aria-label="Miga de pan">
+            <a href="/perfumes" class="inline-flex min-h-11 items-center px-1 underline-offset-4 hover:underline">
+                Perfumería
+            </a>
+            {
+                product.brand && (
+                    <>
+                        <span aria-hidden="true">/</span>
+                        <a
+                            href={`/perfumes?marca=${encodeURIComponent(product.brand)}`}
+                            class="inline-flex min-h-11 items-center px-1 underline-offset-4 hover:underline"
+                        >
+                            {product.brand}
+                        </a>
+                    </>
+                )
+            }
+        </nav>
+
+        <div class="mt-2 grid gap-6 sm:mt-4 lg:grid-cols-2 lg:gap-16">
+            <div>
+                <ProductGallery
+                    client:load
+                    slug={`perfume-${product.slug}`}
+                    name={product.name}
+                    kind="perfumes"
+                    images={product.images}
+                />
+            </div>
+
+            <div class="reveal" style="--i: 1">
+                <div class="flex flex-wrap items-center gap-2">
+                    {product.brand && <span class="tag border-denim/30 bg-denim/8 text-denim">{product.brand}</span>}
+                    {
+                        product.in_stock ? (
+                            <span class="tag border-moss/40 bg-moss/10 text-moss">Entrega inmediata</span>
+                        ) : product.on_order ? (
+                            <span class="tag border-ochre bg-ochre text-paper">Bajo pedido</span>
+                        ) : (
+                            <span class="tag border-ink/25 bg-linen text-ink-soft">Agotado</span>
+                        )
+                    }
+                    <span class="text-xs font-semibold tracking-wider text-ink-soft uppercase">
+                        {[product.volume, product.gender ? genderLabels[product.gender] ?? product.gender : null, product.fragrance_type]
+                            .filter(Boolean)
+                            .join(' · ')}
+                    </span>
+                </div>
+
+                <h1 class="mt-2 font-display text-3xl leading-tight font-extrabold tracking-tight sm:text-5xl">
+                    {product.name}
+                </h1>
+
+                <div class="mt-3 flex flex-wrap items-baseline gap-3">
+                    <p class="font-display text-3xl font-extrabold tabular-nums sm:text-4xl">{money(product.price)}</p>
+                    {
+                        hasSavings && product.catalog_price && (
+                            <>
+                                <p class="font-display text-lg text-ink-soft line-through tabular-nums">
+                                    {money(product.catalog_price)}
+                                </p>
+                                <span class="tag border-moss/40 bg-moss/10 text-moss">
+                                    Ahorras {money(Number(product.catalog_price) - Number(product.price))}
+                                </span>
+                            </>
+                        )
+                    }
+                </div>
+
+                <div class="seam mt-6 pt-6 sm:mt-8 sm:pt-8">
+                    <PerfumeBuyBox client:load product={product} config={config} />
+                </div>
+
+                {
+                    product.description && (
+                        <>
+                            <h2 class="mt-10 font-display text-xl font-bold">Sobre esta fragancia</h2>
+                            <p class="mt-2 max-w-prose whitespace-pre-line text-ink-soft">{product.description}</p>
+                        </>
+                    )
+                }
+            </div>
+        </div>
+
+        {
+            related.length > 0 && (
+                <section class="mt-20">
+                    <h2 class="font-display text-3xl font-extrabold tracking-tight">Más en perfumería</h2>
+                    <div class="mt-6 grid gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-4">
+                        {related.map((item, index) => (
+                            <PerfumeCard product={item} index={index} />
+                        ))}
+                    </div>
+                </section>
+            )
+        }
+    </div>
+</Base>

@@ -9,7 +9,6 @@ import (
 	"go.laravel.com/web"
 
 	"app/backoffice"
-	"app/models"
 	"app/handlers/catalogs"
 	"app/handlers/categories"
 	"app/handlers/customerpasswords"
@@ -50,6 +49,7 @@ import (
 	"app/handlers/sandboxpayments"
 	"app/handlers/sessions"
 	"app/handlers/settings"
+	"app/models"
 )
 
 func Web(route *routing.Router, cfg *config.Config) {
@@ -70,9 +70,11 @@ func Web(route *routing.Router, cfg *config.Config) {
 	staff.Post("/logout", sessions.Destroy).Name("logout")
 	staff.Get("/", dashboard.Show).Name("dashboard")
 
-	apparel := staff.Middleware(backoffice.Scope{Section: models.SectionApparel})
+	// La tienda principal es la ropa y los juguetes: comparten productos,
+	// categorías, pedidos y cobros. Quien administra una de las dos entra.
+	store := staff.Middleware(backoffice.MainStore{})
 
-	apparel.Resource("products", routing.Resource{
+	store.Resource("products", routing.Resource{
 		Index:   products.Index,
 		Create:  products.Create,
 		Store:   products.Store,
@@ -83,22 +85,22 @@ func Web(route *routing.Router, cfg *config.Config) {
 
 	// Loading the inventory from a phone: the draft is created before the first
 	// photo, and every step after that saves on its own.
-	apparel.Get("/products/capture", productdrafts.Create).Name("productdrafts.create")
-	apparel.Post("/products/drafts", productdrafts.Store).Name("productdrafts.store")
-	apparel.Post("/products/presets", productpresets.Store).Name("productpresets.store")
-	apparel.Patch("/products/drafts/{product}", productdrafts.Update).Name("productdrafts.update")
-	apparel.Delete("/products/drafts/{product}", productdrafts.Destroy).Name("productdrafts.destroy")
+	store.Get("/products/capture", productdrafts.Create).Name("productdrafts.create")
+	store.Post("/products/drafts", productdrafts.Store).Name("productdrafts.store")
+	store.Post("/products/presets", productpresets.Store).Name("productpresets.store")
+	store.Patch("/products/drafts/{product}", productdrafts.Update).Name("productdrafts.update")
+	store.Delete("/products/drafts/{product}", productdrafts.Destroy).Name("productdrafts.destroy")
 
-	apparel.Prefix("/products/{product}").Name("products.").Resource("images", routing.Resource{
+	store.Prefix("/products/{product}").Name("products.").Resource("images", routing.Resource{
 		Store:   productimages.Store,
 		Update:  productimages.Update,
 		Destroy: productimages.Destroy,
 	})
 
-	apparel.Post("/products/{product}/suggestion", productsuggestions.Store).Name("productsuggestions.store")
-	apparel.Post("/products/{product}/publication", productpublications.Store).Name("productpublications.store")
+	store.Post("/products/{product}/suggestion", productsuggestions.Store).Name("productsuggestions.store")
+	store.Post("/products/{product}/publication", productpublications.Store).Name("productpublications.store")
 
-	apparel.Resource("categories", routing.Resource{
+	store.Resource("categories", routing.Resource{
 		Index:   categories.Index,
 		Store:   categories.Store,
 		Update:  categories.Update,
@@ -106,7 +108,11 @@ func Web(route *routing.Router, cfg *config.Config) {
 	})
 
 	// El catálogo que la tienda arma para mandar por WhatsApp.
-	apparel.Get("/catalogs", catalogs.Index).Name("catalogs.index")
+	store.Get("/catalogs", catalogs.Index).Name("catalogs.index")
+
+	// Lo que sigue es solo de la ropa: los precios por docena, los mayoristas y
+	// las opciones de entrega y cobro no aplican a los juguetes.
+	apparel := store.Middleware(backoffice.Scope{Section: models.SectionApparel})
 
 	// Los precios sugeridos y los precios acordados con cada cliente mayorista.
 	apparel.Resource("pricerules", routing.Resource{
@@ -146,28 +152,28 @@ func Web(route *routing.Router, cfg *config.Config) {
 
 	// Lo que los clientes le deben a la tienda, que es la cobranza de todos los
 	// días: pagan por partes y casi todos deben algo.
-	apparel.Get("/debts", debts.Index).Name("debts.index")
-	apparel.Post("/debts", debts.Store).Name("debts.store")
+	store.Get("/debts", debts.Index).Name("debts.index")
+	store.Post("/debts", debts.Store).Name("debts.store")
 
-	apparel.Get("/settings", settings.Index).Name("settings.index")
-	apparel.Patch("/settings", settings.Update).Name("settings.update")
+	store.Get("/settings", settings.Index).Name("settings.index")
+	store.Patch("/settings", settings.Update).Name("settings.update")
 
-	apparel.Get("/orders", orders.Index).Name("orders.index")
-	apparel.Get("/orders/{order}", orders.Show).Name("orders.show")
-	apparel.Post("/orders/{order}/cancel", ordercancellations.Store).Name("ordercancellations.store")
-	apparel.Post("/orders/{order}/payments", orderpayments.Store).Name("orderpayments.store")
-	apparel.Post("/orders/{order}/delivery", orderdeliveries.Store).Name("orderdeliveries.store")
-	apparel.Delete("/orders/{order}/delivery", orderdeliveries.Destroy).Name("orderdeliveries.destroy")
+	store.Get("/orders", orders.Index).Name("orders.index")
+	store.Get("/orders/{order}", orders.Show).Name("orders.show")
+	store.Post("/orders/{order}/cancel", ordercancellations.Store).Name("ordercancellations.store")
+	store.Post("/orders/{order}/payments", orderpayments.Store).Name("orderpayments.store")
+	store.Post("/orders/{order}/delivery", orderdeliveries.Store).Name("orderdeliveries.store")
+	store.Delete("/orders/{order}/delivery", orderdeliveries.Destroy).Name("orderdeliveries.destroy")
 
-	apparel.Get("/payments", payments.Index).Name("payments.index")
-	apparel.Get("/payments/{payment}", payments.Show).Name("payments.show")
-	apparel.Get("/payments/{payment}/voucher", payments.Voucher).Name("payments.voucher")
-	apparel.Post("/payments/{payment}/verification", paymentverifications.Store).Name("paymentverifications.store")
-	apparel.Post("/payments/{payment}/rejection", paymentrejections.Store).Name("paymentrejections.store")
+	store.Get("/payments", payments.Index).Name("payments.index")
+	store.Get("/payments/{payment}", payments.Show).Name("payments.show")
+	store.Get("/payments/{payment}/voucher", payments.Voucher).Name("payments.voucher")
+	store.Post("/payments/{payment}/verification", paymentverifications.Store).Name("paymentverifications.store")
+	store.Post("/payments/{payment}/rejection", paymentrejections.Store).Name("paymentrejections.store")
 
 	// The sandbox bank exists outside production, so the backoffice can simulate it there.
 	if cfg.App.Env != config.Production {
-		apparel.Post("/payments/{payment}/sandbox", sandboxpayments.Store).Name("sandboxpayments.store")
+		store.Post("/payments/{payment}/sandbox", sandboxpayments.Store).Name("sandboxpayments.store")
 	}
 
 	// Sección de perfumería (Yanbal y otras marcas): acceso separado para tu esposa

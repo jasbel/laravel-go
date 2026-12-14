@@ -85,10 +85,11 @@ func Debts(ctx context.Context) ([]Debt, error) {
 	return debts, nil
 }
 
-// OrdersWithDebt son los pedidos de ropa que todavía tienen algo por cobrar.
+// OrdersWithDebt son los pedidos de la tienda principal que todavía tienen
+// algo por cobrar.
 func OrdersWithDebt() *model.Builder[models.Order] {
 	return model.Query[models.Order]().
-		WhereEq("section", models.SectionApparel).
+		Scope(models.MainStoreOrders).
 		WhereNe("status", models.OrderCancelled).
 		WhereRaw("total > paid_amount").
 		Latest("created_at")

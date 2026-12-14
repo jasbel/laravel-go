@@ -15,7 +15,7 @@ import (
 )
 
 func Index(r *web.Request) *web.Response {
-	product, err := model.Query[models.Product]().Scope(models.Apparel).Scope(models.OnSale).FromRoute(r, "product")
+	product, err := model.Query[models.Product]().Scope(models.MainStore).Scope(models.OnSale).FromRoute(r, "product")
 	if err != nil {
 		return web.Fail(err)
 	}

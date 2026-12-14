@@ -8,6 +8,8 @@ import type { OrderCard, PaymentStatus } from '../../lib/types';
 type Entry = {
     id: number;
     code: string;
+    section: 'apparel' | 'perfumes';
+    onDelivery: boolean;
     paid: boolean;
     /** Si el pedido ya llegó a las manos del cliente, que es donde termina. */
     delivered: boolean;
@@ -28,6 +30,8 @@ function entryOf(card: OrderCard): Entry {
     return {
         id: card.id,
         code: card.kind === 'carryover' ? 'Saldo anterior' : card.code,
+        section: card.section === 'perfumes' ? 'perfumes' : 'apparel',
+        onDelivery: card.payment_mode === 'on_delivery',
         paid: card.status === 'paid',
         delivered: card.delivered_at !== null,
         total: card.total,
@@ -76,6 +80,8 @@ async function history(): Promise<{ entries: Entry[]; signedIn: boolean }> {
                     return {
                         id: saved.id,
                         code: saved.code,
+                        section: 'apparel',
+                        onDelivery: false,
                         paid: false,
                         delivered: false,
                         total: '0',
@@ -100,6 +106,9 @@ function label(entry: Entry): string {
     }
     // Lo que debe manda sobre lo demás: es por lo que vuelve a esta página.
     if (owes(entry) > 0) {
+        if (entry.onDelivery) {
+            return `Contra entrega en Cochabamba · ${money(entry.balance)}`;
+        }
         return Number(entry.abonado) > 0
             ? `Te falta ${money(entry.balance)} de ${money(entry.total)}`
             : `Falta pagar ${money(entry.total)}`;
@@ -197,7 +206,12 @@ export default function OrderHistory() {
                 {entries.map((entry) => (
                     <li key={entry.id} className="flex flex-wrap items-center gap-4 py-4">
                         <div className="min-w-0 flex-1">
-                            <p className="font-display text-lg font-semibold">{entry.code}</p>
+                            <p className="flex flex-wrap items-center gap-2 font-display text-lg font-semibold">
+                                <span>{entry.code}</span>
+                                {entry.section === 'perfumes' && (
+                                    <span className="tag border-thread/40 bg-thread/10 text-thread-dark">Perfumes</span>
+                                )}
+                            </p>
                             <p className="text-sm text-ink-soft">
                                 {label(entry)}
                                 {entry.paid && ` · ${money(entry.total)}`}
@@ -205,9 +219,9 @@ export default function OrderHistory() {
                         </div>
                         <a
                             href={link(entry)}
-                            className={`btn px-4 py-2 ${owes(entry) > 0 ? 'btn-primary' : 'btn-secondary'}`}
+                            className={`btn px-4 py-2 ${owes(entry) > 0 && !entry.onDelivery ? 'btn-primary' : 'btn-secondary'}`}
                         >
-                            {owes(entry) > 0 ? 'Abonar' : 'Ver pedido'}
+                            {owes(entry) > 0 && !entry.onDelivery ? 'Abonar' : 'Ver pedido'}
                             <ArrowRight className="size-4" aria-hidden />
                         </a>
                     </li>

@@ -11,6 +11,11 @@ var Product = factory.New(func(fake *factory.Faker) models.Product {
 	return models.Product{Section: models.SectionApparel, Name: fake.Words(3), Price: numeric.MustParse("149.00"), Active: true}
 }).For("category", Category)
 
+// Toy es un juguete diminuto: se vende por unidad, sin precio por docena.
+var Toy = factory.New(func(fake *factory.Faker) models.Product {
+	return models.Product{Section: models.SectionToys, Name: "Juguete " + fake.Words(2), Price: numeric.MustParse("35.00"), Active: true}
+}).For("category", ToyCategory)
+
 var Perfume = factory.New(func(fake *factory.Faker) models.Product {
 	brand := "Yanbal"
 	gender := "mujer"
