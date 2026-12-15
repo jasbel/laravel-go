@@ -1,0 +1,109 @@
+import type { SalonAppointmentStatus, SalonMethod, SalonSource } from '@/types';
+import type { Tone } from '@/lib/format';
+
+/** La agenda viaja en minutos desde la medianoche: 570 se lee «09:30». */
+export function clock(minutes: number): string {
+    const hour = Math.floor(minutes / 60);
+    const minute = minutes % 60;
+
+    return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+}
+
+/** Lee «09:30» como los 570 minutos que guarda la base. */
+export function minutesOf(value: string): number {
+    const [hour, minute] = value.split(':');
+
+    return Number(hour) * 60 + Number(minute ?? 0);
+}
+
+/** Dice cuánto dura algo en el idioma del salón: «1 h 30 min». */
+export function duration(minutes: number): string {
+    const hours = Math.floor(minutes / 60);
+    const rest = minutes % 60;
+    if (hours === 0) {
+        return `${rest} min`;
+    }
+
+    return rest === 0 ? `${hours} h` : `${hours} h ${rest} min`;
+}
+
+/** Una fecha «YYYY-MM-DD» del salón, escrita como la lee una persona. */
+export function salonDay(date: string, options?: Intl.DateTimeFormatOptions): string {
+    const [year, month, day] = date.split('-').map(Number);
+
+    return new Intl.DateTimeFormat('es-BO', options ?? { weekday: 'long', day: 'numeric', month: 'long' }).format(
+        new Date(year, month - 1, day),
+    );
+}
+
+/** Hoy en el salón, en el formato en que viajan las fechas. */
+export function salonToday(): string {
+    const now = new Date();
+    const local = new Date(now.getTime() - now.getTimezoneOffset() * 60000);
+
+    return local.toISOString().slice(0, 10);
+}
+
+/** El primer día del mes en curso, para los informes que vienen por período. */
+export function monthStart(): string {
+    return salonToday().slice(0, 8) + '01';
+}
+
+/** Suma días a una fecha «YYYY-MM-DD» sin pasar por zonas horarias. */
+export function addDays(date: string, days: number): string {
+    const [year, month, day] = date.split('-').map(Number);
+    const moved = new Date(Date.UTC(year, month - 1, day + days));
+
+    return moved.toISOString().slice(0, 10);
+}
+
+export const statusLabels: Record<SalonAppointmentStatus, string> = {
+    pending_deposit: 'Esperando seña',
+    pending: 'Por confirmar',
+    confirmed: 'Confirmada',
+    in_progress: 'Atendiendo',
+    completed: 'Atendida',
+    no_show: 'No asistió',
+    cancelled: 'Cancelada',
+    expired: 'Vencida',
+};
+
+export const statusTones: Record<SalonAppointmentStatus, Tone> = {
+    pending_deposit: 'ochre',
+    pending: 'ink',
+    confirmed: 'denim',
+    in_progress: 'denim',
+    completed: 'moss',
+    no_show: 'thread',
+    cancelled: 'ink',
+    expired: 'ink',
+};
+
+export const sourceLabels: Record<SalonSource, string> = {
+    tiktok: 'TikTok',
+    facebook: 'Facebook',
+    instagram: 'Instagram',
+    whatsapp: 'WhatsApp',
+    walkin: 'Llegó al salón',
+    repeat: 'Clienta fija',
+    other: 'Otro',
+};
+
+export const methodLabels: Record<SalonMethod, string> = {
+    cash: 'Efectivo',
+    qr: 'QR',
+    transfer: 'Transferencia',
+    card: 'Tarjeta',
+};
+
+export const expenseLabels: Record<string, string> = {
+    insumos: 'Insumos',
+    publicidad: 'Publicidad',
+    alquiler: 'Alquiler',
+    servicios_basicos: 'Servicios básicos',
+    sueldos: 'Sueldos',
+    otros: 'Otros',
+};
+
+/** Los días como los guarda la base: el índice es la columna weekday. */
+export const weekdays = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];

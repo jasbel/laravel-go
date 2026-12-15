@@ -324,3 +324,109 @@ export type ProfileInput = {
     city: string;
     ci: string | null;
 };
+
+/* Salón de belleza. Es otro negocio dentro de la misma API: no vende productos
+   sino horas de trabajo, así que no comparte tipos con el catálogo. Las horas
+   viajan como minutos desde la medianoche y las fechas como «YYYY-MM-DD». */
+
+export type SalonService = {
+    id: number;
+    name: string;
+    category: string;
+    description: string | null;
+    image: string | null;
+    duration_minutes: number;
+    price: string;
+    /** La seña que hay que pagar para reservar. «0» no pide ninguna. */
+    deposit_amount: string;
+};
+
+export type SalonStylist = {
+    id: number;
+    name: string;
+    specialty: string | null;
+    color: string;
+};
+
+export type SalonConfig = {
+    name: string;
+    address: string;
+    whatsapp: string;
+    services: SalonService[];
+    stylists: SalonStylist[];
+    slot_step_minutes: number;
+    /** Hasta cuántos días adelante se puede reservar. */
+    booking_days: number;
+};
+
+/** Un horario libre, con la estilista que lo atendería. */
+export type SalonSlot = {
+    start_min: number;
+    end_min: number;
+    stylist_id: number;
+    start: string;
+    end: string;
+};
+
+export type SalonAvailability = {
+    date: string;
+    total_duration: number;
+    subtotal: string;
+    deposit_required: string;
+    services: SalonService[];
+    slots: SalonSlot[];
+};
+
+export type SalonQR = {
+    image: string | null;
+    bank: string;
+    holder: string;
+    note: string;
+};
+
+export type SalonAppointmentItem = {
+    name: string;
+    duration_minutes: number;
+    price: string;
+};
+
+export type SalonAppointment = {
+    code: string;
+    status: string;
+    status_label: string;
+    date: string;
+    start: string;
+    end: string;
+    stylist_name: string;
+    client_name: string;
+    items: SalonAppointmentItem[];
+    total: string;
+    deposit_required: string;
+    paid_amount: string;
+    /** Mientras sea verdadero, la pantalla muestra el QR y el reloj de la seña. */
+    needs_deposit: boolean;
+    deposit_expires_at: string | null;
+    deposit_in_review: boolean;
+    rejection_reason: string | null;
+    qr: SalonQR | null;
+    whatsapp: string;
+    salon_name: string;
+    salon_address: string;
+};
+
+export type SalonBookingInput = {
+    services: number[];
+    stylist_id: number;
+    date: string;
+    start: string;
+    name: string;
+    phone: string;
+    notes: string | null;
+    source: string;
+    campaign: string | null;
+};
+
+export type PlacedSalonAppointment = {
+    appointment: SalonAppointment;
+    token: string;
+};

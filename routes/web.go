@@ -46,6 +46,19 @@ import (
 	"app/handlers/productpublications"
 	"app/handlers/products"
 	"app/handlers/productsuggestions"
+	"app/handlers/salonappointments"
+	"app/handlers/salonbalance"
+	"app/handlers/salonblocks"
+	"app/handlers/saloncheckouts"
+	"app/handlers/salonclients"
+	"app/handlers/saloncommissions"
+	"app/handlers/salondashboard"
+	"app/handlers/salonexpenses"
+	"app/handlers/salonpayments"
+	"app/handlers/salonservices"
+	"app/handlers/salonsettings"
+	"app/handlers/salonstylisthours"
+	"app/handlers/salonstylists"
 	"app/handlers/sandboxpayments"
 	"app/handlers/sessions"
 	"app/handlers/settings"
@@ -221,6 +234,57 @@ func Web(route *routing.Router, cfg *config.Config) {
 	perfumes.Patch("/settings", perfumesettings.Update).Name("settings.update")
 	perfumes.Post("/deliveryoptions", perfumedeliveryoptions.Store).Name("deliveryoptions.store")
 	perfumes.Delete("/deliveryoptions/{deliveryoption}", perfumedeliveryoptions.Destroy).Name("deliveryoptions.destroy")
+
+	// Salón de belleza: un negocio aparte dentro del mismo panel. No comparte
+	// productos ni pedidos con la tienda, sino agenda, caja y comisiones.
+	salon := staff.Prefix("/salon").Name("salon.").Middleware(backoffice.Scope{Section: models.SectionSalon})
+	salon.Get("", salondashboard.Show).Name("dashboard")
+
+	salon.Get("/agenda", salonappointments.Index).Name("agenda")
+	salon.Post("/appointments", salonappointments.Store).Name("appointments.store")
+	salon.Get("/appointments/{appointment}", salonappointments.Show).Name("appointments.show")
+	salon.Patch("/appointments/{appointment}", salonappointments.Update).Name("appointments.update")
+	salon.Post("/appointments/{appointment}/checkout", saloncheckouts.Store).Name("appointments.checkout")
+
+	salon.Get("/commissions", saloncommissions.Index).Name("commissions.index")
+	salon.Post("/commissions", saloncommissions.Store).Name("commissions.store")
+
+	salon.Get("/expenses", salonexpenses.Index).Name("expenses.index")
+	salon.Post("/expenses", salonexpenses.Store).Name("expenses.store")
+	salon.Delete("/expenses/{expense}", salonexpenses.Destroy).Name("expenses.destroy")
+	salon.Get("/expenses/{expense}/receipt", salonexpenses.Receipt).Name("expenses.receipt")
+
+	salon.Get("/balance", salonbalance.Show).Name("balance.show")
+	salon.Post("/balance", salonbalance.Store).Name("balance.store")
+
+	salon.Get("/clients", salonclients.Index).Name("clients.index")
+	salon.Get("/clients/{client}", salonclients.Show).Name("clients.show")
+	salon.Patch("/clients/{client}", salonclients.Update).Name("clients.update")
+
+	salon.Get("/payments/{payment}/voucher", salonpayments.Voucher).Name("payments.voucher")
+	salon.Post("/payments/{payment}/verification", salonpayments.Verify).Name("payments.verify")
+	salon.Post("/payments/{payment}/rejection", salonpayments.Reject).Name("payments.reject")
+
+	salon.Resource("services", routing.Resource{
+		Index:   salonservices.Index,
+		Store:   salonservices.Store,
+		Update:  salonservices.Update,
+		Destroy: salonservices.Destroy,
+	})
+
+	salon.Resource("stylists", routing.Resource{
+		Index:   salonstylists.Index,
+		Store:   salonstylists.Store,
+		Update:  salonstylists.Update,
+		Destroy: salonstylists.Destroy,
+	})
+
+	salon.Patch("/stylists/{stylist}/hours", salonstylisthours.Update).Name("stylists.hours")
+	salon.Post("/blocks", salonblocks.Store).Name("blocks.store")
+	salon.Delete("/blocks/{block}", salonblocks.Destroy).Name("blocks.destroy")
+
+	salon.Get("/settings", salonsettings.Index).Name("settings.index")
+	salon.Patch("/settings", salonsettings.Update).Name("settings.update")
 
 	route.Fallback(func(*web.Request) *web.Response {
 		return web.Abort(http.StatusNotFound)

@@ -1,0 +1,39 @@
+---
+import Salon from '../../../layouts/Salon.astro';
+import SalonAppointmentPage from '../../../components/react/SalonAppointment.tsx';
+import { api } from '../../../lib/api';
+import { ApiError } from '../../../lib/errors';
+import type { SalonConfig } from '../../../lib/types';
+
+const { code } = Astro.params;
+
+if (!code) {
+    return Astro.rewrite('/404');
+}
+
+// La cita misma se pide desde el navegador: su token secreto vive allá, en el
+// enlace o en lo que el navegador guardó, y nunca pasa por el servidor de la
+// vitrina. Aquí solo se carga la identidad del salón para la cabecera.
+let config: SalonConfig;
+
+try {
+    config = await api<SalonConfig>('/api/salon/config');
+} catch (error) {
+    Astro.response.status = error instanceof ApiError ? error.status : 502;
+
+    return Astro.rewrite('/503');
+}
+---
+
+<Salon
+    title={`Cita ${code}`}
+    salonName={config.name}
+    whatsapp={config.whatsapp}
+    description="Tu cita: día, hora y lo que te vas a hacer."
+>
+    <div class="mx-auto max-w-2xl px-5 py-8">
+        <SalonAppointmentPage client:load code={code} />
+    </div>
+
+    <p slot="footer" class="mt-2">{config.address}</p>
+</Salon>

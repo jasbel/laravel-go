@@ -15,6 +15,9 @@ func Show(r *web.Request) *web.Response {
 		if user.IsPerfumesOnly() {
 			return web.RedirectRoute("perfumes.dashboard")
 		}
+		if user.IsSalonOnly() {
+			return web.RedirectRoute("salon.dashboard")
+		}
 		if scoped := user.ScopedMainSection(); scoped != "" {
 			return web.Redirect("/products?section=" + string(scoped))
 		}

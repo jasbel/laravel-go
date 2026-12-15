@@ -33,4 +33,7 @@ var All = []db.Migration{
 	{Name: "2026_12_14_120002_create_price_agreements_table", Run: createPriceAgreementsTable},
 	{Name: "2026_12_14_120003_add_perfumes_to_orders_table", Run: addPerfumesToOrdersTable},
 	{Name: "2026_12_14_130000_add_condition_to_products_table", Run: addConditionToProductsTable},
+	{Name: "2026_12_14_140000_create_salon_catalog_tables", Run: createSalonCatalogTables},
+	{Name: "2026_12_14_140001_create_salon_appointments_tables", Run: createSalonAppointmentsTables},
+	{Name: "2026_12_14_140002_create_salon_finance_tables", Run: createSalonFinanceTables},
 }

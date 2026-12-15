@@ -1,0 +1,63 @@
+// Package salondashboard arma el panel del salón de belleza: lo que pasa hoy en
+// la agenda, lo que entró a la caja y lo que falta revisar.
+package salondashboard
+
+import (
+	"go.laravel.com/inertia"
+	"go.laravel.com/model"
+	"go.laravel.com/web"
+
+	"app/actions"
+	"app/models"
+)
+
+func Show(r *web.Request) *web.Response {
+	today := models.SalonToday(r)
+
+	settings, err := models.LoadSalonSettings(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	appointments, err := model.Query[models.SalonAppointment]().
+		WhereEq("appointment_date", today).
+		With("stylist").
+		OrderBy("start_min").
+		Get(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	// Las señas que esperan revisión son lo primero que mira la dueña: mientras
+	// nadie las verifique, la clienta no sabe si su horario quedó reservado.
+	reviews, err := model.Query[models.SalonPayment]().
+		WhereEq("status", models.SalonPaymentReview).
+		With("appointment").
+		Oldest("created_at").
+		Limit(8).
+		Get(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	stylists, err := model.Query[models.SalonStylist]().WhereEq("active", true).OrderBy("name").Get(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	// Los números del día: cobrado, comisiones y utilidad, para abrir el panel
+	// y saber en un vistazo cómo va.
+	report, err := actions.SalonFinanceReport(r, today, today)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	return inertia.Render("Salon/Dashboard", inertia.Props{
+		"today":        today,
+		"settings":     settings,
+		"appointments": appointments,
+		"reviews":      reviews,
+		"stylists":     stylists,
+		"report":       report,
+	})
+}

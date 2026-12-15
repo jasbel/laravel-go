@@ -1,7 +1,8 @@
 package models
 
 // StoreSection separa las líneas del negocio dentro de la misma aplicación:
-// la tienda textil (Hilo), los juguetes diminutos, Bazar USA y perfumería.
+// la tienda textil (Hilo), los juguetes diminutos, Bazar USA, perfumería y el
+// salón de belleza, que no vende productos sino horas de trabajo.
 type StoreSection string
 
 const (
@@ -9,6 +10,7 @@ const (
 	SectionToys     StoreSection = "toys"
 	SectionBazar    StoreSection = "bazar"
 	SectionPerfumes StoreSection = "perfumes"
+	SectionSalon    StoreSection = "salon"
 )
 
 const (
@@ -17,9 +19,10 @@ const (
 	AdminScopeToys     = "toys"
 	AdminScopeBazar    = "bazar"
 	AdminScopePerfumes = "perfumes"
+	AdminScopeSalon    = "salon"
 )
 
-var ValidAdminScopes = []string{AdminScopeAll, AdminScopeApparel, AdminScopeToys, AdminScopeBazar, AdminScopePerfumes}
+var ValidAdminScopes = []string{AdminScopeAll, AdminScopeApparel, AdminScopeToys, AdminScopeBazar, AdminScopePerfumes, AdminScopeSalon}
 
 // Estado físico de los artículos variados de Bazar USA (retornos/liquidaciones).
 const (

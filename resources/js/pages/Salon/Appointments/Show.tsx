@@ -1,0 +1,620 @@
+import { Form } from '@inertiajs/react';
+import { Check, MessageCircle, Plus, Trash2, X } from 'lucide-react';
+import { useState } from 'react';
+import AppLayout from '@/layouts/AppLayout';
+import { Badge, Button, Card, Field, Input, PageHeader, Select, Stat, Textarea } from '@/components/ui';
+import { money, dateTime, whatsapp } from '@/lib/format';
+import { clock, duration, methodLabels, salonDay, sourceLabels, statusLabels, statusTones } from '@/lib/salon';
+import type { SalonAppointment, SalonService, SalonSettings, SalonStylist } from '@/types';
+
+type Props = {
+    appointment: SalonAppointment;
+    stylists: SalonStylist[];
+    services: SalonService[];
+    settings: SalonSettings;
+    discountReasons: string[];
+    methods: string[];
+};
+
+const COLLECTABLE = ['pending_deposit', 'pending', 'confirmed', 'in_progress'];
+
+export default function Show({ appointment, stylists, services, settings, discountReasons, methods }: Props) {
+    const items = appointment.items ?? [];
+    const payments = appointment.payments ?? [];
+    const deposit = payments.find((payment) => payment.is_deposit && payment.status === 'review');
+    const chat = whatsapp(
+        appointment.client_phone,
+        `Hola ${appointment.client_name}, te escribimos de ${settings.name} por tu cita ${appointment.code}.`,
+    );
+    const collectable = COLLECTABLE.includes(appointment.status);
+
+    return (
+        <AppLayout title={`Cita ${appointment.code}`}>
+            <PageHeader
+                title={appointment.client_name}
+                description={`${appointment.code} · ${salonDay(appointment.appointment_date)} · ${clock(
+                    appointment.start_min,
+                )}–${clock(appointment.end_min)}`}
+                actions={
+                    <>
+                        {chat && (
+                            <Button href={chat}>
+                                <MessageCircle className="size-4" aria-hidden />
+                                WhatsApp
+                            </Button>
+                        )}
+                        <Button href={`/salon/agenda?date=${appointment.appointment_date}`}>Volver a la agenda</Button>
+                    </>
+                }
+            />
+
+            <div className="mb-6 grid grid-cols-2 gap-4 md:grid-cols-4">
+                <Stat label="Total" value={money(appointment.total)} />
+                <Stat label="Cobrado" value={money(appointment.paid_amount)} />
+                <Stat
+                    label="Saldo"
+                    value={money(Math.max(Number(appointment.total) - Number(appointment.paid_amount), 0))}
+                />
+                <Stat label="Seña pedida" value={money(appointment.deposit_required)} />
+            </div>
+
+            <div className="grid items-start gap-6 lg:grid-cols-3">
+                <div className="space-y-6 lg:col-span-2">
+                    {collectable ? (
+                        <CheckoutCard
+                            appointment={appointment}
+                            stylists={stylists}
+                            services={services}
+                            settings={settings}
+                            discountReasons={discountReasons}
+                            methods={methods}
+                        />
+                    ) : (
+                        <Card title="Servicios de la atención">
+                            <ul className="divide-y divide-ink/10">
+                                {items.map((item) => (
+                                    <li key={item.id} className="flex items-start justify-between gap-3 py-3">
+                                        <div className="min-w-0">
+                                            <p className="font-semibold">{item.service_name}</p>
+                                            <p className="mt-0.5 text-sm text-ink-soft">
+                                                {item.stylist?.name ?? 'Sin estilista'} ·{' '}
+                                                {duration(item.duration_minutes)}
+                                            </p>
+                                        </div>
+                                        <div className="shrink-0 text-right">
+                                            <p className="font-display text-lg font-bold tabular-nums">
+                                                {money(item.net_price)}
+                                            </p>
+                                            {Number(item.commission_amount) > 0 && (
+                                                <p className="text-xs text-ink-soft">
+                                                    Comisión {money(item.commission_amount)} (
+                                                    {Number(item.commission_rate)} %)
+                                                </p>
+                                            )}
+                                        </div>
+                                    </li>
+                                ))}
+                            </ul>
+
+                            {Number(appointment.discount_amount) > 0 && (
+                                <p className="mt-4 border-t border-ink/15 pt-3 text-sm text-ink-soft">
+                                    Descuento de {money(appointment.discount_amount)} —{' '}
+                                    {appointment.discount_reason ?? 'sin motivo anotado'}
+                                </p>
+                            )}
+                        </Card>
+                    )}
+
+                    {deposit && <DepositReview paymentId={deposit.id} amount={deposit.amount} />}
+
+                    <Card title="Pagos de esta cita">
+                        {payments.length === 0 ? (
+                            <p className="text-sm text-ink-soft">Todavía no entró nada por esta cita.</p>
+                        ) : (
+                            <ul className="divide-y divide-ink/10">
+                                {payments.map((payment) => (
+                                    <li key={payment.id} className="flex items-start justify-between gap-3 py-3">
+                                        <div className="min-w-0">
+                                            <p className="font-semibold">
+                                                {money(payment.amount)} ·{' '}
+                                                {methodLabels[payment.method] ?? payment.method}
+                                            </p>
+                                            <p className="mt-0.5 text-sm text-ink-soft">
+                                                {payment.is_deposit ? 'Seña' : 'Cobro en caja'} · caja del{' '}
+                                                {payment.paid_date}
+                                                {payment.paid_at ? ` · ${dateTime(payment.paid_at)}` : ''}
+                                            </p>
+                                            {payment.rejection_reason && (
+                                                <p className="mt-0.5 text-xs font-semibold text-thread-dark">
+                                                    Rechazado: {payment.rejection_reason}
+                                                </p>
+                                            )}
+                                        </div>
+                                        <Badge
+                                            tone={
+                                                payment.status === 'paid'
+                                                    ? 'moss'
+                                                    : payment.status === 'review'
+                                                      ? 'ochre'
+                                                      : 'ink'
+                                            }
+                                        >
+                                            {payment.status === 'paid'
+                                                ? 'Verificado'
+                                                : payment.status === 'review'
+                                                  ? 'Por revisar'
+                                                  : 'Rechazado'}
+                                        </Badge>
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
+                    </Card>
+                </div>
+
+                <div className="space-y-6">
+                    <Card title="La cita">
+                        <dl className="space-y-2 text-sm">
+                            <Row label="Estado">
+                                <Badge tone={statusTones[appointment.status]}>{statusLabels[appointment.status]}</Badge>
+                            </Row>
+                            <Row label="Estilista">{appointment.stylist?.name ?? '—'}</Row>
+                            <Row label="Cómo llegó">{sourceLabels[appointment.source]}</Row>
+                            {appointment.campaign && <Row label="Campaña">{appointment.campaign}</Row>}
+                            <Row label="WhatsApp">{appointment.client_phone}</Row>
+                            {appointment.deposit_expires_at && (
+                                <Row label="La seña vence">{dateTime(appointment.deposit_expires_at)}</Row>
+                            )}
+                        </dl>
+
+                        {appointment.notes && (
+                            <p className="mt-4 border-t border-ink/15 pt-3 text-sm text-ink-soft">
+                                {appointment.notes}
+                            </p>
+                        )}
+                    </Card>
+
+                    {appointment.client && (
+                        <Card title="La clienta">
+                            <dl className="space-y-2 text-sm">
+                                <Row label="Visitas">{appointment.client.visits_count}</Row>
+                                <Row label="No asistió">{appointment.client.no_shows_count} veces</Row>
+                                {appointment.client.last_visit_at && (
+                                    <Row label="Última visita">{dateTime(appointment.client.last_visit_at)}</Row>
+                                )}
+                            </dl>
+
+                            {appointment.client.notes && (
+                                <p className="mt-4 border-t border-ink/15 pt-3 text-sm whitespace-pre-line text-ink-soft">
+                                    {appointment.client.notes}
+                                </p>
+                            )}
+                        </Card>
+                    )}
+                </div>
+            </div>
+        </AppLayout>
+    );
+}
+
+function Row({ label, children }: { label: string; children: React.ReactNode }) {
+    return (
+        <div className="flex items-start justify-between gap-3">
+            <dt className="text-ink-soft">{label}</dt>
+            <dd className="text-right font-semibold">{children}</dd>
+        </div>
+    );
+}
+
+/** Una línea de la caja: el servicio que se hizo, quién lo hizo y a cuánto. */
+type Line = {
+    serviceId: number;
+    stylistId: number;
+    price: string;
+    rate: string;
+};
+
+/** Una forma de pago de la clienta: efectivo, QR, transferencia… */
+type Tender = {
+    method: string;
+    amount: string;
+};
+
+function CheckoutCard({
+    appointment,
+    stylists,
+    services,
+    settings,
+    discountReasons,
+    methods,
+}: {
+    appointment: SalonAppointment;
+    stylists: SalonStylist[];
+    services: SalonService[];
+    settings: SalonSettings;
+    discountReasons: string[];
+    methods: string[];
+}) {
+    const items = appointment.items ?? [];
+
+    // La caja elige entre los servicios activos, más los que ya estaban en la
+    // cita aunque se hayan desactivado después de reservar.
+    const catalog = [...services];
+    for (const item of items) {
+        if (item.service && !catalog.some((service) => service.id === item.service_id)) {
+            catalog.push(item.service);
+        }
+    }
+    const crew = [...stylists];
+    for (const stylist of [appointment.stylist, ...items.map((item) => item.stylist)]) {
+        if (stylist && !crew.some((member) => member.id === stylist.id)) {
+            crew.push(stylist);
+        }
+    }
+    const serviceById = new Map(catalog.map((service) => [service.id, service]));
+    const stylistById = new Map(crew.map((stylist) => [stylist.id, stylist]));
+
+    const [lines, setLines] = useState<Line[]>(() =>
+        items.map((item) => ({
+            serviceId: item.service_id ?? 0,
+            stylistId: item.stylist_id,
+            price: '',
+            rate: '',
+        })),
+    );
+    const [tenders, setTenders] = useState<Tender[]>(() => [
+        { method: 'cash', amount: String(Math.max(Number(appointment.total) - Number(appointment.paid_amount), 0)) },
+    ]);
+    const [discount, setDiscount] = useState('');
+
+    const subtotal = lines.reduce((sum, line) => sum + priceOf(line), 0);
+    const rebaja = Number(discount) || 0;
+    const total = Math.max(subtotal - rebaja, 0);
+    const verified = Number(appointment.paid_amount);
+    const saldo = Math.max(total - verified, 0);
+    const fresh = tenders.reduce((sum, tender) => sum + (Number(tender.amount) || 0), 0);
+
+    function priceOf(line: Line): number {
+        return line.price ? Number(line.price) : Number(serviceById.get(line.serviceId)?.price ?? 0);
+    }
+
+    function rateOf(line: Line): number {
+        if (line.rate) {
+            return Number(line.rate);
+        }
+        const service = serviceById.get(line.serviceId);
+        if (service?.default_commission_rate != null) {
+            return Number(service.default_commission_rate);
+        }
+
+        return Number(stylistById.get(line.stylistId)?.commission_rate ?? 0);
+    }
+
+    // La comisión se congela al cobrar: esto es lo que verá la estilista.
+    const commissions = new Map<number, { name: string; amount: number }>();
+    for (const line of lines) {
+        const stylist = stylistById.get(line.stylistId);
+        if (!stylist) {
+            continue;
+        }
+        const base =
+            settings.commission_base === 'gross' ? priceOf(line) : priceOf(line) * (1 - rebaja / (subtotal || 1));
+        const amount = (base * rateOf(line)) / 100;
+        const current = commissions.get(stylist.id) ?? { name: stylist.name, amount: 0 };
+        commissions.set(stylist.id, { name: stylist.name, amount: current.amount + amount });
+    }
+
+    function updateLine(index: number, patch: Partial<Line>) {
+        setLines((current) => current.map((line, i) => (i === index ? { ...line, ...patch } : line)));
+    }
+
+    function updateTender(index: number, patch: Partial<Tender>) {
+        setTenders((current) => current.map((tender, i) => (i === index ? { ...tender, ...patch } : tender)));
+    }
+
+    return (
+        <Card title="Cobrar la atención">
+            <p className="mb-4 text-sm text-ink-soft">
+                Confirmá los servicios que se hicieron, cambiá a la estilista que los hizo y anotá con qué pagó la
+                clienta. Al cobrar, la comisión de cada una queda congelada.
+            </p>
+
+            <Form action={`/salon/appointments/${appointment.id}/checkout`} method="post" className="space-y-6">
+                {({ errors, processing }) => (
+                    <>
+                        <div className="space-y-2">
+                            {lines.map((line, index) => {
+                                const service = serviceById.get(line.serviceId);
+                                const rate = line.rate || String(rateOf(line));
+
+                                return (
+                                    <div
+                                        key={index}
+                                        className="grid items-end gap-3 border-b border-ink/10 pb-3 sm:grid-cols-[1fr_1fr_6rem_6rem_auto]"
+                                    >
+                                        <Field label="Servicio">
+                                            <Select
+                                                value={String(line.serviceId)}
+                                                onChange={(event) =>
+                                                    updateLine(index, { serviceId: Number(event.target.value) })
+                                                }
+                                                name={`items[${index}][service_id]`}
+                                                required
+                                            >
+                                                <option value="" disabled>
+                                                    Elige el servicio
+                                                </option>
+                                                {catalog.map((option) => (
+                                                    <option key={option.id} value={option.id}>
+                                                        {option.name} · {duration(option.duration_minutes)}
+                                                    </option>
+                                                ))}
+                                            </Select>
+                                        </Field>
+                                        <Field label="Estilista">
+                                            <Select
+                                                value={String(line.stylistId)}
+                                                onChange={(event) =>
+                                                    updateLine(index, { stylistId: Number(event.target.value) })
+                                                }
+                                                name={`items[${index}][stylist_id]`}
+                                                required
+                                            >
+                                                {crew.map((option) => (
+                                                    <option key={option.id} value={option.id}>
+                                                        {option.name}
+                                                    </option>
+                                                ))}
+                                            </Select>
+                                        </Field>
+                                        <Field label="Precio" hint="Vacío usa el de lista.">
+                                            <Input
+                                                type="number"
+                                                inputMode="decimal"
+                                                min="0"
+                                                step="0.01"
+                                                value={line.price}
+                                                onChange={(event) => updateLine(index, { price: event.target.value })}
+                                                name={line.price ? `items[${index}][price]` : undefined}
+                                                placeholder={service ? service.price : '0.00'}
+                                            />
+                                        </Field>
+                                        <Field label="Comisión %" hint="Vacío usa la que toca.">
+                                            <Input
+                                                type="number"
+                                                inputMode="decimal"
+                                                min="0"
+                                                max="100"
+                                                step="0.01"
+                                                value={line.rate}
+                                                onChange={(event) => updateLine(index, { rate: event.target.value })}
+                                                name={line.rate ? `items[${index}][commission_rate]` : undefined}
+                                                placeholder={rate}
+                                            />
+                                        </Field>
+                                        <Button
+                                            variant="ghost"
+                                            size="sm"
+                                            onClick={() => setLines((current) => current.filter((_, i) => i !== index))}
+                                            disabled={lines.length === 1}
+                                            aria-label="Quitar servicio"
+                                        >
+                                            <Trash2 className="size-4" aria-hidden />
+                                        </Button>
+                                    </div>
+                                );
+                            })}
+
+                            <Button
+                                size="sm"
+                                onClick={() =>
+                                    setLines((current) => [
+                                        ...current,
+                                        {
+                                            serviceId: 0,
+                                            stylistId: appointment.stylist_id,
+                                            price: '',
+                                            rate: '',
+                                        },
+                                    ])
+                                }
+                            >
+                                <Plus className="size-4" aria-hidden />
+                                Agregar servicio
+                            </Button>
+                            {errors.items && <p className="text-xs font-semibold text-thread-dark">{errors.items}</p>}
+                        </div>
+
+                        <div className="grid gap-4 sm:grid-cols-[8rem_1fr]">
+                            <Field label="Descuento (Bs)" error={errors.discount}>
+                                <Input
+                                    type="number"
+                                    inputMode="decimal"
+                                    min="0"
+                                    step="0.01"
+                                    value={discount}
+                                    onChange={(event) => setDiscount(event.target.value)}
+                                    name="discount"
+                                    placeholder="0.00"
+                                />
+                            </Field>
+                            <Field
+                                label="Motivo del descuento"
+                                error={errors.discount_reason}
+                                hint="Obligatorio si hay descuento."
+                            >
+                                <Input
+                                    name="discount_reason"
+                                    maxLength={100}
+                                    list="salon-discount-reasons"
+                                    placeholder="Clienta fija, promo TikTok…"
+                                />
+                                <datalist id="salon-discount-reasons">
+                                    {discountReasons.map((reason) => (
+                                        <option key={reason} value={reason} />
+                                    ))}
+                                </datalist>
+                            </Field>
+                        </div>
+
+                        <div>
+                            <p className="mb-2 text-xs font-semibold tracking-wider text-ink-soft uppercase">
+                                Con qué pagó
+                            </p>
+                            <div className="space-y-2">
+                                {tenders.map((tender, index) => (
+                                    <div key={index} className="grid items-end gap-3 sm:grid-cols-[1fr_8rem_auto]">
+                                        <Field label="Forma de pago">
+                                            <Select
+                                                value={tender.method}
+                                                onChange={(event) =>
+                                                    updateTender(index, { method: event.target.value })
+                                                }
+                                                name={`payments[${index}][method]`}
+                                            >
+                                                {methods.map((method) => (
+                                                    <option key={method} value={method}>
+                                                        {methodLabels[method as keyof typeof methodLabels] ?? method}
+                                                    </option>
+                                                ))}
+                                            </Select>
+                                        </Field>
+                                        <Field label="Monto (Bs)">
+                                            <Input
+                                                type="number"
+                                                inputMode="decimal"
+                                                min="0"
+                                                step="0.01"
+                                                value={tender.amount}
+                                                onChange={(event) =>
+                                                    updateTender(index, { amount: event.target.value })
+                                                }
+                                                name={`payments[${index}][amount]`}
+                                                required
+                                                placeholder="0.00"
+                                            />
+                                        </Field>
+                                        <Button
+                                            variant="ghost"
+                                            size="sm"
+                                            onClick={() =>
+                                                setTenders((current) => current.filter((_, i) => i !== index))
+                                            }
+                                            disabled={tenders.length === 1}
+                                            aria-label="Quitar pago"
+                                        >
+                                            <Trash2 className="size-4" aria-hidden />
+                                        </Button>
+                                    </div>
+                                ))}
+                            </div>
+                            <Button
+                                size="sm"
+                                className="mt-2"
+                                onClick={() => setTenders((current) => [...current, { method: 'qr', amount: '' }])}
+                            >
+                                <Plus className="size-4" aria-hidden />
+                                Otra forma de pago
+                            </Button>
+                            {errors.payments && (
+                                <p className="mt-1 text-xs font-semibold text-thread-dark">{errors.payments}</p>
+                            )}
+                        </div>
+
+                        <div className="grid gap-6 lg:grid-cols-2">
+                            <div className="space-y-2 border-t border-ink/15 pt-4 text-sm">
+                                <Row label="Subtotal">{money(subtotal.toFixed(2))}</Row>
+                                {rebaja > 0 && <Row label="Descuento">−{money(rebaja.toFixed(2))}</Row>}
+                                <Row label="Total">
+                                    <span className="font-display text-base font-bold">{money(total.toFixed(2))}</span>
+                                </Row>
+                                {verified > 0 && <Row label="Seña ya verificada">{money(verified.toFixed(2))}</Row>}
+                                <Row label="Por cobrar ahora">{money(saldo.toFixed(2))}</Row>
+                                {fresh !== saldo && (
+                                    <p className="text-xs font-semibold text-thread-dark">
+                                        {fresh < saldo
+                                            ? `Faltan ${money((saldo - fresh).toFixed(2))} para cubrir la cuenta.`
+                                            : `Estás cobrando ${money((fresh - saldo).toFixed(2))} de más.`}
+                                    </p>
+                                )}
+                            </div>
+
+                            <div className="border-t border-ink/15 pt-4">
+                                <p className="mb-2 text-xs font-semibold tracking-wider text-ink-soft uppercase">
+                                    Lo que gana cada estilista
+                                </p>
+                                <ul className="space-y-1 text-sm">
+                                    {[...commissions.values()].map((commission) => (
+                                        <li key={commission.name} className="flex justify-between gap-3">
+                                            <span>{commission.name}</span>
+                                            <span className="font-semibold tabular-nums">
+                                                {money(commission.amount.toFixed(2))}
+                                            </span>
+                                        </li>
+                                    ))}
+                                </ul>
+                            </div>
+                        </div>
+
+                        <Field label="Nota de la atención (opcional)" error={errors.notes}>
+                            <Textarea name="notes" maxLength={400} defaultValue={appointment.notes ?? ''} rows={3} />
+                        </Field>
+
+                        <Button type="submit" variant="primary" disabled={processing}>
+                            <Check className="size-4" aria-hidden />
+                            {processing ? 'Cobrando…' : 'Cobrar y terminar'}
+                        </Button>
+                    </>
+                )}
+            </Form>
+        </Card>
+    );
+}
+
+function DepositReview({ paymentId, amount }: { paymentId: number; amount: string }) {
+    return (
+        <Card title="Comprobante de la seña">
+            <p className="mb-4 text-sm text-ink-soft">
+                La clienta dice haber pagado {money(amount)}. Mientras no lo revises, su horario sigue reservado.
+            </p>
+
+            <a
+                href={`/salon/payments/${paymentId}/voucher`}
+                target="_blank"
+                rel="noreferrer"
+                className="block border border-ink/15 bg-linen p-2"
+            >
+                <img
+                    src={`/salon/payments/${paymentId}/voucher`}
+                    alt="Comprobante de la seña"
+                    className="mx-auto max-h-96 w-auto object-contain"
+                />
+            </a>
+
+            <div className="mt-4 grid items-start gap-4 sm:grid-cols-2">
+                <Form action={`/salon/payments/${paymentId}/verification`} method="post">
+                    {({ processing }) => (
+                        <Button type="submit" variant="primary" disabled={processing} className="w-full">
+                            <Check className="size-4" aria-hidden />
+                            {processing ? 'Verificando…' : 'Verificar y confirmar'}
+                        </Button>
+                    )}
+                </Form>
+
+                <Form action={`/salon/payments/${paymentId}/rejection`} method="post">
+                    {({ errors, processing }) => (
+                        <div className="space-y-2">
+                            <Field label="Rechazar con motivo" error={errors.reason}>
+                                <Input name="reason" maxLength={255} placeholder="El monto no coincide" required />
+                            </Field>
+                            <Button type="submit" variant="danger" disabled={processing} className="w-full">
+                                <X className="size-4" aria-hidden />
+                                {processing ? 'Rechazando…' : 'Rechazar'}
+                            </Button>
+                        </div>
+                    )}
+                </Form>
+            </div>
+        </Card>
+    );
+}

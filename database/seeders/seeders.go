@@ -4,10 +4,12 @@ import (
 	"context"
 
 	laravel "go.laravel.com"
+	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/model"
 	"go.laravel.com/numeric"
 
+	"app/actions"
 	"app/database/factories"
 	"app/models"
 )
@@ -20,6 +22,7 @@ var All = []laravel.Seeder{
 	{Name: "perfumes", Run: perfumes},
 	{Name: "toys", Run: toys},
 	{Name: "bazar", Run: bazar},
+	{Name: "salon", Run: salon},
 }
 
 // admin creates the first user of the backoffice, whose password is "password".
@@ -299,8 +302,8 @@ func newToyCategory(ctx context.Context, name string) (models.Category, error) {
 	return category, model.Create(ctx, &category)
 }
 
-// bazar carga categorías iniciales y productos de ejemplo para Bazar USA
-// cuando la sección todavía está vacía.
+// bazar carga las categorías iniciales de Bazar USA cuando la sección todavía
+// está vacía. No crea productos: cada artículo es único y lo carga la vendedora.
 func bazar(ctx context.Context) error {
 	hasCategories, err := model.Query[models.Category]().Scope(models.BazarCategories).Exists(ctx)
 	if err != nil || hasCategories {
@@ -308,56 +311,8 @@ func bazar(ctx context.Context) error {
 	}
 
 	return db.Transaction(ctx, func(ctx context.Context) error {
-		home, err := newBazarCategory(ctx, "Hogar y Cocina")
-		if err != nil {
-			return err
-		}
-		tech, err := newBazarCategory(ctx, "Tecnología")
-		if err != nil {
-			return err
-		}
-		if _, err := newBazarCategory(ctx, "Belleza y Cuidado"); err != nil {
-			return err
-		}
-		if _, err := newBazarCategory(ctx, "Varios"); err != nil {
-			return err
-		}
-
-		for _, item := range []struct {
-			category  models.Category
-			name      string
-			condition string
-			price     string
-			variants  []models.ProductVariant
-		}{
-			{
-				home,
-				"Termo térmico acero inoxidable 900 ml",
-				models.ConditionNew,
-				"120.00",
-				[]models.ProductVariant{{Size: models.SingleVariantSize, Stock: 3}},
-			},
-			{
-				tech,
-				"Audífonos Bluetooth con estuche de carga",
-				models.ConditionOpenBox,
-				"150.00",
-				[]models.ProductVariant{{Size: models.SingleVariantSize, Stock: 1}},
-			},
-		} {
-			cond := item.condition
-			p := models.Product{
-				Section:    models.SectionBazar,
-				CategoryID: item.category.ID,
-				Name:       item.name,
-				Condition:  &cond,
-				Price:      numeric.MustParse(item.price),
-				Active:     true,
-			}
-			if err := model.Create(ctx, &p); err != nil {
-				return err
-			}
-			if err := model.CreateManyRelated(ctx, &p, "variants", item.variants); err != nil {
+		for _, name := range []string{"Hogar y Cocina", "Tecnología", "Belleza y Cuidado", "Varios"} {
+			if _, err := newBazarCategory(ctx, name); err != nil {
 				return err
 			}
 		}
@@ -370,4 +325,280 @@ func newBazarCategory(ctx context.Context, name string) (models.Category, error)
 	category := models.Category{Section: models.SectionBazar, Name: name}
 
 	return category, model.Create(ctx, &category)
+}
+
+// salon leaves the salon ready for a demonstration: team, catalog, clients of
+// the week, today's agenda and the books of the previous days, all through the
+// real actions so the numbers match what the panel shows.
+func salon(ctx context.Context) error {
+	seeded, err := model.Query[models.SalonStylist]().Exists(ctx)
+	if err != nil || seeded {
+		return err
+	}
+
+	settings, err := models.LoadSalonSettings(ctx)
+	if err != nil {
+		return err
+	}
+	settings.Name = "Salón Estilo"
+	settings.Address = "Av. Ayacucho 123, entre Sucre y Ballivián"
+	settings.WhatsApp = "70712345"
+	if err := models.SaveSalonSettings(ctx, settings); err != nil {
+		return err
+	}
+
+	rosa, err := newSalonStylist(ctx, "Rosa Quispe", "Color y mechas", "70711101", "45.00")
+	if err != nil {
+		return err
+	}
+	elena, err := newSalonStylist(ctx, "Elena Mamani", "Cortes y peinados", "70711102", "35.00")
+	if err != nil {
+		return err
+	}
+	marta, err := newSalonStylist(ctx, "Marta Rojas", "Uñas y cejas", "70711103", "40.00")
+	if err != nil {
+		return err
+	}
+
+	haircut, err := newSalonService(ctx, "Corte mujer", "Cabello", 60, "80.00", "20.00", "0", nil)
+	if err != nil {
+		return err
+	}
+	menCut, err := newSalonService(ctx, "Corte hombre", "Cabello", 30, "40.00", "10.00", "0", nil)
+	if err != nil {
+		return err
+	}
+	dye, err := newSalonService(ctx, "Tinte completo", "Cabello", 150, "250.00", "50.00", "60.00", nil)
+	if err != nil {
+		return err
+	}
+	if _, err := newSalonService(ctx, "Mechas balayage", "Cabello", 210, "450.00", "100.00", "120.00", nil); err != nil {
+		return err
+	}
+	manicura, err := newSalonService(ctx, "Manicura", "Uñas", 45, "60.00", "0", "10.00", nil)
+	if err != nil {
+		return err
+	}
+	if _, err := newSalonService(ctx, "Pedicura", "Uñas", 60, "70.00", "0", "15.00", nil); err != nil {
+		return err
+	}
+	if _, err := newSalonService(ctx, "Perfilado de cejas", "Cejas y Pestañas", 20, "30.00", "0", "0", nil); err != nil {
+		return err
+	}
+	ampollaRate := numeric.MustParse("30.00")
+	if _, err := newSalonService(ctx, "Ampolla hidratante", "Tratamientos", 30, "40.00", "0", "15.00", &ampollaRate); err != nil {
+		return err
+	}
+
+	today := models.SalonToday(ctx)
+	yesterday := models.SalonDate(date.Now(ctx).AddDate(0, 0, -1))
+	earlier := models.SalonDate(date.Now(ctx).AddDate(0, 0, -3))
+
+	// The week that passed: paid-out appointments with their mixed payments and
+	// a discount with its reason, so the balance has something to tell.
+	if err := seedSalonDone(ctx, earlier, rosa.ID, dye.ID, "Vera Flores", "70711111", models.SalonSourceTikTok, "promo-verano", "qr", "0", ""); err != nil {
+		return err
+	}
+	if err := seedSalonDone(ctx, earlier, marta.ID, manicura.ID, "Lucía Paz", "70711112", models.SalonSourceFacebook, "", "cash", "0", ""); err != nil {
+		return err
+	}
+	if err := seedSalonDone(ctx, yesterday, elena.ID, haircut.ID, "Carmen Suárez", "70711113", models.SalonSourceWhatsApp, "", "cash", "10.00", "Clienta fija"); err != nil {
+		return err
+	}
+
+	// One no-show: the schedule freed up, but the client's file remembers it.
+	missed, _, err := actions.BookSalonAppointment(ctx, actions.SalonBooking{
+		ServiceIDs: []int64{menCut.ID},
+		StylistID:  elena.ID,
+		Date:       yesterday,
+		StartMin:   17 * 60,
+		Name:       "Julia Vargas",
+		Phone:      "70711114",
+		Source:     models.SalonSourceWhatsApp,
+		Manual:     true,
+	})
+	if err != nil {
+		return err
+	}
+	if err := actions.MarkSalonNoShow(ctx, &missed); err != nil {
+		return err
+	}
+
+	// Today: the working agenda.
+	if _, _, err := actions.BookSalonAppointment(ctx, actions.SalonBooking{
+		ServiceIDs: []int64{dye.ID},
+		StylistID:  rosa.ID,
+		Date:       today,
+		StartMin:   9 * 60,
+		Name:       "Vera Flores",
+		Phone:      "70711111",
+		Source:     models.SalonSourceRepeat,
+		Manual:     true,
+	}); err != nil {
+		return err
+	}
+	afternoon, _, err := actions.BookSalonAppointment(ctx, actions.SalonBooking{
+		ServiceIDs: []int64{haircut.ID},
+		StylistID:  elena.ID,
+		Date:       today,
+		StartMin:   16 * 60,
+		Name:       "Ana Bautista",
+		Phone:      "70711115",
+		Source:     models.SalonSourceTikTok,
+		Campaign:   strPtr("promo-verano"),
+		Manual:     true,
+	})
+	if err != nil {
+		return err
+	}
+	if err := actions.ConfirmSalonAppointment(ctx, &afternoon); err != nil {
+		return err
+	}
+
+	// Money that left: supplies, the TikTok campaign, and a payout to Marta.
+	if err := model.Create(ctx, &models.SalonExpense{
+		ExpenseDate: earlier,
+		Category:    models.SalonExpenseAds,
+		Description: "Campaña TikTok de la semana",
+		Amount:      numeric.MustParse("200.00"),
+		Method:      models.SalonQR,
+	}); err != nil {
+		return err
+	}
+	if err := model.Create(ctx, &models.SalonExpense{
+		ExpenseDate: yesterday,
+		Category:    models.SalonExpenseSupplies,
+		Description: "Ampollas, peróxido y guantes",
+		Amount:      numeric.MustParse("180.00"),
+		Method:      models.SalonCash,
+	}); err != nil {
+		return err
+	}
+	if err := model.Create(ctx, &models.SalonExpense{
+		ExpenseDate: today,
+		Category:    models.SalonExpenseSupplies,
+		Description: "Esmaltado semipermanente",
+		Amount:      numeric.MustParse("95.00"),
+		Method:      models.SalonCash,
+	}); err != nil {
+		return err
+	}
+	if _, err := actions.PaySalonCommissions(ctx, actions.SalonPayoutRequest{
+		StylistID: marta.ID,
+		Kind:      models.SalonPayoutCommission,
+		Amount:    numeric.MustParse("24.00"),
+		Method:    models.SalonCash,
+		Note:      strPtr("Liquidación de la semana"),
+	}); err != nil {
+		return err
+	}
+
+	// Yesterday's register closed to the peso: counted exactly what it should have had.
+	report, err := actions.SalonFinanceReport(ctx, yesterday, yesterday)
+	if err != nil {
+		return err
+	}
+	opening := numeric.MustParse("200.00")
+	_, err = actions.CloseSalonDay(ctx, actions.SalonCashCount{
+		Day:         yesterday,
+		OpeningCash: opening,
+		CountedCash: models.Bolivianos(opening.Add(report.CashIn).Sub(report.CashOut)),
+	})
+	if err != nil {
+		return err
+	}
+
+	return nil
+}
+
+func newSalonStylist(ctx context.Context, name, specialty, phone, rate string) (models.SalonStylist, error) {
+	stylist, err := factories.SalonStylist.Create(ctx, func(s *models.SalonStylist) {
+		s.Name = name
+		s.Specialty = &specialty
+		s.Phone = &phone
+		s.CommissionRate = numeric.MustParse(rate)
+	})
+	if err != nil {
+		return models.SalonStylist{}, err
+	}
+
+	// Lunes a sábado de 09:00 a 19:00, con una hora de almuerzo.
+	hours := make([]models.SalonStylistHours, 0, 6)
+	for weekday := int64(1); weekday <= 6; weekday++ {
+		breakStart, breakEnd := int64(13*60), int64(14*60)
+		hours = append(hours, models.SalonStylistHours{
+			StylistID:     stylist.ID,
+			Weekday:       weekday,
+			StartMin:      9 * 60,
+			EndMin:        19 * 60,
+			BreakStartMin: &breakStart,
+			BreakEndMin:   &breakEnd,
+			Active:        true,
+		})
+	}
+	if err := model.InsertMany(ctx, hours); err != nil {
+		return models.SalonStylist{}, err
+	}
+
+	return stylist, nil
+}
+
+func newSalonService(ctx context.Context, name, category string, minutes int64, price, deposit, cost string, rate *numeric.Decimal) (models.SalonService, error) {
+	service := models.SalonService{
+		Name:                  name,
+		Category:              category,
+		DurationMinutes:       minutes,
+		Price:                 numeric.MustParse(price),
+		DepositAmount:         numeric.MustParse(deposit),
+		MaterialCost:          numeric.MustParse(cost),
+		DefaultCommissionRate: rate,
+		Active:                true,
+		Public:                true,
+	}
+
+	return service, model.Create(ctx, &service)
+}
+
+// seedSalonDone books, charges and closes an appointment of the past.
+func seedSalonDone(ctx context.Context, day string, stylistID, serviceID int64, name, phone, source, campaign, method, discount, reason string) error {
+	service, err := model.Find[models.SalonService](ctx, serviceID)
+	if err != nil {
+		return err
+	}
+
+	booked, _, err := actions.BookSalonAppointment(ctx, actions.SalonBooking{
+		ServiceIDs: []int64{service.ID},
+		StylistID:  stylistID,
+		Date:       day,
+		StartMin:   10 * 60,
+		Name:       name,
+		Phone:      phone,
+		Source:     source,
+		Campaign:   strPtr(campaign),
+		Manual:     true,
+	})
+	if err != nil {
+		return err
+	}
+
+	checkout := actions.SalonCheckout{
+		Items: []actions.SalonCheckoutItem{{ServiceID: service.ID, StylistID: stylistID}},
+		Payments: []actions.SalonCheckoutPayment{
+			{Amount: service.Price.Sub(numeric.MustParse(discount)), Method: method},
+		},
+	}
+	if discount != "0" {
+		checkout.Discount = numeric.MustParse(discount)
+		checkout.DiscountReason = reason
+	}
+
+	return actions.CheckoutSalonAppointment(ctx, &booked, checkout)
+}
+
+func strPtr(text string) *string {
+	if text == "" {
+		return nil
+	}
+
+	return &text
 }

@@ -1,0 +1,40 @@
+---
+import Salon from '../../layouts/Salon.astro';
+import SalonBooking from '../../components/react/SalonBooking.tsx';
+import { api } from '../../lib/api';
+import { ApiError } from '../../lib/errors';
+import type { SalonConfig } from '../../lib/types';
+
+let config: SalonConfig;
+
+try {
+    config = await api<SalonConfig>('/api/salon/config');
+} catch (error) {
+    Astro.response.status = error instanceof ApiError ? error.status : 502;
+
+    return Astro.rewrite('/503');
+}
+---
+
+<Salon
+    title="Reserva tu hora"
+    salonName={config.name}
+    whatsapp={config.whatsapp}
+    description={`Reserva tu hora en ${config.name}. Eliges el servicio, la estilista y el horario libre que te sirva.`}
+>
+    <div class="mx-auto max-w-2xl px-5 py-8">
+        <h1 class="font-display text-3xl font-extrabold tracking-tight">Reserva tu hora</h1>
+        <p class="mt-2 text-ink-soft">
+            Cuatro pasos y listo. Te llega la confirmación por WhatsApp.
+            {config.address && <span class="mt-1 block">Estamos en {config.address}.</span>}
+        </p>
+
+        <div class="mt-7">
+            <SalonBooking client:load config={config} />
+        </div>
+    </div>
+
+    <p slot="footer" class="mt-2">
+        {config.address}
+    </p>
+</Salon>

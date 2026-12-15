@@ -3,6 +3,7 @@ import { Form, Head, Link, usePage } from '@inertiajs/react';
 import {
     BadgePercent,
     BookOpen,
+    CalendarDays,
     Coins,
     HandCoins,
     LayoutDashboard,
@@ -11,6 +12,8 @@ import {
     MoreHorizontal,
     Package,
     QrCode,
+    Receipt,
+    Scissors,
     ShieldCheck,
     ShoppingBag,
     SlidersHorizontal,
@@ -19,6 +22,7 @@ import {
     Store,
     Tag,
     Users,
+    Wallet,
     X,
 } from 'lucide-react';
 
@@ -70,11 +74,26 @@ const perfumesSetup: Destination[] = [
     { href: '/perfumes/settings', label: 'Ajustes y entregas', icon: SlidersHorizontal },
 ];
 
+const salonDaily: Destination[] = [
+    { href: '/salon', label: 'Panel', icon: LayoutDashboard },
+    { href: '/salon/agenda', label: 'Agenda', icon: CalendarDays },
+    { href: '/salon/balance', label: 'Caja', icon: Wallet },
+    { href: '/salon/expenses', label: 'Egresos', icon: Receipt },
+];
+
+const salonSetup: Destination[] = [
+    { href: '/salon/commissions', label: 'Comisiones', icon: HandCoins },
+    { href: '/salon/clients', label: 'Clientas', icon: Users },
+    { href: '/salon/services', label: 'Servicios', icon: Scissors },
+    { href: '/salon/stylists', label: 'Estilistas', icon: Users },
+    { href: '/salon/settings', label: 'Ajustes', icon: SlidersHorizontal },
+];
+
 function matches(href: string, currentUrl: string): boolean {
     const [target, targetQuery] = href.split('?');
     const [path, currentQuery] = currentUrl.split('?');
 
-    if (target === '/' || target === '/perfumes') {
+    if (target === '/' || target === '/perfumes' || target === '/salon') {
         return path === target;
     }
 
@@ -113,15 +132,32 @@ export default function AppLayout({ title, children }: { title: string; children
     const scope = user?.admin_scope ?? 'all';
     const canSwitch = scope === 'all';
     const inPerfumes = scope === 'perfumes' || path === '/perfumes' || path.startsWith('/perfumes/');
+    const inSalon = scope === 'salon' || path === '/salon' || path.startsWith('/salon/');
     const bazarOnly = scope === 'bazar';
     const toysOnly = scope === 'toys';
 
-    const daily = inPerfumes ? perfumesDaily : bazarOnly ? bazarDaily : toysOnly ? toysDaily : apparelDaily;
-    const setup = inPerfumes ? perfumesSetup : bazarOnly || toysOnly ? [] : apparelSetup;
+    const daily = inSalon
+        ? salonDaily
+        : inPerfumes
+          ? perfumesDaily
+          : bazarOnly
+            ? bazarDaily
+            : toysOnly
+              ? toysDaily
+              : apparelDaily;
+    const setup = inSalon ? salonSetup : inPerfumes ? perfumesSetup : bazarOnly || toysOnly ? [] : apparelSetup;
     const nav = [...daily, ...setup];
     const inSetup = setup.some((destination) => matches(destination.href, url));
-    const brandName = inPerfumes ? 'Perfumería' : bazarOnly ? 'Bazar USA' : toysOnly ? 'Juguetes' : 'Hilo';
-    const BrandIcon = inPerfumes || toysOnly ? Sparkles : bazarOnly ? Store : Spool;
+    const brandName = inSalon
+        ? 'Salón'
+        : inPerfumes
+          ? 'Perfumería'
+          : bazarOnly
+            ? 'Bazar USA'
+            : toysOnly
+              ? 'Juguetes'
+              : 'Hilo';
+    const BrandIcon = inSalon ? Scissors : inPerfumes || toysOnly ? Sparkles : bazarOnly ? Store : Spool;
 
     useEffect(() => {
         if (!menu) {
@@ -150,11 +186,13 @@ export default function AppLayout({ title, children }: { title: string; children
                 </div>
 
                 {canSwitch && (
-                    <div className="grid grid-cols-2 gap-1 border-b border-paper/10 px-3 py-2.5 text-xs font-semibold">
+                    <div className="grid grid-cols-3 gap-1 border-b border-paper/10 px-3 py-2.5 text-xs font-semibold">
                         <Link
                             href="/"
                             className={`flex items-center justify-center gap-1.5 px-2 py-1.5 transition-colors ${
-                                !inPerfumes ? 'bg-paper text-denim' : 'text-paper/70 hover:bg-paper/10 hover:text-paper'
+                                !inPerfumes && !inSalon
+                                    ? 'bg-paper text-denim'
+                                    : 'text-paper/70 hover:bg-paper/10 hover:text-paper'
                             }`}
                         >
                             <Spool className="size-3.5" aria-hidden />
@@ -168,6 +206,15 @@ export default function AppLayout({ title, children }: { title: string; children
                         >
                             <Sparkles className="size-3.5" aria-hidden />
                             Perfumes
+                        </Link>
+                        <Link
+                            href="/salon"
+                            className={`flex items-center justify-center gap-1.5 px-2 py-1.5 transition-colors ${
+                                inSalon ? 'bg-paper text-denim' : 'text-paper/70 hover:bg-paper/10 hover:text-paper'
+                            }`}
+                        >
+                            <Scissors className="size-3.5" aria-hidden />
+                            Salón
                         </Link>
                     </div>
                 )}
@@ -262,12 +309,14 @@ export default function AppLayout({ title, children }: { title: string; children
                         </div>
 
                         {canSwitch && (
-                            <div className="grid grid-cols-2 gap-2 border-b border-ink/15 p-3">
+                            <div className="grid grid-cols-1 gap-2 border-b border-ink/15 p-3 sm:grid-cols-3">
                                 <Link
                                     href="/"
                                     onClick={() => setMenu(false)}
                                     className={`flex min-h-11 items-center justify-center gap-2 border text-sm font-semibold ${
-                                        !inPerfumes ? 'border-denim bg-denim text-paper' : 'border-ink/20 text-ink'
+                                        !inPerfumes && !inSalon
+                                            ? 'border-denim bg-denim text-paper'
+                                            : 'border-ink/20 text-ink'
                                     }`}
                                 >
                                     <Spool className="size-4" aria-hidden />
@@ -282,6 +331,16 @@ export default function AppLayout({ title, children }: { title: string; children
                                 >
                                     <Sparkles className="size-4" aria-hidden />
                                     Perfumería
+                                </Link>
+                                <Link
+                                    href="/salon"
+                                    onClick={() => setMenu(false)}
+                                    className={`flex min-h-11 items-center justify-center gap-2 border text-sm font-semibold ${
+                                        inSalon ? 'border-denim bg-denim text-paper' : 'border-ink/20 text-ink'
+                                    }`}
+                                >
+                                    <Scissors className="size-4" aria-hidden />
+                                    Salón de belleza
                                 </Link>
                             </div>
                         )}
@@ -334,7 +393,7 @@ export default function AppLayout({ title, children }: { title: string; children
             <nav
                 aria-label="Navegación principal"
                 className={`fixed inset-x-0 bottom-0 z-20 grid border-t border-paper/10 bg-denim pb-[env(safe-area-inset-bottom)] text-paper md:hidden ${
-                    inPerfumes || bazarOnly || toysOnly ? 'grid-cols-5' : 'grid-cols-6'
+                    inSalon || inPerfumes || bazarOnly || toysOnly ? 'grid-cols-5' : 'grid-cols-6'
                 }`}
             >
                 {daily.map(({ href, label, icon: Icon }) => {

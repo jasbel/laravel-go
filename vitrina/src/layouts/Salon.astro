@@ -1,0 +1,77 @@
+---
+import { ClientRouter } from 'astro:transitions';
+import '../styles/global.css';
+
+// El salón es su propio negocio: esta página se publica en /salon o detrás de su
+// propio dominio, y no lleva la navegación de la ropa, los juguetes ni los
+// perfumes. Quien llega viene de un anuncio de TikTok o Facebook y solo quiere
+// reservar su hora.
+type Props = { title: string; description?: string; salonName?: string; whatsapp?: string };
+
+const {
+    title,
+    description = 'Reserva tu hora en minutos. Eliges el servicio, la estilista y el horario libre que te sirva.',
+    salonName = 'Salón de Belleza',
+    whatsapp = '',
+} = Astro.props;
+---
+
+<!doctype html>
+<html lang="es">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+        <meta name="description" content={description} />
+        <meta name="generator" content={Astro.generator} />
+        <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+        <title>{title} · {salonName}</title>
+        <ClientRouter />
+    </head>
+    <body class="flex min-h-screen flex-col bg-paper">
+        <a
+            href="#contenido"
+            class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:bg-denim focus:px-4 focus:py-3 focus:text-sm focus:font-semibold focus:text-paper"
+        >
+            Saltar al contenido
+        </a>
+
+        <header class="border-b border-ink/10 bg-paper">
+            <div class="mx-auto flex max-w-2xl items-center justify-between gap-3 px-5 py-4">
+                <a href="/salon" class="min-w-0">
+                    <span class="block truncate font-display text-xl font-extrabold tracking-tight">
+                        {salonName}
+                    </span>
+                    <span class="block text-[11px] tracking-[0.2em] text-ink-soft uppercase">Reserva tu hora</span>
+                </a>
+                {
+                    whatsapp && (
+                        <a
+                            href={whatsapp}
+                            target="_blank"
+                            rel="noreferrer"
+                            class="inline-flex min-h-11 shrink-0 items-center gap-1.5 border border-ink/20 px-3.5 text-xs font-semibold text-ink transition-colors hover:border-ink hover:bg-linen"
+                        >
+                            WhatsApp
+                            <span aria-hidden="true">↗</span>
+                        </a>
+                    )
+                }
+            </div>
+        </header>
+
+        <main id="contenido" class="relative min-w-0 flex-1">
+            <slot />
+        </main>
+
+        <footer class="mt-16 border-t border-ink/10 bg-linen/50">
+            <div class="mx-auto max-w-2xl px-5 py-8 text-sm text-ink-soft">
+                <p class="font-display text-lg font-bold text-ink">{salonName}</p>
+                <slot name="footer" />
+                <p class="mt-3">
+                    Reservar no pide cuenta ni contraseña: con tu nombre y tu WhatsApp alcanza. Guarda el enlace de tu
+                    cita para volver a verla.
+                </p>
+            </div>
+        </footer>
+    </body>
+</html>

@@ -203,6 +203,158 @@ func (s PerfumeSettings) AgreementDuration() time.Duration {
 	return time.Duration(s.AgreementHours) * time.Hour
 }
 
+const (
+	salonNameKey               = "salon_name"
+	salonAddressKey            = "salon_address"
+	salonWhatsAppKey           = "salon_whatsapp"
+	salonQRImagePathKey        = "salon_qr_image_path"
+	salonQRBankKey             = "salon_qr_bank"
+	salonQRHolderKey           = "salon_qr_holder"
+	salonQRNoteKey             = "salon_qr_note"
+	salonSlotStepMinutesKey    = "salon_slot_step_minutes"
+	salonDepositHoldMinutesKey = "salon_deposit_hold_minutes"
+	salonCommissionBaseKey     = "salon_commission_base"
+)
+
+// La comisión de una estilista se puede calcular sobre lo que la clienta pagó
+// realmente o sobre el precio de lista. Lo primero reparte la rebaja entre el
+// salón y la estilista; lo segundo la paga entera el salón.
+const (
+	SalonCommissionNet   = "net"
+	SalonCommissionGross = "gross"
+)
+
+var SalonCommissionBases = []string{SalonCommissionNet, SalonCommissionGross}
+
+// SalonSettings es la configuración del salón de belleza: su identidad pública,
+// el QR con el que cobra las señas y las dos reglas que mueven la agenda y la
+// caja (cada cuánto se ofrecen horarios y cuánto espera una seña).
+type SalonSettings struct {
+	Name     string `json:"name"`
+	Address  string `json:"address"`
+	WhatsApp string `json:"whatsapp"`
+	// QRImagePath es el QR bancario propio del salón, en el disco público. No es
+	// el QR de la tienda de ropa: el salón cobra a su propia cuenta.
+	QRImagePath        string `json:"qr_image_path"`
+	QRBank             string `json:"qr_bank"`
+	QRHolder           string `json:"qr_holder"`
+	QRNote             string `json:"qr_note"`
+	SlotStepMinutes    int64  `json:"slot_step_minutes"`
+	DepositHoldMinutes int64  `json:"deposit_hold_minutes"`
+	CommissionBase     string `json:"commission_base"`
+}
+
+func DefaultSalonSettings() SalonSettings {
+	return SalonSettings{
+		Name:               "Salón de Belleza",
+		SlotStepMinutes:    30,
+		DepositHoldMinutes: 60,
+		CommissionBase:     SalonCommissionNet,
+	}
+}
+
+func LoadSalonSettings(ctx context.Context) (SalonSettings, error) {
+	stored, err := model.Query[Setting]().Get(ctx)
+	if err != nil {
+		return SalonSettings{}, err
+	}
+
+	settings := DefaultSalonSettings()
+	for _, setting := range stored {
+		value := strings.TrimSpace(setting.Value)
+		switch setting.Key {
+		case salonNameKey:
+			if value != "" {
+				settings.Name = value
+			}
+		case salonAddressKey:
+			settings.Address = value
+		case salonWhatsAppKey:
+			settings.WhatsApp = NormalizePhone(value)
+		case salonQRImagePathKey:
+			settings.QRImagePath = value
+		case salonQRBankKey:
+			settings.QRBank = value
+		case salonQRHolderKey:
+			settings.QRHolder = value
+		case salonQRNoteKey:
+			settings.QRNote = value
+		case salonSlotStepMinutesKey:
+			if step, err := strconv.ParseInt(value, 10, 64); err == nil && (step == 15 || step == 30) {
+				settings.SlotStepMinutes = step
+			}
+		case salonDepositHoldMinutesKey:
+			if hold, err := strconv.ParseInt(value, 10, 64); err == nil && hold > 0 {
+				settings.DepositHoldMinutes = hold
+			}
+		case salonCommissionBaseKey:
+			if value == SalonCommissionNet || value == SalonCommissionGross {
+				settings.CommissionBase = value
+			}
+		}
+	}
+
+	return settings, nil
+}
+
+func SaveSalonSettings(ctx context.Context, settings SalonSettings) error {
+	now := date.Now(ctx)
+	defaults := DefaultSalonSettings()
+
+	name := strings.TrimSpace(settings.Name)
+	if name == "" {
+		name = defaults.Name
+	}
+	if settings.SlotStepMinutes != 15 && settings.SlotStepMinutes != 30 {
+		settings.SlotStepMinutes = defaults.SlotStepMinutes
+	}
+	if settings.DepositHoldMinutes <= 0 {
+		settings.DepositHoldMinutes = defaults.DepositHoldMinutes
+	}
+	if settings.CommissionBase != SalonCommissionNet && settings.CommissionBase != SalonCommissionGross {
+		settings.CommissionBase = defaults.CommissionBase
+	}
+
+	rows := []db.Values{
+		{"key": salonNameKey, "value": name},
+		{"key": salonAddressKey, "value": strings.TrimSpace(settings.Address)},
+		{"key": salonWhatsAppKey, "value": NormalizePhone(settings.WhatsApp)},
+		{"key": salonQRImagePathKey, "value": strings.TrimSpace(settings.QRImagePath)},
+		{"key": salonQRBankKey, "value": strings.TrimSpace(settings.QRBank)},
+		{"key": salonQRHolderKey, "value": strings.TrimSpace(settings.QRHolder)},
+		{"key": salonQRNoteKey, "value": strings.TrimSpace(settings.QRNote)},
+		{"key": salonSlotStepMinutesKey, "value": strconv.FormatInt(settings.SlotStepMinutes, 10)},
+		{"key": salonDepositHoldMinutesKey, "value": strconv.FormatInt(settings.DepositHoldMinutes, 10)},
+		{"key": salonCommissionBaseKey, "value": settings.CommissionBase},
+	}
+	for i := range rows {
+		rows[i]["created_at"] = now
+		rows[i]["updated_at"] = now
+	}
+
+	_, err := db.Table("settings").Upsert(ctx, rows, []string{"key"}, []string{"value", "updated_at"})
+
+	return err
+}
+
+// DepositHold es cuánto tiempo una reserva sin pagar mantiene su horario.
+func (s SalonSettings) DepositHold() time.Duration {
+	if s.DepositHoldMinutes <= 0 {
+		return time.Hour
+	}
+
+	return time.Duration(s.DepositHoldMinutes) * time.Minute
+}
+
+// SlotStep es cada cuántos minutos la vitrina ofrece un horario libre.
+func (s SalonSettings) SlotStep() int64 {
+	if s.SlotStepMinutes != 15 && s.SlotStepMinutes != 30 {
+		return 30
+	}
+
+	return s.SlotStepMinutes
+}
+
 // MinimumDeposit es el anticipo que la tienda pide para reservar un pedido de
 // total. Cero cuando no pide ninguno.
 func (s StoreSettings) MinimumDeposit(total numeric.Decimal) numeric.Decimal {

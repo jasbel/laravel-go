@@ -1,6 +1,6 @@
-export type AdminScope = 'all' | 'apparel' | 'toys' | 'bazar' | 'perfumes';
+export type AdminScope = 'all' | 'apparel' | 'toys' | 'bazar' | 'perfumes' | 'salon';
 
-export type StoreSection = 'apparel' | 'toys' | 'bazar' | 'perfumes';
+export type StoreSection = 'apparel' | 'toys' | 'bazar' | 'perfumes' | 'salon';
 
 export type MainStoreSection = 'apparel' | 'toys' | 'bazar';
 
@@ -313,4 +313,280 @@ export type CustomerPrice = {
     dozen_price: string;
     user?: User;
     product?: Product;
+};
+
+/* Salón de belleza. Es un negocio aparte: no comparte productos ni pedidos con
+   la tienda, sino servicios, estilistas, citas y caja propia. Las horas viajan
+   como minutos desde la medianoche y las fechas como texto «YYYY-MM-DD». */
+
+export type SalonService = {
+    id: number;
+    name: string;
+    category: string;
+    description: string | null;
+    image_path: string | null;
+    duration_minutes: number;
+    price: string;
+    /** La seña que la vitrina pide para reservar. «0» no pide ninguna. */
+    deposit_amount: string;
+    material_cost: string;
+    /** Manda sobre el porcentaje de la estilista cuando el servicio paga distinto. */
+    default_commission_rate: string | null;
+    active: boolean;
+    public: boolean;
+    sort_order: number;
+    created_at: string;
+    updated_at: string;
+    image_url?: string | null;
+};
+
+export type SalonStylistHours = {
+    id: number;
+    stylist_id: number;
+    /** 0 es domingo y 6 es sábado, como lo guarda la base. */
+    weekday: number;
+    start_min: number;
+    end_min: number;
+    break_start_min: number | null;
+    break_end_min: number | null;
+    active: boolean;
+};
+
+export type SalonStylist = {
+    id: number;
+    name: string;
+    phone: string | null;
+    specialty: string | null;
+    color: string;
+    commission_rate: string;
+    active: boolean;
+    accepts_online_booking: boolean;
+    created_at: string;
+    updated_at: string;
+    hours?: SalonStylistHours[];
+};
+
+/** Un rato en que no se atiende. Sin estilista cierra todo el salón. */
+export type SalonBlock = {
+    id: number;
+    stylist_id: number | null;
+    block_date: string;
+    start_min: number | null;
+    end_min: number | null;
+    reason: string | null;
+    created_at: string | null;
+    stylist?: SalonStylist;
+};
+
+export type SalonClient = {
+    id: number;
+    name: string;
+    phone: string;
+    notes: string | null;
+    first_source: string;
+    visits_count: number;
+    no_shows_count: number;
+    last_visit_at: string | null;
+    created_at: string;
+    updated_at: string;
+};
+
+export type SalonAppointmentStatus =
+    | 'pending_deposit'
+    | 'pending'
+    | 'confirmed'
+    | 'in_progress'
+    | 'completed'
+    | 'no_show'
+    | 'cancelled'
+    | 'expired';
+
+export type SalonSource = 'tiktok' | 'facebook' | 'instagram' | 'whatsapp' | 'walkin' | 'repeat' | 'other';
+
+/** Efectivo o banco: es lo que separa la caja del arqueo diario. */
+export type SalonMethod = 'cash' | 'qr' | 'transfer' | 'card';
+
+export type SalonPaymentStatus = 'review' | 'paid' | 'rejected';
+
+export type SalonPayment = {
+    id: number;
+    appointment_id: number;
+    amount: string;
+    method: SalonMethod;
+    is_deposit: boolean;
+    status: SalonPaymentStatus;
+    reference_note: string | null;
+    rejection_reason: string | null;
+    /** Con qué día de caja entra el ingreso. */
+    paid_date: string;
+    paid_at: string | null;
+    reviewed_by_id: number | null;
+    created_at: string;
+    appointment?: SalonAppointment;
+    reviewed_by?: User;
+};
+
+export type SalonAppointmentItem = {
+    id: number;
+    appointment_id: number;
+    service_id: number | null;
+    stylist_id: number;
+    service_name: string;
+    duration_minutes: number;
+    list_price: string;
+    discount_amount: string;
+    net_price: string;
+    material_cost: string;
+    commission_rate: string;
+    /** La comisión ya congelada en bolivianos, para que un balance pasado cuadre. */
+    commission_amount: string;
+    payout_id: number | null;
+    created_at: string | null;
+    service?: SalonService;
+    stylist?: SalonStylist;
+};
+
+export type SalonAppointment = {
+    id: number;
+    code: string;
+    client_id: number | null;
+    client_name: string;
+    client_phone: string;
+    stylist_id: number;
+    appointment_date: string;
+    start_min: number;
+    end_min: number;
+    status: SalonAppointmentStatus;
+    source: SalonSource;
+    campaign: string | null;
+    deposit_required: string;
+    deposit_expires_at: string | null;
+    subtotal: string;
+    discount_amount: string;
+    discount_reason: string | null;
+    total: string;
+    paid_amount: string;
+    notes: string | null;
+    completed_at: string | null;
+    cancelled_at: string | null;
+    created_at: string;
+    updated_at: string;
+    client?: SalonClient;
+    stylist?: SalonStylist;
+    items?: SalonAppointmentItem[];
+    payments?: SalonPayment[];
+};
+
+export type SalonPayoutKind = 'commission' | 'advance';
+
+export type SalonPayout = {
+    id: number;
+    stylist_id: number;
+    payout_date: string;
+    period_from: string | null;
+    period_to: string | null;
+    kind: SalonPayoutKind;
+    amount: string;
+    method: SalonMethod;
+    note: string | null;
+    created_by_id: number | null;
+    created_at: string;
+    stylist?: SalonStylist;
+};
+
+export type SalonExpense = {
+    id: number;
+    expense_date: string;
+    category: string;
+    description: string;
+    amount: string;
+    method: SalonMethod;
+    /** Ruta del recibo en el disco privado: solo dice si hay foto, se mira por su ruta del panel. */
+    receipt_path: string | null;
+    created_by_id: number | null;
+    created_at: string;
+    created_by?: User;
+};
+
+/** Lo que cada estilista ganó y lo que el salón le debe: el saldo es histórico. */
+export type SalonCommissionRow = {
+    stylist: SalonStylist;
+    services: number;
+    sold: string;
+    earned: string;
+    paid: string;
+    earned_total: string;
+    paid_total: string;
+    balance: string;
+    unsettled: string;
+};
+
+/** Una línea de desglose del balance: cuántas veces salió y cuánto suma. */
+export type SalonReportLine = {
+    label: string;
+    count: number;
+    amount: string;
+};
+
+/** La contabilidad del salón para un día o rango: lo vendido, el flujo de caja y la utilidad. */
+export type SalonReport = {
+    from: string;
+    to: string;
+    gross_sales: string;
+    total_discounts: string;
+    net_sales: string;
+    discounts_by_reason: SalonReportLine[];
+    completed: number;
+    cash_in: string;
+    qr_in: string;
+    transfer_in: string;
+    card_in: string;
+    bank_in: string;
+    operating_expenses: string;
+    expenses_by_category: SalonReportLine[];
+    stylist_payouts: string;
+    cash_out: string;
+    bank_out: string;
+    commissions_generated: string;
+    commissions_by_stylist: SalonReportLine[];
+    net_profit: string;
+    sources: SalonReportLine[];
+    campaigns: SalonReportLine[];
+};
+
+export type SalonCashClosure = {
+    id: number;
+    closure_date: string;
+    opening_cash: string;
+    expected_cash: string;
+    counted_cash: string;
+    cash_difference: string;
+    gross_sales: string;
+    total_discounts: string;
+    net_sales: string;
+    cash_in: string;
+    bank_in: string;
+    cash_out: string;
+    bank_out: string;
+    commissions_generated: string;
+    net_profit: string;
+    notes: string | null;
+    closed_by_id: number | null;
+    closed_at: string | null;
+};
+
+export type SalonSettings = {
+    name: string;
+    address: string;
+    whatsapp: string;
+    /** El QR bancario propio del salón, en el disco público. */
+    qr_image_path: string;
+    qr_bank: string;
+    qr_holder: string;
+    qr_note: string;
+    /** Cada cuántos minutos la vitrina ofrece un horario: 15 o 30. */
+    slot_step_minutes: number;
+    deposit_hold_minutes: number;
+    /** Si la comisión se calcula sobre lo cobrado o sobre el precio de lista. */
+    commission_base: 'net' | 'gross';
 };

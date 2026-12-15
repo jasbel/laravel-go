@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# Lo común de ssh entre deploy.sh y env.sh. No se ejecuta: se carga con «source».
+
+# Sin ConnectTimeout, un servidor que traga los paquetes en vez de rechazarlos
+# —una IP vieja, el cortafuegos de Lightsail cerrado— deja el despliegue colgado
+# un par de minutos en el timeout del sistema en vez de fallar y devolver la
+# terminal.
+ssh_opts=(-o ConnectTimeout=10)
+
+run_ssh() {
+	ssh "${ssh_opts[@]}" "$@"
+}
+
+# Lo mismo para rsync, que recibe el transporte como una sola cadena.
+rsh="ssh ${ssh_opts[*]}"
+
+# El «Permission denied (publickey)» pelado no dice cuál es la llave ni dónde se
+# configura, y es lo primero que falla en una máquina nueva.
+ssh_failed() {
+	local target=$1 host=${1#*@}
+	cat >&2 <<-FIN
+
+		No se pudo entrar por ssh a $target.
+
+		Si el error fue «Permission denied (publickey)», es que ssh no encontró la
+		llave: estos scripts lo llaman sin -i, así que tiene que salir de
+		~/.ssh/config. La llave de Lightsail es ~/.ssh/ssh-tienda.pem, no
+		~/.ssh/id_rsa.
+
+		    Host $host hilo
+		        HostName $host
+		        User ubuntu
+		        IdentityFile ~/.ssh/ssh-tienda.pem
+		        IdentitiesOnly yes
+
+		El archivo va con chmod 600. Está en docs/deploy.md, en «La llave».
+	FIN
+}

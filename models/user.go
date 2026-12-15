@@ -96,6 +96,8 @@ func (u *User) CanAccessSection(section StoreSection) bool {
 		return section == SectionBazar
 	case AdminScopePerfumes:
 		return section == SectionPerfumes
+	case AdminScopeSalon:
+		return section == SectionSalon
 	default:
 		return false
 	}
@@ -103,6 +105,10 @@ func (u *User) CanAccessSection(section StoreSection) bool {
 
 func (u *User) IsPerfumesOnly() bool {
 	return u.EffectiveAdminScope() == AdminScopePerfumes
+}
+
+func (u *User) IsSalonOnly() bool {
+	return u.EffectiveAdminScope() == AdminScopeSalon
 }
 
 // ScopedMainSection devuelve la única sección de la tienda principal que puede

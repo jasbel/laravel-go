@@ -16,7 +16,11 @@ import type {
     PerfumeConfig,
     PlacedOrder,
     ProfileInput,
+    PlacedSalonAppointment,
     RegisterInput,
+    SalonAvailability,
+    SalonBookingInput,
+    SalonAppointment,
 } from './types';
 
 const base = import.meta.env.PUBLIC_API_BASE_URL ?? '';
@@ -272,4 +276,66 @@ export function knownOrders(): SavedOrder[] {
     } catch {
         return [];
     }
+}
+
+/* Salón de belleza: reservar no pide cuenta ni contraseña. Lo único que
+   identifica una cita es el token secreto de su enlace, que el navegador guarda
+   para que la clienta pueda volver a ella. */
+
+export function salonAvailability(date: string, services: number[], stylistId: number): Promise<SalonAvailability> {
+    const query = new URLSearchParams({ date, services: services.join(',') });
+    if (stylistId > 0) {
+        query.set('stylist_id', String(stylistId));
+    }
+
+    return call<SalonAvailability>(`/api/salon/availability?${query.toString()}`);
+}
+
+export function bookSalonAppointment(input: SalonBookingInput): Promise<PlacedSalonAppointment> {
+    return call<PlacedSalonAppointment>('/api/salon/appointments', { method: 'POST', body: JSON.stringify(input) });
+}
+
+export function salonAppointment(code: string, token: string): Promise<SalonAppointment> {
+    return call<SalonAppointment>(`/api/salon/appointments/${encodeURIComponent(code)}?token=${encodeURIComponent(token)}`);
+}
+
+export function uploadSalonVoucher(code: string, token: string, form: FormData): Promise<SalonAppointment> {
+    return call<SalonAppointment>(
+        `/api/salon/appointments/${encodeURIComponent(code)}/voucher?token=${encodeURIComponent(token)}`,
+        { method: 'POST', body: form },
+    );
+}
+
+/** Las citas que este navegador reservó, para volver a ellas sin el enlace. */
+const APPOINTMENTS = 'hilo.salon.citas';
+
+export type SavedAppointment = { code: string; token: string; at: number };
+
+export function rememberAppointment(code: string, token: string): void {
+    const saved: SavedAppointment = { code, token, at: Date.now() };
+    const rest = knownAppointments().filter((known) => known.code !== code);
+
+    window.localStorage.setItem(APPOINTMENTS, JSON.stringify([saved, ...rest].slice(0, 10)));
+}
+
+export function knownAppointments(): SavedAppointment[] {
+    try {
+        const saved: unknown = JSON.parse(window.localStorage.getItem(APPOINTMENTS) ?? '[]');
+
+        return Array.isArray(saved)
+            ? saved.filter((item) => typeof item?.code === 'string' && typeof item?.token === 'string')
+            : [];
+    } catch {
+        return [];
+    }
+}
+
+/** El token del enlace de una cita, de la dirección o de lo que guardó el navegador. */
+export function appointmentToken(code: string): string {
+    const fromLink = new URLSearchParams(window.location.search).get('token');
+    if (fromLink) {
+        return fromLink;
+    }
+
+    return knownAppointments().find((known) => known.code === code)?.token ?? '';
 }

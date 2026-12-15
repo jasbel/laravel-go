@@ -25,10 +25,18 @@ fi
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$root"
 
+source "$root/deploy/ssh.sh"
+
 echo "==> Arquitectura del servidor"
 # Compilar para la arquitectura equivocada da un "cannot execute binary file"
 # después de haber subido 56 MB, así que se pregunta antes.
-arch="$(ssh "$target" 'dpkg --print-architecture')"
+#
+# Este es además el primer ssh del despliegue, así que es acá donde aparece una
+# llave mal configurada.
+if ! arch="$(run_ssh "$target" 'dpkg --print-architecture')"; then
+	ssh_failed "$target"
+	exit 1
+fi
 case $arch in
 amd64 | arm64) ;;
 *)
@@ -49,17 +57,17 @@ echo "==> Compilando los assets del backoffice"
 npm run build
 
 echo "==> Subiendo"
-ssh "$target" 'rm -rf /tmp/hilo-deploy && mkdir -p /tmp/hilo-deploy'
+run_ssh "$target" 'rm -rf /tmp/hilo-deploy && mkdir -p /tmp/hilo-deploy'
 # public/hot solo existe mientras corre el servidor de Vite: si viaja al
 # servidor, el backoffice intenta pedirle los assets a tu portátil y se queda
 # sin estilos ni JavaScript.
-rsync -az --delete \
+rsync -az --delete -e "$rsh" \
 	--exclude hot \
 	.deploy/app public \
 	"$target:/tmp/hilo-deploy/"
 
 echo "==> Instalando"
-ssh "$target" 'sudo bash -euo pipefail -s' <<'REMOTE'
+run_ssh "$target" 'sudo bash -euo pipefail -s' <<'REMOTE'
 staging=/tmp/hilo-deploy
 
 install -o hilo -g hilo -m 755 "$staging/app" /srv/hilo/app.new
@@ -78,7 +86,7 @@ rm -rf "$staging"
 REMOTE
 
 echo "==> Comprobando"
-ssh "$target" 'systemctl is-active hilo-api hilo-worker hilo-scheduler litestream caddy'
+run_ssh "$target" 'systemctl is-active hilo-api hilo-worker hilo-scheduler litestream caddy'
 
 rm -rf .deploy
 echo "==> Listo"

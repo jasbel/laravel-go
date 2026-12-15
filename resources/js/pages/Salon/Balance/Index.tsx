@@ -1,0 +1,354 @@
+import { useState } from 'react';
+import { Form, router } from '@inertiajs/react';
+import { Copy, Check, Wallet } from 'lucide-react';
+import AppLayout from '@/layouts/AppLayout';
+import { Badge, Button, Card, EmptyState, Field, Input, PageHeader, Stat, Textarea } from '@/components/ui';
+import { money } from '@/lib/format';
+import { addDays, monthStart, salonDay, salonToday } from '@/lib/salon';
+import type { SalonCashClosure, SalonReport, SalonSettings } from '@/types';
+
+type Props = {
+    from: string;
+    to: string;
+    report: SalonReport;
+    closure: SalonCashClosure | null;
+    settings: SalonSettings;
+};
+
+export default function Index({ from, to, report, closure, settings }: Props) {
+    const [copied, setCopied] = useState(false);
+    const singleDay = from === to;
+
+    function goTo(nextFrom: string, nextTo: string) {
+        const query = new URLSearchParams();
+        if (nextFrom) query.set('from', nextFrom);
+        if (nextTo) query.set('to', nextTo);
+        router.get(`/salon/balance?${query.toString()}`, {}, { preserveState: true, preserveScroll: true });
+    }
+
+    async function copySummary() {
+        await navigator.clipboard.writeText(balanceSummary(report, settings));
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2500);
+    }
+
+    return (
+        <AppLayout title="Balance y caja">
+            <PageHeader
+                title="Balance y caja"
+                description="Lo que vendió el salón, lo que entró de verdad y lo que quedó. El arqueo cuenta el efectivo del día."
+                actions={
+                    <Button onClick={copySummary} variant={copied ? 'primary' : undefined}>
+                        {copied ? (
+                            <>
+                                <Check className="size-4" aria-hidden />
+                                Copiado
+                            </>
+                        ) : (
+                            <>
+                                <Copy className="size-4" aria-hidden />
+                                Copiar resumen
+                            </>
+                        )}
+                    </Button>
+                }
+            />
+
+            <Card title="Período" className="mb-6">
+                <div className="flex flex-wrap items-end gap-3">
+                    <Field label="Desde">
+                        <Input type="date" value={from} onChange={(event) => goTo(event.target.value, to)} />
+                    </Field>
+                    <Field label="Hasta">
+                        <Input type="date" value={to} onChange={(event) => goTo(from, event.target.value)} />
+                    </Field>
+                    <Button onClick={() => goTo(salonToday(), salonToday())}>Hoy</Button>
+                    <Button onClick={() => goTo(addDays(salonToday(), -6), salonToday())}>7 días</Button>
+                    <Button onClick={() => goTo(monthStart(), salonToday())}>Este mes</Button>
+                </div>
+            </Card>
+
+            <div className="mb-6 grid grid-cols-2 gap-4 md:grid-cols-4">
+                <Stat label="Ventas brutas" value={money(report.gross_sales)} />
+                <Stat label="Descuentos" value={money(report.total_discounts)} />
+                <Stat label="Ventas netas" value={money(report.net_sales)} />
+                <Stat label="Utilidad neta" value={money(report.net_profit)} />
+            </div>
+
+            <div className="grid items-start gap-6 lg:grid-cols-2">
+                <div className="space-y-6">
+                    <Card title="Caja">
+                        <dl className="space-y-2 text-sm">
+                            <Money label="Entró en efectivo" value={report.cash_in} />
+                            <Money label="Entró por banco (QR + transferencia)" value={report.bank_in} sub />
+                            <Money label="Salió en efectivo" value={report.cash_out} negate />
+                            <Money label="Salió del banco" value={report.bank_out} negate sub />
+                            <Money label="Gastos del salón" value={report.operating_expenses} negate />
+                            <Money label="Pagado a estilistas" value={report.stylist_payouts} negate />
+                            <Money label="Comisiones devengadas" value={report.commissions_generated} negate />
+                        </dl>
+                        <p className="mt-4 border-t border-ink/15 pt-3 text-sm text-ink-soft">
+                            Las comisiones son gasto del día aunque se paguen después: por eso la utilidad neta las
+                            descuenta igual.
+                        </p>
+                    </Card>
+
+                    <Card title="Comisiones del período">
+                        {report.commissions_by_stylist.length === 0 ? (
+                            <p className="text-sm text-ink-soft">Ninguna estilista ganó comisiones en el período.</p>
+                        ) : (
+                            <ul className="divide-y divide-ink/10">
+                                {report.commissions_by_stylist.map((line) => (
+                                    <li key={line.label} className="flex items-center justify-between gap-3 py-3">
+                                        <span className="font-semibold">{line.label}</span>
+                                        <span className="font-display text-lg font-bold tabular-nums">
+                                            {money(line.amount)}
+                                        </span>
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
+                    </Card>
+                </div>
+
+                <div className="space-y-6">
+                    <Card title="Rendimiento por origen">
+                        {report.sources.length === 0 ? (
+                            <p className="text-sm text-ink-soft">Todavía no hay atenciones en el período.</p>
+                        ) : (
+                            <ul className="divide-y divide-ink/10">
+                                {report.sources.map((line) => (
+                                    <li key={line.label} className="flex items-center justify-between gap-3 py-3">
+                                        <div className="min-w-0">
+                                            <p className="font-semibold">{line.label}</p>
+                                            <p className="text-sm text-ink-soft">
+                                                {line.count} {line.count === 1 ? 'atención' : 'atenciones'}
+                                            </p>
+                                        </div>
+                                        <span className="font-semibold tabular-nums">{money(line.amount)}</span>
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
+
+                        {report.campaigns.length > 0 && (
+                            <div className="mt-4 border-t border-ink/15 pt-3">
+                                <p className="mb-2 text-xs font-semibold tracking-wider text-ink-soft uppercase">
+                                    Campañas
+                                </p>
+                                <ul className="space-y-1 text-sm">
+                                    {report.campaigns.map((line) => (
+                                        <li key={line.label} className="flex items-center justify-between gap-3">
+                                            <span className="min-w-0 truncate">{line.label}</span>
+                                            <span className="tabular-nums">
+                                                {money(line.amount)} · {line.count}
+                                            </span>
+                                        </li>
+                                    ))}
+                                </ul>
+                            </div>
+                        )}
+                    </Card>
+
+                    {report.discounts_by_reason.length > 0 && (
+                        <Card title="Descuentos por motivo">
+                            <ul className="divide-y divide-ink/10">
+                                {report.discounts_by_reason.map((line) => (
+                                    <li key={line.label} className="flex items-center justify-between gap-3 py-3">
+                                        <span className="font-semibold">{line.label}</span>
+                                        <span className="tabular-nums">
+                                            {money(line.amount)} · {line.count}
+                                        </span>
+                                    </li>
+                                ))}
+                            </ul>
+                        </Card>
+                    )}
+
+                    {report.expenses_by_category.length > 0 && (
+                        <Card title="Gastos por categoría">
+                            <ul className="divide-y divide-ink/10">
+                                {report.expenses_by_category.map((line) => (
+                                    <li key={line.label} className="flex items-center justify-between gap-3 py-3">
+                                        <span className="font-semibold">{line.label}</span>
+                                        <span className="tabular-nums">{money(line.amount)}</span>
+                                    </li>
+                                ))}
+                            </ul>
+                        </Card>
+                    )}
+                </div>
+            </div>
+
+            {singleDay && <ArqueoCard day={from} report={report} closure={closure} className="mt-6" />}
+        </AppLayout>
+    );
+}
+
+function ArqueoCard({
+    day,
+    report,
+    closure,
+    className,
+}: {
+    day: string;
+    report: SalonReport;
+    closure: SalonCashClosure | null;
+    className?: string;
+}) {
+    const [opening, setOpening] = useState(closure?.opening_cash ?? '0.00');
+    const [counted, setCounted] = useState(closure?.counted_cash ?? '');
+
+    const expected = Number(opening || 0) + Number(report.cash_in) - Number(report.cash_out);
+    const difference = Number(counted || 0) - expected;
+
+    return (
+        <Card title={`Arqueo y cierre · ${salonDay(day)}`} className={className}>
+            <p className="mb-4 text-sm text-ink-soft">
+                Cuenta el efectivo del cajón y cierra el día. El balance queda congelado con los números de hoy; si
+                contaste mal, vuelve a cerrar y se rehace.
+            </p>
+
+            <div className="grid items-start gap-6 lg:grid-cols-2">
+                <Form action="/salon/balance" method="post">
+                    {({ errors, processing }) => (
+                        <div className="space-y-4">
+                            <input type="hidden" name="closure_date" value={day} />
+
+                            <div className="grid gap-4 sm:grid-cols-2">
+                                <Field label="Fondo inicial (Bs)" error={errors.opening_cash}>
+                                    <Input
+                                        name="opening_cash"
+                                        type="number"
+                                        inputMode="decimal"
+                                        min="0"
+                                        step="0.01"
+                                        required
+                                        value={opening}
+                                        onChange={(event) => setOpening(event.target.value)}
+                                    />
+                                </Field>
+                                <Field label="Efectivo contado (Bs)" error={errors.counted_cash}>
+                                    <Input
+                                        name="counted_cash"
+                                        type="number"
+                                        inputMode="decimal"
+                                        min="0"
+                                        step="0.01"
+                                        required
+                                        placeholder="0.00"
+                                        value={counted}
+                                        onChange={(event) => setCounted(event.target.value)}
+                                    />
+                                </Field>
+                            </div>
+
+                            <dl className="space-y-2 border-t border-ink/15 pt-3 text-sm">
+                                <Money label="La caja debía tener" value={expected.toFixed(2)} />
+                                <div className="flex items-start justify-between gap-3">
+                                    <dt className="text-ink-soft">Diferencia</dt>
+                                    <dd className="text-right font-semibold tabular-nums">
+                                        {counted === '' ? (
+                                            <span className="text-ink-soft">—</span>
+                                        ) : difference === 0 ? (
+                                            <Badge tone="moss">Caja exacta</Badge>
+                                        ) : (
+                                            <span className={difference > 0 ? 'text-moss-dark' : 'text-thread-dark'}>
+                                                {difference > 0 ? '+' : ''}
+                                                {money(difference.toFixed(2))}
+                                            </span>
+                                        )}
+                                    </dd>
+                                </div>
+                            </dl>
+
+                            <Field label="Nota del cierre (opcional)" error={errors.notes}>
+                                <Textarea
+                                    name="notes"
+                                    rows={2}
+                                    maxLength={400}
+                                    defaultValue={closure?.notes ?? ''}
+                                    placeholder="Faltó una moneda de 5"
+                                />
+                            </Field>
+
+                            <Button type="submit" variant="primary" disabled={processing}>
+                                <Wallet className="size-4" aria-hidden />
+                                {processing ? 'Cerrando…' : closure ? 'Volver a cerrar el día' : 'Cerrar el día'}
+                            </Button>
+                        </div>
+                    )}
+                </Form>
+
+                {closure ? (
+                    <div className="border-t border-ink/15 pt-4 lg:border-t-0 lg:pt-0">
+                        <p className="mb-2 text-xs font-semibold tracking-wider text-ink-soft uppercase">
+                            Último cierre
+                        </p>
+                        <dl className="space-y-2 text-sm">
+                            <Money label="Fondo inicial" value={closure.opening_cash} />
+                            <Money label="Esperaba" value={closure.expected_cash} />
+                            <Money label="Contado" value={closure.counted_cash} />
+                            <Money label="Diferencia" value={closure.cash_difference} />
+                            <Money label="Utilidad neta" value={closure.net_profit} />
+                        </dl>
+                    </div>
+                ) : (
+                    <EmptyState
+                        title="Hoy todavía no cerraste"
+                        hint="Al final del día, cuenta el efectivo y guarda el cierre: queda el resumen congelado para revisarlo cuando quieras."
+                    />
+                )}
+            </div>
+        </Card>
+    );
+}
+
+function Money({
+    label,
+    value,
+    negate = false,
+    sub = false,
+}: {
+    label: string;
+    value: string | number;
+    negate?: boolean;
+    sub?: boolean;
+}) {
+    return (
+        <div className="flex items-start justify-between gap-3">
+            <dt className={sub ? 'pl-3 text-ink-soft' : 'text-ink-soft'}>{label}</dt>
+            <dd className={`text-right font-semibold tabular-nums ${negate ? 'text-thread-dark' : ''}`}>
+                {negate ? '−' : ''}
+                {money(value)}
+            </dd>
+        </div>
+    );
+}
+
+function balanceSummary(report: SalonReport, settings: SalonSettings): string {
+    const range =
+        report.from === report.to ? salonDay(report.from) : `${salonDay(report.from)} al ${salonDay(report.to)}`;
+    const lines = [
+        `Balance de ${settings.name} — ${range}`,
+        '',
+        `Atenciones: ${report.completed}`,
+        `Ventas brutas: ${money(report.gross_sales)}`,
+        `Descuentos: ${money(report.total_discounts)}`,
+        `Ventas netas: ${money(report.net_sales)}`,
+        `Gastos: ${money(report.operating_expenses)}`,
+        `Comisiones devengadas: ${money(report.commissions_generated)}`,
+        `Utilidad neta: ${money(report.net_profit)}`,
+        '',
+        `Caja: entró ${money(report.cash_in)} en efectivo y ${money(report.bank_in)} por banco.`,
+        `Salió ${money(report.cash_out)} del efectivo y ${money(report.bank_out)} del banco.`,
+    ];
+    if (report.sources.length > 0) {
+        lines.push('', 'Por origen:');
+        for (const source of report.sources) {
+            lines.push(`- ${source.label}: ${source.count} atenciones, ${money(source.amount)}`);
+        }
+    }
+
+    return lines.join('\n');
+}

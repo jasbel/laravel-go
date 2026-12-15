@@ -1,0 +1,307 @@
+package actions
+
+import (
+	"context"
+	"sort"
+
+	"go.laravel.com/date"
+	"go.laravel.com/db"
+	"go.laravel.com/model"
+	"go.laravel.com/numeric"
+
+	"app/models"
+	"app/rules"
+)
+
+// SalonReportLine es una línea de desglose: su etiqueta, cuántas veces salió y
+// cuánto suma.
+type SalonReportLine struct {
+	Label  string          `json:"label"`
+	Count  int64           `json:"count"`
+	Amount numeric.Decimal `json:"amount"`
+}
+
+// SalonReport es la contabilidad del salón para un día o rango: lo que vendió,
+// lo que entró a la caja, lo que salió y lo que le debe a sus estilistas.
+type SalonReport struct {
+	From string `json:"from"`
+	To   string `json:"to"`
+
+	// Ingresos comerciales: las citas atendidas del rango, aunque la plata haya
+	// entrado otro día.
+	GrossSales        numeric.Decimal   `json:"gross_sales"`
+	TotalDiscounts    numeric.Decimal   `json:"total_discounts"`
+	NetSales          numeric.Decimal   `json:"net_sales"`
+	DiscountsByReason []SalonReportLine `json:"discounts_by_reason"`
+	Completed         int64             `json:"completed"`
+
+	// Flujo de caja real: pagos verificados con fecha contable en el rango.
+	CashIn     numeric.Decimal `json:"cash_in"`
+	QRIn       numeric.Decimal `json:"qr_in"`
+	TransferIn numeric.Decimal `json:"transfer_in"`
+	CardIn     numeric.Decimal `json:"card_in"`
+	BankIn     numeric.Decimal `json:"bank_in"`
+
+	// Egresos reales del rango: gastos del salón y plata entregada a las
+	// estilistas, separando la que salió del efectivo de la que salió del banco.
+	OperatingExpenses  numeric.Decimal   `json:"operating_expenses"`
+	ExpensesByCategory []SalonReportLine `json:"expenses_by_category"`
+	StylistPayouts     numeric.Decimal   `json:"stylist_payouts"`
+	CashOut            numeric.Decimal   `json:"cash_out"`
+	BankOut            numeric.Decimal   `json:"bank_out"`
+
+	// Comisiones devengadas del rango: lo que las estilistas ganaron, se les
+	// haya pagado o no. Es gasto del día aunque la plata salga después.
+	CommissionsGenerated numeric.Decimal   `json:"commissions_generated"`
+	CommissionsByStylist []SalonReportLine `json:"commissions_by_stylist"`
+
+	// Utilidad neta contable: lo cobrado menos los gastos menos lo devengado.
+	NetProfit numeric.Decimal `json:"net_profit"`
+
+	// Rendimiento por origen y campaña: la dueña invierte en TikTok y Facebook
+	// y quiere saber si volvió.
+	Sources   []SalonReportLine `json:"sources"`
+	Campaigns []SalonReportLine `json:"campaigns"`
+}
+
+// SalonFinanceReport arma el balance de un día o rango. Las sumas son en Go a
+// propósito: el volumen de un salón es chico y las consultas quedan simples.
+func SalonFinanceReport(ctx context.Context, from, to string) (SalonReport, error) {
+	report := SalonReport{From: from, To: to}
+
+	// Lo comercial mira el día de la atención; el arqueo de caja mira el día en
+	// que la plata entró. Son dos preguntas distintas.
+	completed, err := model.Query[models.SalonAppointment]().
+		WhereEq("status", models.SalonCompleted).
+		WhereBetween("appointment_date", from, to).
+		With("items").
+		OrderBy("appointment_date").
+		OrderBy("start_min").
+		Get(ctx)
+	if err != nil {
+		return report, err
+	}
+
+	discounts := map[string]*SalonReportLine{}
+	commissions := map[string]*SalonReportLine{}
+	sources := map[string]*SalonReportLine{}
+	campaigns := map[string]*SalonReportLine{}
+	report.Completed = int64(len(completed))
+	for _, appointment := range completed {
+		report.GrossSales = report.GrossSales.Add(appointment.Subtotal)
+		report.TotalDiscounts = report.TotalDiscounts.Add(appointment.DiscountAmount)
+		report.NetSales = report.NetSales.Add(appointment.Total)
+		if appointment.DiscountAmount.Sign() > 0 {
+			reason := "Sin motivo"
+			if appointment.DiscountReason != nil {
+				reason = *appointment.DiscountReason
+			}
+			tally(discounts, reason, appointment.DiscountAmount)
+		}
+
+		tally(sources, models.SalonSourceLabels[appointment.Source], appointment.Total)
+		if appointment.Campaign != nil && *appointment.Campaign != "" {
+			tally(campaigns, *appointment.Campaign, appointment.Total)
+		}
+
+		for _, item := range appointment.Items {
+			report.CommissionsGenerated = report.CommissionsGenerated.Add(item.CommissionAmount)
+			if item.CommissionAmount.Sign() > 0 {
+				stylist, err := model.Find[models.SalonStylist](ctx, item.StylistID)
+				if err != nil {
+					return report, err
+				}
+				tally(commissions, stylist.Name, item.CommissionAmount)
+			}
+		}
+	}
+
+	payments, err := model.Query[models.SalonPayment]().
+		WhereEq("status", models.SalonPaymentPaid).
+		WhereBetween("paid_date", from, to).
+		Get(ctx)
+	if err != nil {
+		return report, err
+	}
+	for _, payment := range payments {
+		switch payment.Method {
+		case models.SalonCash:
+			report.CashIn = report.CashIn.Add(payment.Amount)
+		case models.SalonQR:
+			report.QRIn = report.QRIn.Add(payment.Amount)
+		case models.SalonTransfer:
+			report.TransferIn = report.TransferIn.Add(payment.Amount)
+		case models.SalonCard:
+			report.CardIn = report.CardIn.Add(payment.Amount)
+		}
+	}
+	report.BankIn = report.QRIn.Add(report.TransferIn).Add(report.CardIn)
+
+	expenses, err := model.Query[models.SalonExpense]().
+		WhereBetween("expense_date", from, to).
+		OrderByDesc("expense_date").
+		Get(ctx)
+	if err != nil {
+		return report, err
+	}
+	expenseTotals := map[string]*SalonReportLine{}
+	for _, expense := range expenses {
+		report.OperatingExpenses = report.OperatingExpenses.Add(expense.Amount)
+		tally(expenseTotals, expense.Category, expense.Amount)
+		if expense.Method == models.SalonCash {
+			report.CashOut = report.CashOut.Add(expense.Amount)
+		} else {
+			report.BankOut = report.BankOut.Add(expense.Amount)
+		}
+	}
+
+	payouts, err := model.Query[models.SalonPayout]().
+		WhereBetween("payout_date", from, to).
+		With("stylist").
+		Get(ctx)
+	if err != nil {
+		return report, err
+	}
+	for _, payout := range payouts {
+		report.StylistPayouts = report.StylistPayouts.Add(payout.Amount)
+		if payout.Method == models.SalonCash {
+			report.CashOut = report.CashOut.Add(payout.Amount)
+		} else {
+			report.BankOut = report.BankOut.Add(payout.Amount)
+		}
+	}
+
+	report.DiscountsByReason = sortedLines(discounts, nil)
+	report.ExpensesByCategory = sortedLines(expenseTotals, models.SalonExpenseLabels)
+	report.CommissionsByStylist = sortedLines(commissions, nil)
+	report.Sources = sortedLines(sources, nil)
+	report.Campaigns = sortedLines(campaigns, nil)
+
+	report.NetProfit = models.Bolivianos(report.NetSales.Sub(report.OperatingExpenses).Sub(report.CommissionsGenerated))
+
+	report.GrossSales = models.Bolivianos(report.GrossSales)
+	report.TotalDiscounts = models.Bolivianos(report.TotalDiscounts)
+	report.NetSales = models.Bolivianos(report.NetSales)
+	report.CashIn = models.Bolivianos(report.CashIn)
+	report.QRIn = models.Bolivianos(report.QRIn)
+	report.TransferIn = models.Bolivianos(report.TransferIn)
+	report.CardIn = models.Bolivianos(report.CardIn)
+	report.BankIn = models.Bolivianos(report.BankIn)
+	report.OperatingExpenses = models.Bolivianos(report.OperatingExpenses)
+	report.StylistPayouts = models.Bolivianos(report.StylistPayouts)
+	report.CashOut = models.Bolivianos(report.CashOut)
+	report.BankOut = models.Bolivianos(report.BankOut)
+	report.CommissionsGenerated = models.Bolivianos(report.CommissionsGenerated)
+
+	return report, nil
+}
+
+// SalonCashCount es el arqueo: con cuánto abrió la caja y cuánto contó al
+// cerrar.
+type SalonCashCount struct {
+	Day         string
+	OpeningCash numeric.Decimal
+	CountedCash numeric.Decimal
+	Notes       *string
+	ClosedBy    *models.User
+}
+
+// CloseSalonDay cuenta la caja del día y congela su contabilidad. Cerrar dos
+// veces el mismo día rehace el cierre: la dueña que contó mal lo corrige y
+// vuelve a cerrar.
+func CloseSalonDay(ctx context.Context, count SalonCashCount) (models.SalonCashClosure, error) {
+	if !models.IsSalonDate(count.Day) {
+		return models.SalonCashClosure{}, rules.Fail("closure_date", "Escribe el día que estás cerrando.")
+	}
+
+	report, err := SalonFinanceReport(ctx, count.Day, count.Day)
+	if err != nil {
+		return models.SalonCashClosure{}, err
+	}
+
+	opening := models.Bolivianos(count.OpeningCash)
+	if opening.Sign() < 0 {
+		return models.SalonCashClosure{}, rules.Fail("opening_cash", "El fondo inicial no puede ser negativo.")
+	}
+	counted := models.Bolivianos(count.CountedCash)
+	if counted.Sign() < 0 {
+		return models.SalonCashClosure{}, rules.Fail("counted_cash", "Lo contado no puede ser negativo.")
+	}
+
+	// Lo que la caja debía tener: el fondo, más lo que entró en efectivo, menos
+	// lo que salió del cajón.
+	expected := models.Bolivianos(opening.Add(report.CashIn).Sub(report.CashOut))
+
+	now := date.Now(ctx)
+	closure := models.SalonCashClosure{
+		ClosureDate:          count.Day,
+		OpeningCash:          opening,
+		ExpectedCash:         expected,
+		CountedCash:          counted,
+		CashDifference:       models.Bolivianos(counted.Sub(expected)),
+		GrossSales:           report.GrossSales,
+		TotalDiscounts:       report.TotalDiscounts,
+		NetSales:             report.NetSales,
+		CashIn:               report.CashIn,
+		BankIn:               report.BankIn,
+		CashOut:              report.CashOut,
+		BankOut:              report.BankOut,
+		CommissionsGenerated: report.CommissionsGenerated,
+		NetProfit:            report.NetProfit,
+		Notes:                trimOptional(count.Notes),
+		ClosedAt:             &now,
+	}
+	if count.ClosedBy != nil {
+		closure.ClosedByID = &count.ClosedBy.ID
+	}
+
+	err = db.Transaction(ctx, func(ctx context.Context) error {
+		_, err := model.Query[models.SalonCashClosure]().
+			WhereEq("closure_date", count.Day).
+			Delete(ctx)
+		if err != nil {
+			return err
+		}
+
+		return model.Create(ctx, &closure)
+	})
+	if err != nil {
+		return models.SalonCashClosure{}, err
+	}
+
+	return closure, nil
+}
+
+// tally suma un monto a su línea del desglose, creándola si es la primera vez.
+func tally(lines map[string]*SalonReportLine, label string, amount numeric.Decimal) {
+	line, ok := lines[label]
+	if !ok {
+		line = &SalonReportLine{Label: label}
+		lines[label] = line
+	}
+
+	line.Count++
+	line.Amount = line.Amount.Add(amount)
+}
+
+// sortedLines deja el desglose listo para la pantalla: montos redondeados y
+// ordenados de mayor a menor.
+func sortedLines(lines map[string]*SalonReportLine, labels map[string]string) []SalonReportLine {
+	out := make([]SalonReportLine, 0, len(lines))
+	for label, line := range lines {
+		if name, ok := labels[label]; ok {
+			line.Label = name
+		}
+		line.Amount = models.Bolivianos(line.Amount)
+		out = append(out, *line)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Amount.Cmp(out[j].Amount) != 0 {
+			return out[i].Amount.Cmp(out[j].Amount) > 0
+		}
+
+		return out[i].Label < out[j].Label
+	})
+
+	return out
+}

@@ -95,6 +95,33 @@ el Worker exista deja el nombre resolviendo a nada.
 La misma zona tiene cuatro registros más que no sirven ninguna página y que son
 los que hacen que el correo llegue: están en [El correo](#el-correo).
 
+## La llave
+
+Todo lo que sigue entra por ssh, y los scripts llaman a `ssh` y a `rsync` sin
+`-i`. La llave tiene que estar en `~/.ssh/config` —o cargada en el agente—, o el
+despliegue se corta en el primer paso con un `Permission denied (publickey)` que
+no dice cuál falta.
+
+La llave de la instancia es **`~/.ssh/ssh-tienda.pem`**, la que Lightsail deja
+descargar al crearla; `~/.ssh/id_rsa` no tiene nada que ver y es la que ssh
+prueba sola si no hay config. En una máquina nueva:
+
+```sh
+chmod 400 ~/.ssh/ssh-tienda.pem
+cat >> ~/.ssh/config <<'FIN'
+Host 18.191.112.167 hilo
+	HostName 18.191.112.167
+	User ubuntu
+	IdentityFile ~/.ssh/ssh-tienda.pem
+	IdentitiesOnly yes
+FIN
+chmod 600 ~/.ssh/config
+```
+
+Con eso `ssh hilo` entra, y los `ubuntu@TU_IP` de abajo funcionan tal cual.
+`IdentitiesOnly yes` evita que ssh ofrezca primero las demás llaves del agente y
+el servidor corte la conexión por intentos de más.
+
 ## Preparar el servidor
 
 Una sola vez:

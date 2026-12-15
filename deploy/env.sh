@@ -26,6 +26,8 @@ fi
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$root"
 
+source "$root/deploy/ssh.sh"
+
 local_env=.env.produccion
 if [[ ! -f $local_env ]]; then
 	echo "No existe $local_env. Es la copia local de /srv/hilo/.env." >&2
@@ -47,8 +49,16 @@ fi
 echo "==> Comparando con el servidor"
 remote_env="$(mktemp)"
 trap 'rm -f "$remote_env"' EXIT
-if ! ssh "$target" 'sudo cat /srv/hilo/.env 2>/dev/null' >"$remote_env"; then
-	echo "No se pudo leer /srv/hilo/.env." >&2
+status=0
+run_ssh "$target" 'sudo cat /srv/hilo/.env 2>/dev/null' >"$remote_env" || status=$?
+if ((status != 0)); then
+	# 255 es con lo que ssh avisa de sus propios fallos —no entró—, y cualquier
+	# otro código viene del comando de allá, que sí entró y no pudo leer.
+	if ((status == 255)); then
+		ssh_failed "$target"
+	else
+		echo "No se pudo leer /srv/hilo/.env." >&2
+	fi
 	exit 1
 fi
 
@@ -91,17 +101,17 @@ fi
 
 echo "==> Subiendo"
 # umask 077 para que el archivo no pase ni un instante legible por toda la caja.
-ssh "$target" 'umask 077 && cat > /tmp/hilo.env' <"$local_env"
+run_ssh "$target" 'umask 077 && cat > /tmp/hilo.env' <"$local_env"
 
 echo "==> Instalando y reiniciando"
-ssh "$target" 'sudo bash -euo pipefail -s' <<'REMOTE'
+run_ssh "$target" 'sudo bash -euo pipefail -s' <<'REMOTE'
 install -o hilo -g hilo -m 600 /tmp/hilo.env /srv/hilo/.env
 rm -f /tmp/hilo.env
 systemctl restart hilo-api hilo-worker hilo-scheduler
 REMOTE
 
 echo "==> Comprobando"
-ssh "$target" 'systemctl is-active hilo-api hilo-worker hilo-scheduler'
+run_ssh "$target" 'systemctl is-active hilo-api hilo-worker hilo-scheduler'
 if url="$(value APP_URL)" && [[ -n $url ]]; then
 	curl -fsS -o /dev/null -w "    $url/up -> %{http_code}\n" "$url/up"
 fi

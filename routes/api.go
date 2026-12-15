@@ -27,6 +27,9 @@ import (
 	"app/handlers/productpacks"
 	"app/handlers/qrpayments"
 	"app/handlers/registrations"
+	"app/handlers/salonbookings"
+	"app/handlers/salonbookingvouchers"
+	"app/handlers/salonpublic"
 	"app/handlers/vouchers"
 	"app/orderaccess"
 )
@@ -50,6 +53,19 @@ func API(route *routing.Router, cfg *config.Config) {
 		Middleware(middleware.ThrottlePerMinute(15).WithBucket("perfume-agreements"))
 	route.Post("/perfumes/orders", perfumecheckout.Store).
 		Middleware(middleware.ThrottlePerMinute(10).WithLimits(rate.PerHour(30)).WithBucket("perfume-orders"))
+
+	// Salón de belleza: el enlace que el salón pone en su bio de TikTok y
+	// Facebook. Se reserva sin cuenta ni contraseña, así que cada puerta lleva su
+	// límite por cliente.
+	route.Get("/salon/config", salonpublic.Config)
+	route.Get("/salon/availability", salonpublic.Availability).
+		Middleware(middleware.ThrottlePerMinute(30).WithBucket("salon-availability"))
+	route.Post("/salon/appointments", salonbookings.Store).
+		Middleware(middleware.ThrottlePerMinute(5).WithLimits(rate.PerHour(20)).WithBucket("salon-bookings"))
+	route.Get("/salon/appointments/{code}", salonbookings.Show).
+		Middleware(middleware.ThrottlePerMinute(15).WithBucket("salon-appointments"))
+	route.Post("/salon/appointments/{code}/voucher", salonbookingvouchers.Store).
+		Middleware(middleware.ThrottlePerMinute(5).WithBucket("salon-vouchers"))
 
 	// A dónde puede pagar un cliente por su cuenta. Son datos públicos: un QR
 	// simple y el número de una cuenta no prueban nada por sí solos.

@@ -1,0 +1,218 @@
+// Package salonappointments es la agenda del salón desde el panel: el día de
+// trabajo, la carga rápida de una cita del mostrador y las acciones de un toque
+// (confirmar, cancelar, anotar que no llegó).
+package salonappointments
+
+import (
+	"go.laravel.com/inertia"
+	"go.laravel.com/model"
+	"go.laravel.com/validation"
+	"go.laravel.com/validation/rule"
+	"go.laravel.com/web"
+
+	"app/actions"
+	"app/models"
+	"app/rules"
+	"app/services"
+)
+
+// Filters es el día que la agenda muestra y la estilista por la que filtra.
+type Filters struct {
+	Date      string `json:"date"`
+	StylistID int64  `json:"stylist_id"`
+}
+
+func (f *Filters) Rules() validation.Rules {
+	return validation.For(f,
+		rule.Field(&f.Date, rule.Max(10)),
+	)
+}
+
+func Index(r *web.Request) *web.Response {
+	filters, err := r.Query[Filters]()
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	day := filters.Date
+	if !models.IsSalonDate(day) {
+		day = models.SalonToday(r)
+	}
+
+	query := model.Query[models.SalonAppointment]().
+		WhereEq("appointment_date", day).
+		With("stylist", "items", "client").
+		OrderBy("start_min")
+	if filters.StylistID > 0 {
+		query = query.WhereEq("stylist_id", filters.StylistID)
+	}
+
+	appointments, err := query.Get(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	stylists, err := model.Query[models.SalonStylist]().WhereEq("active", true).OrderBy("name").Get(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	salonServices, err := model.Query[models.SalonService]().
+		WhereEq("active", true).
+		OrderBy("sort_order").
+		OrderBy("name").
+		Get(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	settings, err := models.LoadSalonSettings(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	return inertia.Render("Salon/Agenda/Index", inertia.Props{
+		"date":         day,
+		"stylistId":    filters.StylistID,
+		"appointments": appointments,
+		"stylists":     stylists,
+		"services":     salonServices,
+		"settings":     settings,
+		"sources":      models.SalonSources,
+		"storefront":   services.From(r).StorefrontURL,
+	})
+}
+
+// ManualBooking es la cita que el salón carga a mano: la que llegó por WhatsApp
+// o la clienta que entró sin aviso.
+type ManualBooking struct {
+	Services  []int64 `json:"services"`
+	StylistID int64   `json:"stylist_id"`
+	Date      string  `json:"date"`
+	Start     string  `json:"start"`
+	Name      string  `json:"name"`
+	Phone     string  `json:"phone"`
+	Source    string  `json:"source"`
+	Notes     *string `json:"notes"`
+}
+
+func (f *ManualBooking) Rules() validation.Rules {
+	return validation.For(f,
+		rule.Field(&f.Services, rules.Required).Label("los servicios"),
+		rule.Field(&f.StylistID, rules.Required, model.Exists[models.SalonStylist]()).Label("la estilista"),
+		rule.Field(&f.Date, rules.Required, rules.MaxChars(10)).Label("el día"),
+		rule.Field(&f.Start, rules.Required, rules.MaxChars(5)).Label("la hora"),
+		rule.Field(&f.Name, rules.Required, rules.MaxChars(150)).Label("el nombre de la clienta"),
+		rule.Field(&f.Phone, rules.Required, rules.Phone).Label("el WhatsApp"),
+		rule.Field(&f.Source, rules.Required, rules.OneOf(models.SalonSources...)).Label("el origen"),
+		rule.Field(&f.Notes, rules.MaxChars(400)).Label("la nota"),
+	)
+}
+
+func Store(r *web.Request) *web.Response {
+	form, err := r.Validate[ManualBooking]()
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	start, ok := models.SalonMinutes(form.Start)
+	if !ok {
+		return web.Invalid("start", "Escribe la hora de la cita, como 09:30.")
+	}
+
+	appointment, _, err := actions.BookSalonAppointment(r, actions.SalonBooking{
+		ServiceIDs: form.Services,
+		StylistID:  form.StylistID,
+		Date:       form.Date,
+		StartMin:   start,
+		Name:       form.Name,
+		Phone:      form.Phone,
+		Source:     form.Source,
+		Notes:      form.Notes,
+		Manual:     true,
+	})
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	inertia.Flash(r, "toast", "Cita "+appointment.Code+" agendada.")
+
+	return web.Redirect("/salon/agenda?date=" + appointment.AppointmentDate)
+}
+
+func Show(r *web.Request) *web.Response {
+	appointment, err := model.Query[models.SalonAppointment]().
+		With("stylist", "client", "items.stylist", "items.service", "payments").
+		FromRoute(r, "appointment")
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	stylists, err := model.Query[models.SalonStylist]().WhereEq("active", true).OrderBy("name").Get(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	salonServices, err := model.Query[models.SalonService]().
+		WhereEq("active", true).
+		OrderBy("sort_order").
+		OrderBy("name").
+		Get(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	settings, err := models.LoadSalonSettings(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	return inertia.Render("Salon/Appointments/Show", inertia.Props{
+		"appointment":     appointment,
+		"stylists":        stylists,
+		"services":        salonServices,
+		"settings":        settings,
+		"discountReasons": models.SalonDiscountReasons,
+		"methods":         models.SalonPaymentMethods,
+	})
+}
+
+// StatusChange es la acción de un toque que la agenda aplica a una cita.
+type StatusChange struct {
+	Status string `json:"status"`
+}
+
+func (f *StatusChange) Rules() validation.Rules {
+	return validation.For(f,
+		rule.Field(&f.Status, rules.Required, rules.OneOf("confirmed", "no_show", "cancelled")).Label("el estado"),
+	)
+}
+
+func Update(r *web.Request) *web.Response {
+	appointment, err := model.FromRoute[models.SalonAppointment](r, "appointment")
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	form, err := r.Validate[StatusChange]()
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	var message string
+	switch models.SalonAppointmentStatus(form.Status) {
+	case models.SalonConfirmed:
+		err, message = actions.ConfirmSalonAppointment(r, &appointment), "Cita confirmada."
+	case models.SalonNoShow:
+		err, message = actions.MarkSalonNoShow(r, &appointment), "Anotado: la clienta no llegó."
+	case models.SalonCancelled:
+		err, message = actions.CancelSalonAppointment(r, &appointment), "Cita cancelada y horario liberado."
+	}
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	inertia.Flash(r, "toast", message)
+
+	return web.Back()
+}
