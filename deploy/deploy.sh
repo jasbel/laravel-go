@@ -28,6 +28,7 @@ cd "$root"
 source "$root/deploy/ssh.sh"
 
 echo "==> Arquitectura del servidor"
+wait_for_server "$target" || exit 1
 # Compilar para la arquitectura equivocada da un "cannot execute binary file"
 # después de haber subido 56 MB, así que se pregunta antes.
 #

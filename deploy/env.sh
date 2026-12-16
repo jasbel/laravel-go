@@ -47,6 +47,7 @@ if [[ $(value APP_ENV) != production ]]; then
 fi
 
 echo "==> Comparando con el servidor"
+wait_for_server "$target" || exit 1
 remote_env="$(mktemp)"
 trap 'rm -f "$remote_env"' EXIT
 status=0

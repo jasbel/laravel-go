@@ -14,6 +14,28 @@ run_ssh() {
 # Lo mismo para rsync, que recibe el transporte como una sola cadena.
 rsh="ssh ${ssh_opts[*]}"
 
+# Al despertar el Mac o cambiar de wifi, macOS pasa unos segundos sin ruta y
+# ssh falla al instante con «Network is unreachable», que no es la llave. Se
+# espera a que el puerto 22 conteste antes del primer ssh, y si nunca contesta
+# se dice que es la red y no se muestra la pista de la llave.
+wait_for_server() {
+	local host=${1#*@} intento
+	for intento in {1..15}; do
+		nc -z -G 3 "$host" 22 2>/dev/null && return 0
+		((intento == 1)) && echo "    Esperando a que la red llegue a $host..." >&2
+		sleep 2
+	done
+	cat >&2 <<-FIN
+
+		No hay red hasta $host:22 después de ~1 minuto. No es la llave.
+
+		  - ¿Hay internet? Prueba: curl -sI https://google.com
+		  - ¿VPN o wifi de hotel/universidad bloqueando el puerto 22?
+		  - ¿El servidor está encendido y con el puerto 22 abierto en Lightsail?
+	FIN
+	return 1
+}
+
 # El «Permission denied (publickey)» pelado no dice cuál es la llave ni dónde se
 # configura, y es lo primero que falla en una máquina nueva.
 ssh_failed() {

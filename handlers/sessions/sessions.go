@@ -59,6 +59,12 @@ func Store(r *web.Request) *web.Response {
 
 	_ = rate.Clear(r, key)
 
+	// Las cuentas de clientes son de la vitrina: si iniciaran sesión aquí
+	// quedarían atrapadas en una pantalla de permiso denegado.
+	if !user.IsAdmin {
+		return web.Invalid("email", "Esta cuenta es de cliente y no tiene acceso al panel.")
+	}
+
 	// The session itself lasts five days and renews on every request, so no
 	// "remember me" cookie, which would keep the phone signed in for a year...
 	if err := auth.Login(r, user, false); err != nil {

@@ -80,7 +80,10 @@ func Web(route *routing.Router, cfg *config.Config) {
 
 	staff := route.Middleware(auth.Authenticate{}, backoffice.Admin{}).Limits(web.Limits{Uploads: 25 << 20})
 
-	staff.Post("/logout", sessions.Destroy).Name("logout")
+	// Fuera del grupo de administradores: quien quedó con una sesión sin
+	// permiso para el panel tiene que poder salir y entrar con otra cuenta.
+	route.Middleware(auth.Authenticate{}).Post("/logout", sessions.Destroy).Name("logout")
+
 	staff.Get("/", dashboard.Show).Name("dashboard")
 
 	// La tienda principal es la ropa y los juguetes: comparten productos,

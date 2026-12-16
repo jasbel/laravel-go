@@ -1,4 +1,4 @@
-import { Head } from '@inertiajs/react';
+import { Form, Head } from '@inertiajs/react';
 
 export default function Error({ error }: { error: { status: number; message: string } }) {
     const reasons: Record<number, string> = {
@@ -23,6 +23,16 @@ export default function Error({ error }: { error: { status: number; message: str
                 >
                     Ir al panel
                 </a>
+                {error.status === 403 && (
+                    <Form action="/logout" method="post" className="mt-3">
+                        <button
+                            type="submit"
+                            className="text-sm font-semibold text-thread-dark underline decoration-thread/50 underline-offset-4"
+                        >
+                            Cerrar sesión y entrar con otra cuenta
+                        </button>
+                    </Form>
+                )}
             </main>
         </div>
     );
