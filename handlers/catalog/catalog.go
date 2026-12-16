@@ -57,9 +57,15 @@ func Index(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
+	// Sin sección, el escaparate reúne la ropa con la perfumería: quien entra a
+	// «Todo» o busca «Yanbal» lo encuentra junto a lo demás. Las categorías que
+	// se listan siguen siendo las de la ropa: la perfumería se filtra en su
+	// propia página.
 	catScope := models.ApparelCategories
-	prodScope := models.Apparel
+	prodScope := models.Showcase
 	switch models.StoreSection(filters.Section) {
+	case models.SectionApparel:
+		prodScope = models.Apparel
 	case models.SectionToys:
 		catScope = models.ToyCategories
 		prodScope = models.Toys
@@ -98,8 +104,9 @@ func Index(r *web.Request) *web.Response {
 
 	if filters.Query != "" {
 		pattern := "%" + filters.Query + "%"
+		// La marca también busca: es como se pide un perfume («Yanbal», «Ohm»).
 		products = products.WhereGroup(func(q *model.Builder[models.Product]) *model.Builder[models.Product] {
-			return q.WhereLike("name", pattern, false).OrWhereLike("description", pattern, false)
+			return q.WhereLike("name", pattern, false).OrWhereLike("description", pattern, false).OrWhereLike("brand", pattern, false)
 		})
 	}
 

@@ -47,14 +47,18 @@ type ProductCard struct {
 	ID        int64               `json:"id"`
 	Section   models.StoreSection `json:"section"`
 	Condition *string             `json:"condition,omitempty"`
+	Brand     *string             `json:"brand,omitempty"`
 	Slug      string              `json:"slug"`
 	Name      string              `json:"name"`
-	Price     numeric.Decimal     `json:"price"`
-	Image     *string             `json:"image"`
-	Category  Category            `json:"category"`
-	InStock   bool                `json:"in_stock"`
-	OnOrder   bool                `json:"on_order"`
-	Sizes     []string            `json:"sizes"`
+	// CatalogPrice es el precio de referencia que se muestra tachado. Solo
+	// viaja cuando es mayor al que se ofrece.
+	CatalogPrice *numeric.Decimal `json:"catalog_price,omitempty"`
+	Price        numeric.Decimal  `json:"price"`
+	Image        *string          `json:"image"`
+	Category     Category         `json:"category"`
+	InStock      bool             `json:"in_stock"`
+	OnOrder      bool             `json:"on_order"`
+	Sizes        []string         `json:"sizes"`
 }
 
 // Pack es una de las formas de comprar al por mayor, con el precio que paga el
@@ -85,6 +89,7 @@ func NewProductCard(ctx context.Context, product models.Product) ProductCard {
 		ID:        product.ID,
 		Section:   section,
 		Condition: product.Condition,
+		Brand:     product.Brand,
 		Slug:      product.Slug,
 		Name:      product.Name,
 		Price:     money(product.Price),
@@ -92,6 +97,10 @@ func NewProductCard(ctx context.Context, product models.Product) ProductCard {
 		InStock:   product.Stock() > 0,
 		OnOrder:   product.OnOrder,
 		Sizes:     product.VisibleSizes(),
+	}
+	if product.CatalogPrice != nil && product.CatalogPrice.Cmp(product.Price) > 0 {
+		reference := money(*product.CatalogPrice)
+		card.CatalogPrice = &reference
 	}
 	if product.Category != nil {
 		card.Category = NewCategory(*product.Category)

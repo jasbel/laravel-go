@@ -381,34 +381,34 @@ Reutilizar los componentes UI existentes (`@/components/ui`: `PageHeader`, `Card
 Cada bloque debe quedar compilando, con pruebas automatizadas en `tests/feature/` y sin romper nada existente.
 
 ### Bloque 1 — Base de datos, acceso por alcance, servicios, estilistas y disponibilidad
-- [ ] Agregar `SectionSalon` / `AdminScopeSalon` en `models/section.go`, `models/user.go`, `handlers/dashboard/dashboard.go`, `AppLayout.tsx`.
-- [ ] Agregar `SalonSettings` en `models/setting.go`.
-- [ ] Crear migraciones de todas las tablas `salon_*` y registrarlas en `database/migrations/migrations.go`.
-- [ ] Crear modelos en `models/salon*.go`.
-- [ ] Implementar `actions/salon_availability.go` (horarios, descansos, bloqueos, citas, balanceo de estilista).
-- [ ] Handlers + páginas Inertia para `Settings`, `Services` y `Stylists` (con horarios semanales y bloqueos).
-- [ ] Tests: `tests/feature/salon_availability_test.go` y pruebas de permisos por `admin_scope`.
+- [x] Agregar `SectionSalon` / `AdminScopeSalon` en `models/section.go`, `models/user.go`, `handlers/dashboard/dashboard.go`, `AppLayout.tsx`.
+- [x] Agregar `SalonSettings` en `models/setting.go`.
+- [x] Crear migraciones de todas las tablas `salon_*` y registrarlas en `database/migrations/migrations.go`.
+- [x] Crear modelos en `models/salon*.go`.
+- [x] Implementar `actions/salon_availability.go` (horarios, descansos, bloqueos, citas, balanceo de estilista).
+- [x] Handlers + páginas Inertia para `Settings`, `Services` y `Stylists` (con horarios semanales y bloqueos).
+- [x] Tests: `tests/feature/salon_availability_test.go` y pruebas de permisos por `admin_scope`.
 
 ### Bloque 2 — Reservas públicas (TikTok/FB) y Agenda diaria
-- [ ] Implementar `actions/salon_appointments.go` (reserva pública transaccional, reserva manual, comprobante de seña, verificación/rechazo, `ExpireSalonDeposits`).
-- [ ] Registrar `ExpireSalonDeposits` en `commands/schedule.go`.
-- [ ] Endpoints públicos `/api/salon/*` con rate limit y token secreto.
-- [ ] Vitrina Astro: `layouts/Salon.astro`, `/salon` (`SalonBooking.tsx`) y `/salon/cita/[code]` (`SalonAppointment.tsx`) con captura UTM.
-- [ ] Backoffice: `Agenda/Index.tsx` (carga manual rápida + recordatorio WhatsApp) y verificación de señas.
-- [ ] Tests: `tests/feature/salon_booking_test.go` (incluye doble reserva concurrente, vencimiento de seña, atribución TikTok/FB).
+- [x] Implementar `actions/salon_appointments.go` (reserva pública transaccional, reserva manual, comprobante de seña, verificación/rechazo, `ExpireSalonDeposits`).
+- [x] Registrar `ExpireSalonDeposits` en `commands/schedule.go`.
+- [x] Endpoints públicos `/api/salon/*` con rate limit y token secreto.
+- [x] Vitrina Astro: `layouts/Salon.astro`, `/salon` (`SalonBooking.tsx`) y `/salon/cita/[code]` (`SalonAppointment.tsx`) con captura UTM.
+- [x] Backoffice: `Agenda/Index.tsx` (carga manual rápida + recordatorio WhatsApp) y verificación de señas.
+- [x] Tests: `tests/feature/salon_booking_test.go` (incluye doble reserva concurrente, vencimiento de seña, atribución TikTok/FB).
 
 ### Bloque 3 — Cobro en mostrador, descuentos auditados y comisiones de estilistas
-- [ ] Implementar `actions/salon_checkout.go` y `actions/salon_commissions.go`.
-- [ ] Handlers `saloncheckouts` y `saloncommissions`.
-- [ ] Pantallas `Appointments/Show.tsx` (checkout con servicios extra, descuentos con motivo, pagos mixtos, vista de comisiones) y `Commissions/Index.tsx` (saldos y liquidaciones/adelantos).
-- [ ] Tests: `tests/feature/salon_checkout_test.go` (comisión sobre neto vs bruto, pagos mixtos, reasignación de estilista por ítem, liquidaciones y adelantos).
+- [x] Implementar `actions/salon_checkout.go` y `actions/salon_commissions.go`.
+- [x] Handlers `saloncheckouts` y `saloncommissions`.
+- [x] Pantallas `Appointments/Show.tsx` (checkout con servicios extra, descuentos con motivo, pagos mixtos, vista de comisiones) y `Commissions/Index.tsx` (saldos y liquidaciones/adelantos).
+- [x] Tests: `tests/feature/salon_checkout_test.go` (comisión sobre neto vs bruto, pagos mixtos, reasignación de estilista por ítem, liquidaciones y adelantos).
 
 ### Bloque 4 — Egresos, balance contable, arqueo diario, clientas y seeder demo
-- [ ] Implementar `actions/salon_finance.go` (balance por rango, arqueo de caja, cierre diario, rendimiento por origen/campaña).
-- [ ] Handlers `salonexpenses`, `salonbalance`, `salonclients`, `salondashboard`.
-- [ ] Pantallas `Expenses/Index.tsx`, `Balance/Index.tsx` (con copia de resumen WhatsApp), `Clients/Index.tsx`, `Clients/Show.tsx` y `Dashboard.tsx`.
-- [ ] Seeder demo de salón (3 estilistas, 8 servicios, horarios, citas de ejemplo, gastos y cierre) para demostración comercial.
-- [ ] Tests: `tests/feature/salon_finance_test.go` (arqueo exacto efectivo vs banco, descuentos, egresos, utilidad neta y cierre).
+- [x] Implementar `actions/salon_finance.go` (balance por rango, arqueo de caja, cierre diario, rendimiento por origen/campaña).
+- [x] Handlers `salonexpenses`, `salonbalance`, `salonclients`, `salondashboard`.
+- [x] Pantallas `Expenses/Index.tsx`, `Balance/Index.tsx` (con copia de resumen WhatsApp), `Clients/Index.tsx`, `Clients/Show.tsx` y `Dashboard.tsx`.
+- [x] Seeder demo de salón (3 estilistas, 8 servicios, horarios, citas de ejemplo, gastos y cierre) para demostración comercial.
+- [x] Tests: `tests/feature/salon_finance_test.go` (arqueo exacto efectivo vs banco, descuentos, egresos, utilidad neta y cierre).
 
 ### Verificación obligatoria al cerrar cada bloque
 ```bash

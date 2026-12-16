@@ -266,11 +266,19 @@ app user:create -name=Asbel -email=tu@correo.com -password-file=/ruta/al/archivo
 La contraseña va en un archivo y no en una bandera porque los argumentos de un
 proceso los lee cualquiera con un `ps`. Bórralo después (`shred -u`).
 
-Lo único que vale sembrar en producción son las fichas de la pantalla de captura;
-el catálogo y el `admin` son datos de demo:
+Las cuentas de una sola sección se crean igual, añadiendo el alcance:
+`-scope=perfumes` para perfumería y `-scope=bazar` para Bazar USA. Con `bazar` se
+administran solo los productos, las categorías y el catálogo de esa sección;
+pedidos, pagos, deudas y ajustes siguen siendo pantallas compartidas de toda la
+tienda. Las contraseñas de producción se definen en el servidor y no se guardan en
+el repositorio.
+
+En producción valen sembrar las fichas de la pantalla de captura y las categorías
+iniciales de Bazar USA; el catálogo y el `admin` son datos de demo:
 
 ```sh
 sudo -u hilo env -C /srv/hilo /srv/hilo/app db:seed presets --force
+sudo -u hilo env -C /srv/hilo /srv/hilo/app db:seed bazar --force
 ```
 
 ### La vitrina

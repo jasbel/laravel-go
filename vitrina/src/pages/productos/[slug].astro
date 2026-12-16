@@ -3,7 +3,7 @@ import Base from '../../layouts/Base.astro';
 import ProductCard from '../../components/ProductCard.astro';
 import AddToCart from '../../components/react/AddToCart';
 import ProductGallery from '../../components/react/ProductGallery';
-import { api } from '../../lib/api';
+import { api, publishedPerfumeSlug } from '../../lib/api';
 import { ApiError } from '../../lib/errors';
 import { money, productPath } from '../../lib/format';
 import type { Catalog, Product } from '../../lib/types';
@@ -13,9 +13,18 @@ let product: Product;
 let catalog: Catalog;
 
 try {
-    [product, catalog] = await Promise.all([api<Product>(`/api/catalog/${encodeURIComponent(slug)}`), api<Catalog>('/api/catalog')]);
+    [product, catalog] = await Promise.all([
+        api<Product>(`/api/catalog/${encodeURIComponent(slug)}`),
+        api<Catalog>('/api/catalog?section=apparel'),
+    ]);
 } catch (error) {
     const missing = error instanceof ApiError && error.status === 404;
+
+    // «Todo» muestra la perfumería junto a la ropa, así que un perfume puede
+    // llegar con esta dirección: se le devuelve a su propia página.
+    if (missing && (await publishedPerfumeSlug(slug))) {
+        return Astro.redirect(`/perfumes/${slug}`, 301);
+    }
 
     Astro.response.status = missing ? 404 : 502;
 

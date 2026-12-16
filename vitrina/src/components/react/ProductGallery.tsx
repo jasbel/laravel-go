@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { ChevronLeft, ChevronRight, Expand, X } from 'lucide-react';
 import { asset } from '../../lib/format';
 import { garment } from '../../lib/garment';
+import type { StoreSection } from '../../lib/types';
 
 type GalleryImage = { id: number; url: string };
 
@@ -11,10 +12,12 @@ type Props = {
     name: string;
     kind: string;
     images: GalleryImage[];
+    /** La sección decide qué se dibuja cuando el producto todavía no tiene fotos. */
+    section?: StoreSection;
 };
 
 /** Interactive product gallery with in-place thumbnails, swipe navigation, and a fullscreen lightbox. */
-export default function ProductGallery({ slug, name, kind, images }: Props) {
+export default function ProductGallery({ slug, name, kind, images, section }: Props) {
     const [index, setIndex] = useState(0);
     const [lightbox, setLightbox] = useState(false);
     const touchStartX = useRef<number | null>(null);
@@ -96,7 +99,7 @@ export default function ProductGallery({ slug, name, kind, images }: Props) {
             <div
                 className="aspect-[4/5] max-h-[50svh] overflow-hidden bg-linen sm:aspect-[3/4] sm:max-h-none [&>svg]:block [&>svg]:h-full [&>svg]:w-full"
                 style={{ viewTransitionName: `product-${slug}` }}
-                dangerouslySetInnerHTML={{ __html: garment(name, kind) }}
+                dangerouslySetInnerHTML={{ __html: garment(name, kind, true, section) }}
             />
         );
     }

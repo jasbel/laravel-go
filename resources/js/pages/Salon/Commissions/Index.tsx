@@ -93,10 +93,30 @@ const commissionColumns: Column<SalonCommissionRow>[] = [
             </span>
         ),
     },
-    { label: 'Servicios', slot: 'meta', cell: (row) => <span className="tabular-nums">{row.services}</span> },
-    { label: 'Vendido', slot: 'meta', cell: (row) => <span className="tabular-nums">{money(row.sold)}</span> },
-    { label: 'Comisión', slot: 'meta', cell: (row) => <span className="tabular-nums">{money(row.earned)}</span> },
-    { label: 'Pagado', slot: 'meta', cell: (row) => <span className="tabular-nums">{money(row.paid)}</span> },
+    {
+        label: 'Servicios',
+        slot: 'meta',
+        labelled: true,
+        cell: (row) => <span className="tabular-nums">{row.services}</span>,
+    },
+    {
+        label: 'Vendido',
+        slot: 'meta',
+        labelled: true,
+        cell: (row) => <span className="tabular-nums">{money(row.sold)}</span>,
+    },
+    {
+        label: 'Comisión',
+        slot: 'meta',
+        labelled: true,
+        cell: (row) => <span className="tabular-nums">{money(row.earned)}</span>,
+    },
+    {
+        label: 'Pagado',
+        slot: 'meta',
+        labelled: true,
+        cell: (row) => <span className="tabular-nums">{money(row.paid)}</span>,
+    },
     {
         label: 'Saldo',
         slot: 'amount',

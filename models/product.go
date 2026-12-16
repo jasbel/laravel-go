@@ -136,6 +136,13 @@ func Perfumes(q *model.Builder[Product]) *model.Builder[Product] {
 	return q.WhereEq("section", SectionPerfumes)
 }
 
+// Showcase es lo que comparte el escaparate de la tienda: la ropa junto a la
+// perfumería, para que «Todo» y el buscador encuentren a las dos. Cada
+// producto abre después en su propia página, con sus reglas de entrega y pago.
+func Showcase(q *model.Builder[Product]) *model.Builder[Product] {
+	return q.WhereIn("section", []any{SectionApparel, SectionPerfumes})
+}
+
 func (p *Product) IsToy() bool {
 	return p.Section == SectionToys
 }

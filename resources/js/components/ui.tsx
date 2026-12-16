@@ -210,6 +210,9 @@ export type Column<T> = {
     cell: (item: T) => ReactNode;
     /** Por defecto, un dato más debajo del título. */
     slot?: Slot;
+    /** Repite el rótulo en la tarjeta del celular, para la cifra que sin la
+        cabecera de la tabla no dice de qué es. */
+    labelled?: boolean;
     /** Clases de la celda en la tabla del escritorio. */
     className?: string;
 };
@@ -278,7 +281,10 @@ function ItemCard<T>({ item, columns }: { item: T; columns: Column<T>[] }) {
                     {metas.length > 0 && (
                         <div className="mt-1 space-y-1 text-sm text-ink-soft">
                             {metas.map((column, index) => (
-                                <div key={index}>{column.cell(item)}</div>
+                                <div key={index}>
+                                    {column.labelled && <span>{column.label}: </span>}
+                                    {column.cell(item)}
+                                </div>
                             ))}
                         </div>
                     )}

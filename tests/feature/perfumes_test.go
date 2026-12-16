@@ -68,19 +68,43 @@ func cochabambaPersonalOption(t *testing.T, client *laraveltest.Client) models.D
 	return options[0]
 }
 
-func TestPerfumesCatalogIsolatesSectionsAndHidesPrivatePrices(t *testing.T) {
+func TestPerfumesShareTheShowcaseButKeepTheirOwnCatalogAndPrivatePrices(t *testing.T) {
 	client := tests.New(t)
 
 	apparelCat := client.Create(factories.Category, func(c *models.Category) { c.Name = "Camisas" })
-	product(client, apparelCat, "90.00", 5, "4")
+	shirt, _ := product(client, apparelCat, "90.00", 5, "4")
 
 	perfumeCat := client.Create(factories.PerfumeCategory, func(c *models.Category) { c.Name = "Perfumes Mujer" })
 	perfume, _ := createPerfume(client, perfumeCat, "Ccori Rosé", "255.00", "165.00", "220.00", true, 4)
 
-	apparelResp := client.GetJSON("/api/catalog").AssertOK()
-	if strings.Contains(apparelResp.Body, "Ccori") {
-		t.Fatalf("apparel catalog leaked a perfume: %s", apparelResp.Body)
+	// «Todo» es un solo escaparate: la ropa y la perfumería conviven, y la
+	// tarjeta del perfume dice de qué sección es para que abra en su página.
+	showcase := client.GetJSON("/api/catalog").AssertOK().
+		AssertJSONCount("products", 2).
+		AssertJSONPath("products.0.slug", perfume.Slug).
+		AssertJSONPath("products.0.section", "perfumes").
+		AssertJSONPath("products.0.brand", "Yanbal").
+		AssertJSONPath("products.1.slug", shirt.Slug)
+	for _, secret := range []string{"cost_price", "min_price", "auto_approve_offers", "165.00", "220.00"} {
+		if strings.Contains(showcase.Body, secret) {
+			t.Fatalf("/api/catalog leaked private field or value %q: %s", secret, showcase.Body)
+		}
 	}
+
+	// El buscador encuentra un perfume por su nombre o por su marca.
+	client.GetJSON("/api/catalog?q=ccori").AssertOK().
+		AssertJSONCount("products", 1).
+		AssertJSONPath("products.0.slug", perfume.Slug)
+	client.GetJSON("/api/catalog?q=yanbal").AssertOK().
+		AssertJSONCount("products", 1).
+		AssertJSONPath("products.0.slug", perfume.Slug)
+
+	// La ropa sola se sigue pidiendo aparte: es lo que muestra la portada del
+	// taller y la lista de sus categorías.
+	client.GetJSON("/api/catalog?section=apparel").AssertOK().
+		AssertJSONCount("products", 1).
+		AssertJSONPath("products.0.slug", shirt.Slug).
+		AssertJSONPath("categories.0.name", "Camisas")
 
 	perfumesResp := client.GetJSON("/api/perfumes?brand=Yanbal&gender=mujer").AssertOK()
 	body := perfumesResp.Body
@@ -104,7 +128,7 @@ func TestPerfumesCatalogIsolatesSectionsAndHidesPrivatePrices(t *testing.T) {
 		}
 	}
 
-	// Un perfume no se abre en la ruta pública de ropa ni una camisa en la de perfumes.
+	// Un perfume no se abre por la ruta de la ropa: su ficha es la de perfumería.
 	client.GetJSON("/api/catalog/" + perfume.Slug).AssertNotFound()
 }
 

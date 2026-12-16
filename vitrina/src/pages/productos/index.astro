@@ -1,7 +1,7 @@
 ---
 import Base from '../../layouts/Base.astro';
 import ProductCard from '../../components/ProductCard.astro';
-import { api } from '../../lib/api';
+import { api, perfumeConfig } from '../../lib/api';
 import { ApiError } from '../../lib/errors';
 import { whatsappLink } from '../../lib/format';
 import type { Catalog } from '../../lib/types';
@@ -43,6 +43,11 @@ try {
 
 const title = catalog.category?.name ?? (query ? `Resultados para «${query}»` : 'Todos los productos');
 const hasFilters = Boolean(category || query || available || sort);
+// «Todo» reúne la ropa con la perfumería; cuando hay perfumes a la vista se
+// avisa que esos se entregan en persona y el resto se envía. Las ciudades son
+// las que la perfumería configura en el panel, no una lista fija.
+const showsPerfumes = catalog.products.some((product) => product.section === 'perfumes');
+const perfumeCities = showsPerfumes ? (await perfumeConfig()).allowed_cities : [];
 const help = whatsappLink(
     query
         ? `Hola, estoy buscando «${query}» en la tienda y no lo encontré. ¿Tienen algo parecido?`
@@ -94,6 +99,13 @@ const filterHref = (change: FilterChange) => {
         <span class="blob top-96 right-0 hidden h-40 w-64 md:block" style="--blob-from: var(--color-ochre); --blob-to: var(--color-moss)"></span>
         <p class="text-xs font-semibold tracking-wider text-ink-soft uppercase">Tienda</p>
         <h1 class="ctitle mt-1 font-display text-3xl font-extrabold tracking-tight sm:text-5xl md:text-6xl">{title}</h1>
+        {
+            perfumeCities.length > 0 && (
+                <p class="mt-2 max-w-2xl text-sm text-ink-soft">
+                    Los perfumes (Yanbal y otras marcas) se entregan en persona en {perfumeCities.join(', ')}; el resto de la tienda se envía a todo el país.
+                </p>
+            )
+        }
 
         <form action="/productos" method="get" role="search" data-catalog-filters class="mt-4 space-y-3 sm:mt-6 sm:space-y-4">
             {category && <input type="hidden" name="categoria" value={category} />}
@@ -118,7 +130,7 @@ const filterHref = (change: FilterChange) => {
                             type="search"
                             name="q"
                             value={query}
-                            placeholder="Buscar prendas…"
+                            placeholder="Prendas, perfumes…"
                             aria-label="Buscar en el catálogo"
                         />
                         {
@@ -172,6 +184,12 @@ const filterHref = (change: FilterChange) => {
                         </a>
                     ))
                 }
+                <a
+                    href="/perfumes"
+                    class="inline-flex min-h-11 shrink-0 items-center border border-thread/40 bg-thread/8 px-4 text-sm font-semibold text-thread-dark transition-colors hover:bg-thread/15"
+                >
+                    Perfumes
+                </a>
             </nav>
 
             <nav class="no-scrollbar flex items-center gap-2 overflow-x-auto sm:flex-wrap sm:overflow-visible" aria-label="Disponibilidad">
@@ -199,7 +217,7 @@ const filterHref = (change: FilterChange) => {
         {
             catalog.products.length === 0 ? (
                 <div class="mt-10 max-w-xl border border-ink/15 bg-paper p-6 sm:mt-14 sm:p-8">
-                    <p class="font-display text-2xl font-bold">No encontramos prendas{query ? ` con «${query}»` : ''}.</p>
+                    <p class="font-display text-2xl font-bold">No encontramos productos{query ? ` con «${query}»` : ''}.</p>
                     <p class="mt-2 text-ink-soft">Prueba quitando algún filtro, buscando otra palabra o pregúntanos directo por WhatsApp.</p>
                     <div class="mt-6 flex flex-wrap gap-3">
                         <a href="/productos" class="btn btn-secondary w-full sm:w-auto">

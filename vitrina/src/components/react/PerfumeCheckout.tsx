@@ -233,7 +233,7 @@ export default function PerfumeCheckout({ config: initialConfig, fixedAgreement 
     const summaryItems = appliedAgreement
         ? appliedAgreement.items.map((item, idx) => (
               <li key={idx} className="flex items-center gap-3 py-3">
-                  <Thumbnail image={asset(item.image)} name={item.product_name} kind="perfumes" className="aspect-[3/4] w-12 shrink-0" />
+                  <Thumbnail image={asset(item.image)} name={item.product_name} kind="perfumes" section="perfumes" className="aspect-[3/4] w-12 shrink-0" />
                   <div className="min-w-0 flex-1">
                       <p className="truncate font-semibold">{item.product_name}</p>
                       <p className="text-xs text-ink-soft">
@@ -247,7 +247,7 @@ export default function PerfumeCheckout({ config: initialConfig, fixedAgreement 
           ))
         : lines.map((line) => (
               <li key={line.variantId} className="flex items-center gap-3 py-3">
-                  <Thumbnail image={asset(line.image)} name={line.name} kind={line.kind} className="aspect-[3/4] w-12 shrink-0" />
+                  <Thumbnail image={asset(line.image)} name={line.name} kind={line.kind} section="perfumes" className="aspect-[3/4] w-12 shrink-0" />
                   <div className="min-w-0 flex-1">
                       <p className="truncate font-semibold">{line.name}</p>
                       <p className="text-xs text-ink-soft">

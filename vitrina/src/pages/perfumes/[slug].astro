@@ -5,8 +5,8 @@ import PerfumeBuyBox from '../../components/react/PerfumeBuyBox';
 import ProductGallery from '../../components/react/ProductGallery';
 import { api, perfumeConfig } from '../../lib/api';
 import { ApiError } from '../../lib/errors';
-import { money } from '../../lib/format';
-import type { Perfume, PerfumeCatalog } from '../../lib/types';
+import { money, productPath } from '../../lib/format';
+import type { Perfume, PerfumeCatalog, StoreSection } from '../../lib/types';
 
 const slug = Astro.params.slug ?? '';
 let product: Perfume;
@@ -21,6 +21,16 @@ try {
     ]);
 } catch (error) {
     const missing = error instanceof ApiError && error.status === 404;
+
+    // Una prenda, un juguete o un artículo de Bazar USA abiertos con la
+    // dirección de la perfumería vuelven a su propia página.
+    if (missing) {
+        const elsewhere = await api<{ section?: StoreSection }>(`/api/catalog/${encodeURIComponent(slug)}`).catch(() => null);
+        if (elsewhere) {
+            return Astro.redirect(productPath(slug, elsewhere.section), 301);
+        }
+    }
+
     Astro.response.status = missing ? 404 : 502;
     return Astro.rewrite(missing ? '/404' : '/503');
 }
@@ -61,6 +71,7 @@ const related = catalog.products.filter((item) => item.id !== product.id).slice(
                     slug={`perfume-${product.slug}`}
                     name={product.name}
                     kind="perfumes"
+                    section="perfumes"
                     images={product.images}
                 />
             </div>

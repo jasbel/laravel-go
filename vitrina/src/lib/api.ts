@@ -46,6 +46,21 @@ export async function deliveryOptions(): Promise<DeliveryOption[]> {
     }
 }
 
+/**
+ * Dice si un slug es el de un perfume publicado. «Todo» mezcla la ropa con la
+ * perfumería, así que un perfume puede llegar con la dirección de la ropa:
+ * desde aquí se sabe que su página es la de perfumería.
+ */
+export async function publishedPerfumeSlug(slug: string): Promise<boolean> {
+    try {
+        await api(`/api/perfumes/${encodeURIComponent(slug)}`);
+
+        return true;
+    } catch {
+        return false;
+    }
+}
+
 /** Configuración pública de perfumería: ciudades permitidas, entrega personal y WhatsApp. */
 export async function perfumeConfig(): Promise<PerfumeConfig> {
     try {

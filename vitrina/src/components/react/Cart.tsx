@@ -98,6 +98,7 @@ export default function Cart() {
                                             image={asset(line.image)}
                                             name={line.name}
                                             kind={line.kind}
+                                            section="perfumes"
                                             className="aspect-[3/4] w-24 shrink-0 self-start"
                                         />
                                         <div className="min-w-0 flex-1">

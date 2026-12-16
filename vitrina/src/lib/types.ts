@@ -17,6 +17,10 @@ export type ProductCard = {
     id: number;
     section?: StoreSection;
     condition?: ProductCondition | null;
+    /** La marca: viaja cuando el producto la tiene, y es lo que distingue a un perfume en «Todo». */
+    brand?: string | null;
+    /** Precio de referencia que se muestra tachado; solo llega cuando es mayor al precio ofrecido. */
+    catalog_price?: string | null;
     slug: string;
     name: string;
     price: string;

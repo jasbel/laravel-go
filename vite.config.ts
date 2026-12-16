@@ -6,14 +6,14 @@ import { defineConfig, lazyPlugins } from 'vite-plus';
 
 export default defineConfig({
     lint: {
-        ignorePatterns: ['public/**', 'bootstrap/ssr/**', 'storage/**', 'vitrina/**'],
+        ignorePatterns: ['public/**', 'bootstrap/ssr/**', 'storage/**', 'vitrina/**', '.claude/**'],
         options: { denyWarnings: true, typeAware: true, typeCheck: true },
     },
     fmt: {
         printWidth: 120,
         tabWidth: 4,
         singleQuote: true,
-        ignorePatterns: ['**/*.md', 'resources/views/**', 'vitrina/**'],
+        ignorePatterns: ['**/*.md', 'resources/views/**', 'vitrina/**', '.claude/**'],
     },
     plugins: lazyPlugins(() => [
         laravel({

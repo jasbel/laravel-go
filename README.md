@@ -66,7 +66,17 @@ npm run dev
 | Qué | Dónde |
 | --- | --- |
 | Vitrina | http://localhost:4321 |
-| Backoffice | http://localhost:8000 · `admin@hilo.test` / `password` |
+| Backoffice | http://localhost:8000 |
+
+Cuentas del backoffice en local, cada una con su alcance:
+
+| Cuenta | Correo | Contraseña | Alcance |
+| --- | --- | --- | --- |
+| Admin | `admin@hilo.test` | `password` | Toda la tienda (la crea el seeder `admin`) |
+| Perfumería | `perfumes@hilo.test` | `password` | Solo perfumes (la crea el seeder `perfumes`) |
+| Bazar USA | `iiotatlas@gmail.com` | en `secret.md` | Solo Bazar USA (creada con `laravel user:create --scope bazar`) |
+
+Solo valen en tu máquina: en producción cada cuenta se crea con su propia contraseña, que no se guarda en el repositorio (ver [docs/deploy.md](docs/deploy.md)).
 
 Para correr por separado usa `laravel dev` (API + cola + Vite), `laravel schedule:work` y `npm --prefix vitrina run dev`.
 

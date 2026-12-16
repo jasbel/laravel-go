@@ -1,6 +1,9 @@
 import type { SalonAppointmentStatus, SalonMethod, SalonSource } from '@/types';
 import type { Tone } from '@/lib/format';
 
+/** La hora del salón, la misma que el servidor fija en `models.SalonDate`. */
+export const SALON_ZONE = 'America/La_Paz';
+
 /** La agenda viaja en minutos desde la medianoche: 570 se lee «09:30». */
 export function clock(minutes: number): string {
     const hour = Math.floor(minutes / 60);
@@ -36,12 +39,14 @@ export function salonDay(date: string, options?: Intl.DateTimeFormatOptions): st
     );
 }
 
-/** Hoy en el salón, en el formato en que viajan las fechas. */
+/**
+ * Hoy en el salón, en el formato en que viajan las fechas. Se cuenta en la hora
+ * de Bolivia, que es la que usa el servidor: con la zona del navegador, un
+ * equipo con otro huso anota el gasto de la noche en el día siguiente y el
+ * arqueo deja de cuadrar.
+ */
 export function salonToday(): string {
-    const now = new Date();
-    const local = new Date(now.getTime() - now.getTimezoneOffset() * 60000);
-
-    return local.toISOString().slice(0, 10);
+    return new Intl.DateTimeFormat('en-CA', { timeZone: SALON_ZONE }).format(new Date());
 }
 
 /** El primer día del mes en curso, para los informes que vienen por período. */
