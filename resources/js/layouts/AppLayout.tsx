@@ -21,6 +21,7 @@ import {
     Spool,
     Store,
     Tag,
+    ToggleRight,
     Users,
     Wallet,
     X,
@@ -136,8 +137,16 @@ export default function AppLayout({ title, children }: { title: string; children
     const bazarOnly = scope === 'bazar';
     const toysOnly = scope === 'toys';
 
+    // Cada caja es un módulo que el administrador prende o apaga: el menú solo
+    // la ofrece donde está prendida.
+    const cash = props.cash ?? [];
+    const salonCash = cash.some((register) => register.section === 'salon');
+    const perfumesCash = cash.find((register) => register.section === 'perfumes');
+    const storeCash = cash.some((register) => register.section !== 'salon' && register.section !== 'perfumes');
+    const cashHub: Destination = { href: '/cash', label: 'Cajas', icon: Wallet };
+
     const daily = inSalon
-        ? salonDaily
+        ? salonDaily.filter((destination) => salonCash || destination.href !== '/salon/balance')
         : inPerfumes
           ? perfumesDaily
           : bazarOnly
@@ -145,7 +154,15 @@ export default function AppLayout({ title, children }: { title: string; children
             : toysOnly
               ? toysDaily
               : apparelDaily;
-    const setup = inSalon ? salonSetup : inPerfumes ? perfumesSetup : bazarOnly || toysOnly ? [] : apparelSetup;
+    const setup = inSalon
+        ? salonSetup
+        : inPerfumes
+          ? [...perfumesSetup, ...(perfumesCash ? [{ ...cashHub, href: perfumesCash.href, label: 'Caja' }] : [])]
+          : [
+                ...(bazarOnly || toysOnly ? [] : apparelSetup),
+                ...(storeCash ? [cashHub] : []),
+                ...(canSwitch ? [{ href: '/cashregisters', label: 'Módulos de caja', icon: ToggleRight }] : []),
+            ];
     const nav = [...daily, ...setup];
     const inSetup = setup.some((destination) => matches(destination.href, url));
     const brandName = inSalon
@@ -392,9 +409,8 @@ export default function AppLayout({ title, children }: { title: string; children
 
             <nav
                 aria-label="Navegación principal"
-                className={`fixed inset-x-0 bottom-0 z-20 grid border-t border-paper/10 bg-denim pb-[env(safe-area-inset-bottom)] text-paper md:hidden ${
-                    inSalon || inPerfumes || bazarOnly || toysOnly ? 'grid-cols-5' : 'grid-cols-6'
-                }`}
+                className="fixed inset-x-0 bottom-0 z-20 grid border-t border-paper/10 bg-denim pb-[env(safe-area-inset-bottom)] text-paper md:hidden"
+                style={{ gridTemplateColumns: `repeat(${daily.length + 1}, minmax(0, 1fr))` }}
             >
                 {daily.map(({ href, label, icon: Icon }) => {
                     const active = matches(href, url);

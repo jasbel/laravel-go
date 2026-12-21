@@ -159,7 +159,19 @@ func r2(cfg *config.Config, env *config.Env) {
 }
 
 func share(r *web.Request) (inertia.Props, error) {
+	// Las cajas prendidas que quien entra puede abrir: el menú solo muestra
+	// el módulo donde está encendido.
+	registers, err := models.CashRegistersFor(r, models.CurrentUser(r))
+	if err != nil {
+		return nil, err
+	}
+	cash := make([]models.CashLink, 0, len(registers))
+	for _, register := range registers {
+		cash = append(cash, register.Link())
+	}
+
 	return inertia.Props{
+		"cash":      cash,
 		"name":      config.From(r).App.Name,
 		"status":    r.Session().Get("status"),
 		"auth.user": models.CurrentUser(r),

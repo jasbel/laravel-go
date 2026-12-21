@@ -9,6 +9,10 @@ import (
 	"go.laravel.com/web"
 
 	"app/backoffice"
+	"app/handlers/cashbalances"
+	"app/handlers/cashclosures"
+	"app/handlers/cashmovements"
+	"app/handlers/cashregisters"
 	"app/handlers/catalogs"
 	"app/handlers/categories"
 	"app/handlers/customerpasswords"
@@ -257,8 +261,10 @@ func Web(route *routing.Router, cfg *config.Config) {
 	salon.Delete("/expenses/{expense}", salonexpenses.Destroy).Name("expenses.destroy")
 	salon.Get("/expenses/{expense}/receipt", salonexpenses.Receipt).Name("expenses.receipt")
 
-	salon.Get("/balance", salonbalance.Show).Name("balance.show")
-	salon.Post("/balance", salonbalance.Store).Name("balance.store")
+	// El balance del salón es su caja: si el administrador la apaga, desaparece.
+	salonTill := salon.Middleware(backoffice.Till{Section: models.SectionSalon})
+	salonTill.Get("/balance", salonbalance.Show).Name("balance.show")
+	salonTill.Post("/balance", salonbalance.Store).Name("balance.store")
 
 	salon.Get("/clients", salonclients.Index).Name("clients.index")
 	salon.Get("/clients/{client}", salonclients.Show).Name("clients.show")
@@ -288,6 +294,25 @@ func Web(route *routing.Router, cfg *config.Config) {
 
 	salon.Get("/settings", salonsettings.Index).Name("settings.index")
 	salon.Patch("/settings", salonsettings.Update).Name("settings.update")
+
+	// Las cajas son un módulo que el administrador general prende o apaga por
+	// negocio. Cada caja la abre quien administra su negocio.
+	staff.Middleware(backoffice.Owner{}).Resource("cashregisters", routing.Resource{
+		Index:     cashregisters.Index,
+		Store:     cashregisters.Store,
+		Update:    cashregisters.Update,
+		Destroy:   cashregisters.Destroy,
+		Parameter: "register",
+	})
+
+	staff.Get("/cash", cashbalances.Index).Name("cash.index")
+
+	till := staff.Prefix("/cash/{register}").Name("cash.").Middleware(backoffice.Till{})
+	till.Get("", cashbalances.Show).Name("show")
+	till.Post("/movements", cashmovements.Store).Name("movements.store")
+	till.Delete("/movements/{movement}", cashmovements.Destroy).Name("movements.destroy")
+	till.Get("/movements/{movement}/receipt", cashmovements.Receipt).Name("movements.receipt")
+	till.Post("/closures", cashclosures.Store).Name("closures.store")
 
 	route.Fallback(func(*web.Request) *web.Response {
 		return web.Abort(http.StatusNotFound)

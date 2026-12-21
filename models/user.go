@@ -136,6 +136,18 @@ func ManageStore() auth.Ability[User] {
 	}
 }
 
+// ManageEverything es del administrador general: lo que cambia a todos los
+// negocios a la vez, como qué módulos tiene prendidos cada uno.
+func ManageEverything() auth.Ability[User] {
+	return func(_ context.Context, user *User) error {
+		if user.EffectiveAdminScope() != AdminScopeAll {
+			return auth.Deny("Solo el administrador general puede cambiar los módulos.")
+		}
+
+		return nil
+	}
+}
+
 // ManageSection restringe un grupo del backoffice a los administradores que
 // tienen acceso a esa sección del negocio.
 func ManageSection(section StoreSection) auth.Ability[User] {

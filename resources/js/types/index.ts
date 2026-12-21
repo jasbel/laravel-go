@@ -590,3 +590,62 @@ export type SalonSettings = {
     /** Si la comisión se calcula sobre lo cobrado o sobre el precio de lista. */
     commission_base: 'net' | 'gross';
 };
+
+/** Una caja de un negocio: la de una sección (section) o la de un negocio creado a mano (section null). */
+export type CashRegister = {
+    id: number;
+    name: string;
+    section: string | null;
+    enabled: boolean;
+    created_at: string;
+    updated_at: string;
+};
+
+/** Lo que el menú del panel necesita para abrir una caja prendida. */
+export type CashLink = { id: number; name: string; section: string | null; href: string };
+
+export type CashMovement = {
+    id: number;
+    cash_register_id: number;
+    movement_date: string;
+    direction: 'in' | 'out';
+    category: string;
+    description: string;
+    amount: string;
+    method: string;
+    receipt_path: string | null;
+    created_by?: User | null;
+    created_at: string;
+};
+
+export type CashClosure = {
+    id: number;
+    closure_date: string;
+    opening_cash: string;
+    expected_cash: string;
+    counted_cash: string;
+    cash_difference: string;
+    cash_in: string;
+    bank_in: string;
+    cash_out: string;
+    bank_out: string;
+    notes: string | null;
+    closed_at: string | null;
+};
+
+export type CashReport = {
+    from: string;
+    to: string;
+    order_payments: string;
+    order_payment_count: number;
+    payments_by_kind: SalonReportLine[];
+    manual_in: string;
+    manual_out: string;
+    income_by_category: SalonReportLine[];
+    expense_by_category: SalonReportLine[];
+    cash_in: string;
+    bank_in: string;
+    cash_out: string;
+    bank_out: string;
+    net_flow: string;
+};

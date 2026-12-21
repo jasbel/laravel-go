@@ -314,6 +314,28 @@ al reiniciar (y `Reconcile` los tratará como pendientes).
 Un borrador nunca se ve en la vitrina: `models.OnSale` exige `status=published` y
 `is_active`.
 
+### Cajas por negocio (módulo)
+
+La caja es un módulo que el administrador general (`admin_scope=all`) prende o
+apaga en `/cashregisters`. Hay una fila de `cash_registers` por sección (la crea
+la migración; solo la del salón nace prendida) y las que el administrador crea a
+mano para negocios que solo llevan caja (`section` nulo).
+
+- Una caja apagada responde 404 (`backoffice.Till`) y desaparece del menú: el
+  prop compartido `cash` lista solo las cajas prendidas que el usuario puede abrir.
+- La caja de una sección la abre quien administra esa sección; la de un negocio
+  creado a mano, solo el administrador general.
+- El salón conserva su balance propio (`/salon/balance`, con ventas y comisiones),
+  ahora protegido por su caja. Las demás usan `/cash/{register}`.
+- `actions.CashRegisterReport` suma los abonos `paid` por `paid_at` (día de
+  Bolivia) y los movimientos anotados a mano (`cash_movements`). Es efectivo
+  solo el abono `manual` sin `payment_method_id`; lo demás va al banco.
+- Un pedido de la tienda puede mezclar ropa, juguetes y Bazar USA: cada abono se
+  reparte entre las cajas según el subtotal de cada sección en el pedido. Las
+  deudas sin ítems van a la ropa; los pedidos de perfumes, solo a perfumería.
+- `cash_closures` congela el arqueo por caja y día (único por par). Con el día
+  cerrado, sus movimientos no se borran; una caja con historia no se borra, se apaga.
+
 ## Estados
 
 **Pago**:

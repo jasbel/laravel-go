@@ -1,3 +1,4 @@
+import { usePage } from '@inertiajs/react';
 import { CalendarDays, Receipt, Scissors, Wallet } from 'lucide-react';
 import AppLayout from '@/layouts/AppLayout';
 import { Badge, Button, Card, EmptyState, PageHeader, Stat } from '@/components/ui';
@@ -15,6 +16,8 @@ type Props = {
 };
 
 export default function Dashboard({ today, settings, appointments, reviews, stylists, report }: Props) {
+    const salonCash = usePage().props.cash.some((register) => register.section === 'salon');
+
     return (
         <AppLayout title="Panel del salón">
             <PageHeader
@@ -30,10 +33,12 @@ export default function Dashboard({ today, settings, appointments, reviews, styl
                             <Receipt className="size-4" aria-hidden />
                             Egreso
                         </Button>
-                        <Button href="/salon/balance">
-                            <Wallet className="size-4" aria-hidden />
-                            Cerrar caja
-                        </Button>
+                        {salonCash && (
+                            <Button href="/salon/balance">
+                                <Wallet className="size-4" aria-hidden />
+                                Cerrar caja
+                            </Button>
+                        )}
                     </>
                 }
             />
@@ -43,10 +48,14 @@ export default function Dashboard({ today, settings, appointments, reviews, styl
                 <Stat
                     label="Cobrado hoy"
                     value={money(Number(report.cash_in) + Number(report.bank_in))}
-                    to="/salon/balance"
+                    to={salonCash ? '/salon/balance' : undefined}
                 />
                 <Stat label="Comisiones hoy" value={money(report.commissions_generated)} to="/salon/commissions" />
-                <Stat label="Utilidad neta hoy" value={money(report.net_profit)} to="/salon/balance" />
+                <Stat
+                    label="Utilidad neta hoy"
+                    value={money(report.net_profit)}
+                    to={salonCash ? '/salon/balance' : undefined}
+                />
             </div>
 
             <div className="grid items-start gap-6 lg:grid-cols-2">
