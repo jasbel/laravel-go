@@ -23,6 +23,7 @@ type Product struct {
 	ID                int64            `json:"id"`
 	Section           StoreSection     `json:"section" db:",default"`
 	CategoryID        int64            `json:"category_id"`
+	ShopID            *int64           `json:"shop_id"`
 	Name              string           `json:"name"`
 	Slug              string           `json:"slug"`
 	Brand             *string          `json:"brand"`
@@ -44,6 +45,7 @@ type Product struct {
 	UpdatedAt         time.Time        `json:"updated_at"`
 
 	Category *Category        `json:"category,omitzero" model:"belongs_to"`
+	Shop     *Shop            `json:"shop,omitzero" model:"belongs_to"`
 	Variants []ProductVariant `json:"variants,omitzero" model:"has_many"`
 	Images   []ProductImage   `json:"images,omitzero" model:"has_many"`
 }
@@ -212,7 +214,7 @@ func (p *Product) DefaultVariant() *ProductVariant {
 // the order they were saved, and its images in order.
 func WithGallery(q *model.Builder[Product]) *model.Builder[Product] {
 	return q.
-		With("category").
+		With("category", "shop").
 		WithQuery("variants", func(q *model.Builder[ProductVariant]) *model.Builder[ProductVariant] {
 			return q.OrderBy("id")
 		}).

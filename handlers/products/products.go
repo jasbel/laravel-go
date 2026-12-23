@@ -37,6 +37,7 @@ type ProductForm struct {
 	Name          string              `json:"name"`
 	Slug          string              `json:"slug"`
 	CategoryID    int64               `json:"category_id"`
+	ShopID        *int64              `json:"shop_id"`
 	Condition     *string             `json:"condition"`
 	Description   *string             `json:"description"`
 	Price         numeric.Decimal     `json:"price"`
@@ -54,6 +55,7 @@ func (f *ProductForm) Rules() validation.Rules {
 		rule.Field(&f.Name, rules.Required, rules.MaxChars(255)).Label("el nombre"),
 		rule.Field(&f.Slug, rules.MaxChars(255), rules.Slug).Label("el slug"),
 		rule.Field(&f.CategoryID, rules.Required, rule.Message(model.Exists[models.Category](), "Elige una categoría.")).Label("la categoría").Invalid("Elige una categoría."),
+		rule.Field(&f.ShopID, rule.Message(model.Exists[models.Shop](), "Elige una marca.")).Label("la marca"),
 		rule.Field(&f.Condition, rules.OneOf(models.ValidProductConditions...)).Label("el estado"),
 		rule.Field(&f.Description, rules.MaxChars(5000)).Label("la descripción"),
 		rule.Field(&f.Price, rules.Required, rules.AtLeast(1)).Label("el precio").Invalid("Escribe un precio válido, por ejemplo 149.90."),
@@ -76,12 +78,27 @@ func Index(r *web.Request) *web.Response {
 		}
 	}
 
-	products, err := query.Latest("created_at").Get(r)
+	// ?shop=ID muestra los de una marca; ?shop=none, los de la tienda general.
+	shopFilter := r.URL.Query().Get("shop")
+	switch shopFilter {
+	case "":
+	case "none":
+		query = query.WhereNull("shop_id")
+	default:
+		query = query.WhereEq("shop_id", shopFilter)
+	}
+
+	products, err := query.With("shop").Latest("created_at").Get(r)
 	if err != nil {
 		return web.Fail(err)
 	}
 
-	return inertia.Render("Products/Index", inertia.Props{"products": products, "section": section})
+	shops, err := model.Query[models.Shop]().OrderBy("name").Get(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	return inertia.Render("Products/Index", inertia.Props{"products": products, "section": section, "shops": shops, "shop": shopFilter})
 }
 
 func Create(r *web.Request) *web.Response {
@@ -141,6 +158,7 @@ func Store(r *web.Request) *web.Response {
 	product := models.Product{
 		Section:     section,
 		CategoryID:  form.CategoryID,
+		ShopID:      form.ShopID,
 		Name:        form.Name,
 		Slug:        form.Slug,
 		Condition:   normalizeCondition(section, form.Condition),
@@ -224,6 +242,7 @@ func Update(r *web.Request) *web.Response {
 
 	err = db.Transaction(r, func(ctx context.Context) error {
 		product.CategoryID = form.CategoryID
+		product.ShopID = form.ShopID
 		product.Name = form.Name
 		product.Condition = normalizeCondition(section, form.Condition)
 		product.Description = form.Description
@@ -300,7 +319,13 @@ func renderForm(r *web.Request, product *models.Product, section models.StoreSec
 		return web.Fail(err)
 	}
 
+	shops, err := model.Query[models.Shop]().OrderBy("name").Get(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+
 	props := inertia.Props{
+		"shops":      shops,
 		"categories": categories,
 		"sizeGroups": models.SizeGroups,
 		"section":    section,

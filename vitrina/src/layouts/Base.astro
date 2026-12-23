@@ -8,14 +8,23 @@ import type { Category } from '../lib/types';
 
 type Props = { title: string; description?: string; categories?: Category[] };
 
-const { title, description = 'Camisas y poleras hechas para durar. Pagas con QR desde la app de tu banco.', categories } = Astro.props;
-const storeName = import.meta.env.PUBLIC_STORE_NAME ?? 'Hilo';
+const shop = Astro.locals.shop;
+const { title, description = shop?.tagline ?? 'Camisas y poleras hechas para durar. Pagas con QR desde la app de tu banco.', categories } = Astro.props;
+const storeName = shop?.name ?? import.meta.env.PUBLIC_STORE_NAME ?? 'Hilo';
+// Una marca se viste con sus dos colores: el de acento reemplaza al hilo rojo y
+// el oscuro al denim. Los tonos más oscuros salen de mezclarlos con negro.
+const palette = [
+    shop?.accent_color && `--color-thread: ${shop.accent_color}; --color-thread-dark: color-mix(in srgb, ${shop.accent_color} 78%, black);`,
+    shop?.dark_color && `--color-denim: ${shop.dark_color}; --color-denim-deep: color-mix(in srgb, ${shop.dark_color} 75%, black);`,
+]
+    .filter(Boolean)
+    .join(' ');
 const help = whatsappLink('Hola, tengo una consulta sobre la tienda.');
 const socials = socialLinks();
 ---
 
 <!doctype html>
-<html lang="es">
+<html lang="es" data-shop={shop?.domain} style={palette || undefined}>
     <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />

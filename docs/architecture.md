@@ -314,6 +314,31 @@ al reiniciar (y `Reconcile` los tratará como pendientes).
 Un borrador nunca se ve en la vitrina: `models.OnSale` exige `status=published` y
 `is_active`.
 
+### Marcas con tienda propia (`shops`)
+
+Una marca (Nasdix, Ferox) tiene su dominio (`nasdix.asbel.dev`) donde solo se ven
+sus productos. La tienda general (`tienda.asbel.dev`) muestra todo: lo suyo y lo
+de cada marca. El producto es uno solo (`products.shop_id`), así que el stock se
+descuenta venda quien venda. Sin `shop_id`, el producto es de la tienda general.
+
+- Las crea el administrador general en `/shops`; el producto elige su marca en su
+  formulario y en la captura desde el celular. Las categorías se comparten.
+- **Una sola vitrina sirve a todas las marcas.** `vitrina/src/middleware.ts` pregunta
+  `GET /api/shop?shop=<dominio>` y guarda la marca en `Astro.locals.shop` (cache de
+  60 s por dominio). Un dominio sin marca, o una marca apagada, es la tienda general.
+  En desarrollo, `PUBLIC_SHOP_DOMAIN` fija el dominio.
+- El catálogo (`/api/catalog`, `/api/catalog/{slug}`) acepta `shop`; con marca solo
+  lista y abre lo suyo, y solo las categorías con productos suyos. El checkout manda
+  `shop`, rechaza lo ajeno y guarda `orders.shop_id`.
+- La tienda de una marca no tiene juguetes, Bazar, perfumes ni salón: esas rutas
+  redirigen a `/`. Se viste con su nombre, frase, logo y dos colores (acento y
+  oscuro, que reemplazan `--color-thread` y `--color-denim`).
+- Las cuentas de clientes, las formas de pago y las entregas son las mismas en
+  todas las tiendas. El carrito vive en el navegador, así que es uno por dominio.
+- Alta de una marca nueva: crearla en `/shops` y agregar su dominio como *custom
+  domain* del Worker de la vitrina en Cloudflare. No hace falta volver a construir
+  nada si `CORS_ALLOWED_ORIGINS` ya incluye `https://*.asbel.dev`.
+
 ### Cajas por negocio (módulo)
 
 La caja es un módulo que el administrador general (`admin_scope=all`) prende o

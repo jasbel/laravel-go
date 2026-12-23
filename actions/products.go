@@ -22,8 +22,10 @@ type Size struct {
 
 // ProductDetails is everything the capture screen gathered about a draft.
 type ProductDetails struct {
-	Name        string
-	CategoryID  int64
+	Name       string
+	CategoryID int64
+	// ShopID es la marca con tienda propia que lo vende; nil es la tienda general.
+	ShopID      *int64
 	Condition   *string
 	Description *string
 	Price       numeric.Decimal
@@ -50,6 +52,7 @@ func PublishProduct(ctx context.Context, product *models.Product, details Produc
 		product.Name = details.Name
 		product.Slug = slug
 		product.CategoryID = details.CategoryID
+		product.ShopID = details.ShopID
 		product.Condition = details.Condition
 		product.Description = details.Description
 		product.Price = details.Price.Round(2)

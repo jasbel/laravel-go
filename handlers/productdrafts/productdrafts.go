@@ -27,6 +27,7 @@ import (
 type DraftForm struct {
 	Name        validation.Sometimes[string]          `json:"name"`
 	CategoryID  validation.Sometimes[int64]           `json:"category_id"`
+	ShopID      validation.Sometimes[*int64]          `json:"shop_id"`
 	Condition   validation.Sometimes[*string]         `json:"condition"`
 	Description validation.Sometimes[*string]         `json:"description"`
 	Price       validation.Sometimes[numeric.Decimal] `json:"price"`
@@ -39,6 +40,7 @@ func (f *DraftForm) Rules() validation.Rules {
 		rule.Field(&f.CategoryID, rule.Message(model.Exists[models.Category](), "Elige una categoría.")).
 			Label("la categoría").
 			Invalid("Elige una categoría."),
+		rule.Field(&f.ShopID, rule.Message(model.Exists[models.Shop](), "Elige una marca.")).Label("la marca"),
 		rule.Field(&f.Condition, rules.OneOf(models.ValidProductConditions...)).Label("el estado"),
 		rule.Field(&f.Description, rules.MaxChars(5000)).Label("la descripción"),
 		rule.Field(&f.Price, rules.AtLeast(0)).Label("el precio").Invalid("Escribe un precio válido, por ejemplo 149.90."),
@@ -185,7 +187,13 @@ func captureProps(r *web.Request, section models.StoreSection) (inertia.Props, e
 		}
 	}
 
+	shops, err := model.Query[models.Shop]().OrderBy("name").Get(r)
+	if err != nil {
+		return nil, err
+	}
+
 	return inertia.Props{
+		"shops":      shops,
 		"section":    section,
 		"categories": categories,
 		"presets":    presets,
@@ -284,6 +292,7 @@ func Update(r *web.Request) *web.Response {
 	values := db.Values{
 		"name":        form.Name,
 		"category_id": form.CategoryID,
+		"shop_id":     form.ShopID,
 		"description": form.Description,
 	}
 	if cond, sent := form.Condition.Get(); sent && draft.IsBazar() {

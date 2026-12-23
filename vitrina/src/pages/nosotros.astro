@@ -2,7 +2,7 @@
 import Base from '../layouts/Base.astro';
 import { socialLinks, whatsappLink } from '../lib/format';
 
-const storeName = import.meta.env.PUBLIC_STORE_NAME ?? 'Hilo';
+const storeName = Astro.locals.shop?.name ?? import.meta.env.PUBLIC_STORE_NAME ?? 'Hilo';
 const help = whatsappLink('Hola, quiero conocer más sobre el taller y sus prendas.');
 const wholesaleHelp = whatsappLink('Hola, quiero consultar por precios al por mayor / docenas.');
 const socials = socialLinks();

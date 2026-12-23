@@ -34,6 +34,7 @@ func (s *SizeInput) Rules() validation.Rules {
 type Publication struct {
 	Name        string          `json:"name"`
 	CategoryID  int64           `json:"category_id"`
+	ShopID      *int64          `json:"shop_id"`
 	Condition   *string         `json:"condition"`
 	Description *string         `json:"description"`
 	Price       numeric.Decimal `json:"price"`
@@ -49,6 +50,7 @@ func (f *Publication) Rules() validation.Rules {
 		rule.Field(&f.CategoryID, rules.Required, rule.Message(model.Exists[models.Category](), "Elige una categoría.")).
 			Label("la categoría").
 			Invalid("Elige una categoría."),
+		rule.Field(&f.ShopID, rule.Message(model.Exists[models.Shop](), "Elige una marca.")).Label("la marca"),
 		rule.Field(&f.Condition, rules.OneOf(models.ValidProductConditions...)).Label("el estado"),
 		rule.Field(&f.Description, rules.MaxChars(5000)).Label("la descripción"),
 		rule.Field(&f.Price, rules.Required, rules.AtLeast(1)).Label("el precio").Invalid("Escribe un precio válido, por ejemplo 149.90."),
@@ -113,6 +115,7 @@ func Store(r *web.Request) *web.Response {
 	details := actions.ProductDetails{
 		Name:        form.Name,
 		CategoryID:  form.CategoryID,
+		ShopID:      form.ShopID,
 		Condition:   condition,
 		Description: form.Description,
 		Price:       form.Price,

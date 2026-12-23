@@ -21,6 +21,9 @@ type Filters struct {
 	// Phone son los pedidos de un cliente, que es como el registro de deudas
 	// enlaza a lo que le falta pagar.
 	Phone string `json:"phone"`
+	// Shop son los pedidos hechos en la tienda de una marca; "none", los de la
+	// tienda general.
+	Shop string `json:"shop"`
 }
 
 func (f *Filters) Rules() validation.Rules {
@@ -29,6 +32,7 @@ func (f *Filters) Rules() validation.Rules {
 		rule.Field(&f.Delivery, rule.In("", "pending", "done")),
 		rule.Field(&f.Balance, rule.In("", "with", "without")),
 		rule.Field(&f.Phone, rule.Max(20)),
+		rule.Field(&f.Shop, rule.Max(20)),
 	)
 }
 
@@ -59,9 +63,20 @@ func Index(r *web.Request) *web.Response {
 		}).
 		When(filters.Phone != "", func(q *model.Builder[models.Order]) *model.Builder[models.Order] {
 			return q.WhereEq("customer_phone", models.NormalizePhone(filters.Phone))
+		}).
+		When(filters.Shop == "none", func(q *model.Builder[models.Order]) *model.Builder[models.Order] {
+			return q.WhereNull("shop_id")
+		}).
+		When(filters.Shop != "" && filters.Shop != "none", func(q *model.Builder[models.Order]) *model.Builder[models.Order] {
+			return q.WhereEq("shop_id", filters.Shop)
 		})
 
-	found, err := orders.Latest("created_at").Limit(200).Get(r)
+	found, err := orders.With("shop").Latest("created_at").Limit(200).Get(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	shops, err := model.Query[models.Shop]().OrderBy("name").Get(r)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -72,6 +87,8 @@ func Index(r *web.Request) *web.Response {
 		"delivery": filters.Delivery,
 		"balance":  filters.Balance,
 		"phone":    filters.Phone,
+		"shop":     filters.Shop,
+		"shops":    shops,
 	})
 }
 
@@ -79,7 +96,7 @@ func Show(r *web.Request) *web.Response {
 	order, err := model.Query[models.Order]().
 		Scope(models.MainStoreOrders).
 		WithQuery("items.product.images", models.ImagesInOrder).
-		With("payments.reviewed_by", "payments.payment_method").
+		With("payments.reviewed_by", "payments.payment_method", "shop").
 		FromRoute(r, "order")
 	if err != nil {
 		return web.Fail(err)

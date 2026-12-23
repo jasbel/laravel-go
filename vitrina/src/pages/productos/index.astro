@@ -2,6 +2,7 @@
 import Base from '../../layouts/Base.astro';
 import ProductCard from '../../components/ProductCard.astro';
 import { api, perfumeConfig } from '../../lib/api';
+import { inShop } from '../../lib/shop';
 import { ApiError } from '../../lib/errors';
 import { whatsappLink } from '../../lib/format';
 import type { Catalog } from '../../lib/types';
@@ -34,7 +35,7 @@ if (Number.isInteger(page) && page > 1) {
 let catalog: Catalog;
 
 try {
-    catalog = await api<Catalog>(`/api/catalog?${apiParams}`);
+    catalog = await api<Catalog>(inShop(`/api/catalog?${apiParams}`, Astro.locals.shop));
 } catch (error) {
     Astro.response.status = error instanceof ApiError ? error.status : 502;
 

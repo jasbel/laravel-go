@@ -51,6 +51,9 @@ type Pack struct {
 type Basket struct {
 	Lines []Line
 	Packs []Pack
+	// Shop es la marca en cuya tienda se compra, que solo vende lo suyo. Nil es
+	// la tienda general, que vende todo.
+	Shop *models.Shop
 }
 
 // PlaceOrder reserves the stock, records the order with its prices, and returns
@@ -78,14 +81,17 @@ func PlaceOrder(ctx context.Context, customer Customer, basket Basket) (models.O
 		Currency:             "BOB",
 		TokenHash:            tokenHash,
 	}
+	if basket.Shop != nil {
+		order.ShopID = &basket.Shop.ID
+	}
 
 	err := db.Transaction(ctx, func(ctx context.Context) error {
-		items, err := reserve(ctx, basket.Lines)
+		items, err := reserve(ctx, basket.Lines, basket.Shop)
 		if err != nil {
 			return err
 		}
 
-		packed, err := reservePacks(ctx, basket.Packs, customer.UserID)
+		packed, err := reservePacks(ctx, basket.Packs, customer.UserID, basket.Shop)
 		if err != nil {
 			return err
 		}
@@ -194,7 +200,7 @@ func CancelOrder(ctx context.Context, order *models.Order) error {
 
 // reserve takes the stock of every line away, or reports which lines can't be served.
 // It merges lines that ask for the same size.
-func reserve(ctx context.Context, lines []Line) ([]models.OrderItem, error) {
+func reserve(ctx context.Context, lines []Line, shop *models.Shop) ([]models.OrderItem, error) {
 	items := []models.OrderItem{}
 	firstOf := map[int64]int{}
 	var invalid validation.Errors
@@ -215,7 +221,7 @@ func reserve(ctx context.Context, lines []Line) ([]models.OrderItem, error) {
 		if err != nil {
 			return nil, fmt.Errorf("loading product %d: %w", variant.ProductID, err)
 		}
-		if !product.Active || product.IsPerfume() {
+		if !product.Active || product.IsPerfume() || !shop.Sells(product) {
 			invalid.Add(field, fmt.Sprintf("%s ya no está disponible.", product.Name))
 			continue
 		}
@@ -265,7 +271,7 @@ func reserve(ctx context.Context, lines []Line) ([]models.OrderItem, error) {
 // reservePacks takes the stock of every size a surtido pack is made of and
 // prices the pack with what its buyer pays for a dozen, leaving one item per
 // size so cancelling an order gives each size its own stock back.
-func reservePacks(ctx context.Context, packs []Pack, userID *int64) ([]models.OrderItem, error) {
+func reservePacks(ctx context.Context, packs []Pack, userID *int64, shop *models.Shop) ([]models.OrderItem, error) {
 	items := []models.OrderItem{}
 	var invalid validation.Errors
 
@@ -289,7 +295,7 @@ func reservePacks(ctx context.Context, packs []Pack, userID *int64) ([]models.Or
 		if err != nil {
 			return nil, fmt.Errorf("loading product %d: %w", pack.ProductID, err)
 		}
-		if !product.Active || !product.SellsByDozen() {
+		if !product.Active || !product.SellsByDozen() || !shop.Sells(product) {
 			invalid.Add(field, fmt.Sprintf("%s ya no se vende por paquete.", product.Name))
 			continue
 		}

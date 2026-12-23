@@ -4,6 +4,7 @@ import ProductCard from '../../components/ProductCard.astro';
 import AddToCart from '../../components/react/AddToCart';
 import ProductGallery from '../../components/react/ProductGallery';
 import { api, publishedPerfumeSlug } from '../../lib/api';
+import { inShop } from '../../lib/shop';
 import { ApiError } from '../../lib/errors';
 import { money, productPath } from '../../lib/format';
 import type { Catalog, Product } from '../../lib/types';
@@ -14,15 +15,15 @@ let catalog: Catalog;
 
 try {
     [product, catalog] = await Promise.all([
-        api<Product>(`/api/catalog/${encodeURIComponent(slug)}`),
-        api<Catalog>('/api/catalog?section=apparel'),
+        api<Product>(inShop(`/api/catalog/${encodeURIComponent(slug)}`, Astro.locals.shop)),
+        api<Catalog>(inShop('/api/catalog?section=apparel', Astro.locals.shop)),
     ]);
 } catch (error) {
     const missing = error instanceof ApiError && error.status === 404;
 
     // «Todo» muestra la perfumería junto a la ropa, así que un perfume puede
     // llegar con esta dirección: se le devuelve a su propia página.
-    if (missing && (await publishedPerfumeSlug(slug))) {
+    if (missing && !Astro.locals.shop && (await publishedPerfumeSlug(slug))) {
         return Astro.redirect(`/perfumes/${slug}`, 301);
     }
 

@@ -1,10 +1,21 @@
 import { useState } from 'react';
-import { Form, Link, usePage } from '@inertiajs/react';
+import { Form, Link, router, usePage } from '@inertiajs/react';
 import { Camera, Plus } from 'lucide-react';
 import AppLayout from '@/layouts/AppLayout';
-import { Badge, Button, EmptyState, Input, List, PageHeader, Thumb, useConfirm, type Column } from '@/components/ui';
+import {
+    Badge,
+    Button,
+    EmptyState,
+    Input,
+    List,
+    PageHeader,
+    Select,
+    Thumb,
+    useConfirm,
+    type Column,
+} from '@/components/ui';
 import { money, productCondition, useAsset } from '@/lib/format';
-import type { MainStoreSection, Product } from '@/types';
+import type { MainStoreSection, Product, Shop } from '@/types';
 
 type SectionFilter = 'all' | MainStoreSection;
 
@@ -29,7 +40,17 @@ function variantsSummary(product: Product): string {
     return product.variants.map((variant) => variant.size).join(' · ');
 }
 
-export default function Index({ products, section }: { products: Product[]; section?: string }) {
+export default function Index({
+    products,
+    section,
+    shops = [],
+    shop = '',
+}: {
+    products: Product[];
+    section?: string;
+    shops?: Shop[];
+    shop?: string;
+}) {
     const asset = useAsset();
     const { props } = usePage();
     const scope = props.auth.user?.admin_scope ?? 'all';
@@ -104,6 +125,11 @@ export default function Index({ products, section }: { products: Product[]; sect
                 return (
                     <>
                         {product.category?.name ?? '—'}
+                        {product.shop && (
+                            <span className="ml-1.5 inline-block align-middle">
+                                <Badge tone="denim">{product.shop.name}</Badge>
+                            </span>
+                        )}
                         {tab === 'all' && productSection === 'toys' && (
                             <span className="ml-1.5 inline-block align-middle">
                                 <Badge tone="ochre">Juguetes</Badge>
@@ -195,6 +221,32 @@ export default function Index({ products, section }: { products: Product[]; sect
                     </>
                 }
             />
+
+            {shops.length > 0 && (
+                <div className="mb-4 max-w-xs">
+                    <Select
+                        aria-label="Filtrar por marca"
+                        value={shop}
+                        onChange={(event) => {
+                            const query = new URLSearchParams(window.location.search);
+                            if (event.target.value) {
+                                query.set('shop', event.target.value);
+                            } else {
+                                query.delete('shop');
+                            }
+                            router.get(`/products${query.size > 0 ? `?${query}` : ''}`, {}, { preserveScroll: true });
+                        }}
+                    >
+                        <option value="">Todas las marcas</option>
+                        <option value="none">Solo la tienda general</option>
+                        {shops.map((item) => (
+                            <option key={item.id} value={item.id}>
+                                {item.name}
+                            </option>
+                        ))}
+                    </Select>
+                </div>
+            )}
 
             {!lockedSection && (
                 <div className="mb-4 flex flex-wrap gap-2" role="tablist" aria-label="Filtrar por sección">

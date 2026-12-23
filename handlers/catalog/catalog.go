@@ -1,6 +1,8 @@
 package catalog
 
 import (
+	"net/http"
+
 	"go.laravel.com/model"
 	"go.laravel.com/numeric"
 	"go.laravel.com/validation"
@@ -19,6 +21,9 @@ type Filters struct {
 	Query     string `json:"q"`
 	Available string `json:"available"`
 	Sort      string `json:"sort"`
+	// Shop es el dominio (o el slug) de la marca por la que entró el cliente.
+	// Vacío, o un dominio que no es de ninguna marca, es la tienda general.
+	Shop string `json:"shop"`
 }
 
 func (f *Filters) Rules() validation.Rules {
@@ -29,6 +34,7 @@ func (f *Filters) Rules() validation.Rules {
 		rule.Field(&f.Query, rule.Max(100)),
 		rule.Field(&f.Available, rule.In("", "stock", "order")),
 		rule.Field(&f.Sort, rule.In("", "newest", "price_asc", "price_desc")),
+		rule.Field(&f.Shop, rule.Max(120)),
 	)
 }
 
@@ -74,18 +80,30 @@ func Index(r *web.Request) *web.Response {
 		prodScope = models.Bazar
 	}
 
-	categories, err := model.Query[models.Category]().
+	shop, err := models.ShopFor(r, filters.Shop)
+	if err != nil {
+		return web.Fail(err)
+	}
+	inShop := models.InShop(shop)
+
+	categoryQuery := model.Query[models.Category]().
 		Scope(catScope).
 		WithCountQuery("products", func(q *model.Builder[models.Product]) *model.Builder[models.Product] {
-			return q.Scope(prodScope).Scope(models.OnSale)
-		}).
-		OrderBy("name").
-		Get(r)
+			return q.Scope(prodScope).Scope(models.OnSale).Scope(inShop)
+		})
+	// Las categorías se comparten entre marcas: la tienda de una marca solo
+	// ofrece las que tienen productos suyos.
+	if shop != nil {
+		categoryQuery = categoryQuery.WhereHas("products", func(q *model.Builder[models.Product]) *model.Builder[models.Product] {
+			return q.Scope(models.OnSale).Scope(inShop)
+		})
+	}
+	categories, err := categoryQuery.OrderBy("name").Get(r)
 	if err != nil {
 		return web.Fail(err)
 	}
 
-	products := model.Query[models.Product]().Scope(prodScope).Scope(models.OnSale).Scope(models.WithGallery)
+	products := model.Query[models.Product]().Scope(prodScope).Scope(models.OnSale).Scope(inShop).Scope(models.WithGallery)
 
 	var category *models.Category
 	if filters.Category != "" {
@@ -168,6 +186,15 @@ func Show(r *web.Request) *web.Response {
 		FromRoute(r, "product")
 	if err != nil {
 		return web.Fail(err)
+	}
+
+	// La tienda de una marca no abre productos ajenos, aunque se sepa su slug.
+	shop, err := models.ShopFor(r, r.URL.Query().Get("shop"))
+	if err != nil {
+		return web.Fail(err)
+	}
+	if !shop.Sells(product) {
+		return web.Abort(http.StatusNotFound)
 	}
 
 	// El mayoreo se ofrece solo a quien entró con su cuenta, y al precio que se

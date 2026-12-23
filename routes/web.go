@@ -66,6 +66,7 @@ import (
 	"app/handlers/sandboxpayments"
 	"app/handlers/sessions"
 	"app/handlers/settings"
+	"app/handlers/shops"
 	"app/models"
 )
 
@@ -303,6 +304,15 @@ func Web(route *routing.Router, cfg *config.Config) {
 		Update:    cashregisters.Update,
 		Destroy:   cashregisters.Destroy,
 		Parameter: "register",
+	})
+
+	// Las marcas con tienda propia (nasdix.asbel.dev): solo muestran sus
+	// productos, que la tienda general también vende.
+	staff.Middleware(backoffice.Owner{}).Resource("shops", routing.Resource{
+		Index:   shops.Index,
+		Store:   shops.Store,
+		Update:  shops.Update,
+		Destroy: shops.Destroy,
 	})
 
 	staff.Get("/cash", cashbalances.Index).Name("cash.index")

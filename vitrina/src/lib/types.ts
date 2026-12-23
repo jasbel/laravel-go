@@ -30,6 +30,8 @@ export type ProductCard = {
     /** Si está activo, el producto se puede encargar por WhatsApp cuando no hay stock. */
     on_order: boolean;
     sizes: string[];
+    /** La marca con tienda propia del producto; null es de la tienda general. */
+    shop?: { name: string; slug: string; domain: string } | null;
 };
 
 /** Una forma de comprar al por mayor, con el precio que paga quien está mirando. */

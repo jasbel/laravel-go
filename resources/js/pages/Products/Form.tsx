@@ -6,13 +6,14 @@ import Cutout from '@/components/Cutout';
 import { Button, Card, Field, Input, PageHeader, Select, Textarea, Thumb } from '@/components/ui';
 import { PRODUCT_CONDITIONS, useAsset } from '@/lib/format';
 import { allSizes } from '@/lib/prices';
-import type { Category, MainStoreSection, Product, ProductCondition, SizeGroup } from '@/types';
+import type { Category, MainStoreSection, Product, ProductCondition, Shop, SizeGroup } from '@/types';
 
 type Props = {
     product?: Product;
     categories: Category[];
     sizeGroups: SizeGroup[];
     section?: MainStoreSection;
+    shops?: Shop[];
 };
 
 type SizeRow = { id: number; size: string; stock: string };
@@ -24,7 +25,7 @@ const emptyRow = (): SizeRow => ({ id: 0, size: '', stock: '' });
 const normalizeSection = (value?: string): MainStoreSection =>
     value === 'toys' ? 'toys' : value === 'bazar' ? 'bazar' : 'apparel';
 
-export default function ProductForm({ product, categories, sizeGroups, section: initialSection }: Props) {
+export default function ProductForm({ product, categories, sizeGroups, section: initialSection, shops = [] }: Props) {
     const asset = useAsset();
     const { props } = usePage();
     const scope = props.auth.user?.admin_scope ?? 'all';
@@ -287,6 +288,9 @@ export default function ProductForm({ product, categories, sizeGroups, section: 
                                             </p>
                                         )}
                                     </Field>
+                                    {shops.length > 0 && (
+                                        <ShopField shops={shops} value={product?.shop_id} error={errors.shop_id} />
+                                    )}
                                     <Field
                                         label="Precio por unidad (Bs)"
                                         error={errors.price}
@@ -742,5 +746,36 @@ export default function ProductForm({ product, categories, sizeGroups, section: 
                 />
             )}
         </AppLayout>
+    );
+}
+
+/** La marca con tienda propia que vende el producto. La tienda general lo vende igual, del mismo stock. */
+export function ShopField({
+    shops,
+    value,
+    error,
+    onChange,
+}: {
+    shops: Shop[];
+    value?: number | null;
+    error?: string;
+    onChange?: (value: string) => void;
+}) {
+    return (
+        <Field label="Marca" error={error} hint="Con marca, también se vende en la tienda propia de la marca.">
+            <Select
+                name="shop_id"
+                defaultValue={value ? String(value) : ''}
+                onChange={(event) => onChange?.(event.target.value)}
+            >
+                <option value="">Solo la tienda general</option>
+                {shops.map((shop) => (
+                    <option key={shop.id} value={shop.id}>
+                        {shop.name}
+                        {shop.active ? '' : ' (apagada)'}
+                    </option>
+                ))}
+            </Select>
+        </Field>
     );
 }

@@ -75,7 +75,10 @@ export function packs(slug: string): Promise<{ packs: Pack[] }> {
 }
 
 export function placeOrder(input: CheckoutInput): Promise<PlacedOrder> {
-    return call<PlacedOrder>('/api/orders', { method: 'POST', body: JSON.stringify(input) });
+    // La tienda de una marca solo vende lo suyo, y el pedido recuerda dónde se hizo.
+    const shop = document.documentElement.dataset.shop;
+
+    return call<PlacedOrder>('/api/orders', { method: 'POST', body: JSON.stringify(shop ? { ...input, shop } : input) });
 }
 
 export function fetchPerfumeConfig(): Promise<PerfumeConfig> {

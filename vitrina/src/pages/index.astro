@@ -4,10 +4,12 @@ import Placeholder from '../components/Placeholder.astro';
 import PerfumeCard from '../components/PerfumeCard.astro';
 import ProductCard from '../components/ProductCard.astro';
 import { api } from '../lib/api';
+import { inShop } from '../lib/shop';
 import { ApiError } from '../lib/errors';
 import { asset, money, productPath, whatsappLink } from '../lib/format';
 import type { Catalog, PerfumeCatalog } from '../lib/types';
 
+const shop = Astro.locals.shop;
 let catalog: Catalog;
 // Juguetes, Bazar USA y la perfumería tienen su propio catálogo: la portada los muestra cuando ya hay alguno publicado.
 let toys: Catalog | null = null;
@@ -18,18 +20,22 @@ let perfumes: PerfumeCatalog | null = null;
 // novedades son prendas. La perfumería comparte el escaparate de /productos y
 // aquí tiene su propio bloque.
 try {
-    catalog = await api<Catalog>('/api/catalog?section=apparel');
+    catalog = await api<Catalog>(inShop('/api/catalog?section=apparel', shop));
 } catch (error) {
     Astro.response.status = error instanceof ApiError ? error.status : 502;
 
     return Astro.rewrite('/503');
 }
 
-const [toysRes, bazarRes, perfumesRes] = await Promise.allSettled([
-    api<Catalog>('/api/catalog?section=toys'),
-    api<Catalog>('/api/catalog?section=bazar'),
-    api<PerfumeCatalog>('/api/perfumes'),
-]);
+// La tienda de una marca solo tiene lo suyo: juguetes, Bazar y perfumes son de
+// la tienda general.
+const [toysRes, bazarRes, perfumesRes] = shop
+    ? ([{ status: 'rejected' }, { status: 'rejected' }, { status: 'rejected' }] as const)
+    : await Promise.allSettled([
+          api<Catalog>('/api/catalog?section=toys'),
+          api<Catalog>('/api/catalog?section=bazar'),
+          api<PerfumeCatalog>('/api/perfumes'),
+      ]);
 toys = toysRes.status === 'fulfilled' ? toysRes.value : null;
 bazar = bazarRes.status === 'fulfilled' ? bazarRes.value : null;
 perfumes = perfumesRes.status === 'fulfilled' ? perfumesRes.value : null;

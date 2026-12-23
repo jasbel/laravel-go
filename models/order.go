@@ -46,6 +46,7 @@ type Order struct {
 	Kind                 OrderKind        `json:"kind"`
 	PaymentMode          PaymentMode      `json:"payment_mode" db:",default"`
 	UserID               *int64           `json:"user_id"`
+	ShopID               *int64           `json:"shop_id"`
 	PriceAgreementID     *int64           `json:"price_agreement_id"`
 	CustomerName         string           `json:"customer_name"`
 	CustomerEmail        string           `json:"customer_email"`
@@ -76,6 +77,7 @@ type Order struct {
 	UpdatedAt   time.Time  `json:"updated_at"`
 
 	User           *User           `json:"user,omitzero" model:"belongs_to"`
+	Shop           *Shop           `json:"shop,omitzero" model:"belongs_to"`
 	DeliveryOption *DeliveryOption `json:"delivery_option,omitzero" model:"belongs_to"`
 	PriceAgreement *PriceAgreement `json:"price_agreement,omitzero" model:"belongs_to"`
 	Items          []OrderItem     `json:"items,omitzero" model:"has_many"`

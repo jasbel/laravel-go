@@ -30,6 +30,7 @@ import (
 	"app/handlers/salonbookings"
 	"app/handlers/salonbookingvouchers"
 	"app/handlers/salonpublic"
+	"app/handlers/storeshops"
 	"app/handlers/vouchers"
 	"app/orderaccess"
 )
@@ -38,6 +39,8 @@ func API(route *routing.Router, cfg *config.Config) {
 	route.Get("/version", version)
 	route.Get("/cities", cities.Index)
 	route.Get("/delivery-options", deliverychoices.Index)
+	// La marca que atiende el dominio por el que entró el cliente.
+	route.Get("/shop", storeshops.Show)
 	route.Get("/catalog", catalog.Index)
 	route.Get("/catalog/{product:slug}", catalog.Show)
 	route.Get("/catalog/{product:slug}/packs", productpacks.Index)

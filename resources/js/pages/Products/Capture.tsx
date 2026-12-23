@@ -33,12 +33,14 @@ import type {
     ProductPreset,
     ProductSuggestion,
     ProductVariant,
+    Shop,
     SizeGroup,
 } from '@/types';
 
 type Props = {
     section?: MainStoreSection;
     categories: Category[];
+    shops?: Shop[];
     presets: ProductPreset[];
     sizeGroups: SizeGroup[];
     priceRules: PriceRule[];
@@ -199,6 +201,7 @@ const defaults = {
 
 export default function Capture({
     categories,
+    shops = [],
     presets,
     sizeGroups,
     priceRules,
@@ -245,6 +248,9 @@ export default function Capture({
     const [categoryId, setCategoryId] = useState(() =>
         String(draft?.category_id ?? defaultsOf.read('category') ?? last?.category_id ?? categories[0]?.id ?? ''),
     );
+    // La marca se recuerda como la categoría: quien carga una tanda de Nasdix
+    // no la elige en cada prenda.
+    const [shopId, setShopId] = useState(() => (draft ? String(draft.shop_id ?? '') : (defaultsOf.read('shop') ?? '')));
     const [price, setPrice] = useState(() =>
         draft && Number(draft.price) > 0 ? String(Number(draft.price)) : (defaultsOf.read('price') ?? ''),
     );
@@ -343,6 +349,7 @@ export default function Capture({
         const typed: Record<string, unknown> = {
             description: description === '' ? null : description,
             category_id: Number(categoryId),
+            shop_id: shopId === '' ? null : Number(shopId),
         };
         if (isBazar) {
             typed.condition = condition;
@@ -362,7 +369,7 @@ export default function Capture({
         }, 1200);
 
         return () => window.clearTimeout(saving);
-    }, [id, name, description, categoryId, condition, price, dozenPrice, isBazar, isUnit]);
+    }, [id, name, description, categoryId, shopId, condition, price, dozenPrice, isBazar, isUnit]);
 
     async function ensureDraft(): Promise<number> {
         if (id !== null) {
@@ -664,6 +671,7 @@ export default function Capture({
             {
                 name,
                 category_id: Number(categoryId),
+                shop_id: shopId === '' ? null : Number(shopId),
                 ...(isBazar ? { condition } : {}),
                 description: description === '' ? null : description,
                 price,
@@ -1076,6 +1084,24 @@ export default function Capture({
                                 ))}
                             </Select>
                         </Field>
+                        {shops.length > 0 && (
+                            <Field label="Marca" error={errors.shop_id}>
+                                <Select
+                                    value={shopId}
+                                    onChange={(event) => {
+                                        setShopId(event.target.value);
+                                        defaultsOf.write('shop', event.target.value);
+                                    }}
+                                >
+                                    <option value="">Solo la tienda general</option>
+                                    {shops.map((shop) => (
+                                        <option key={shop.id} value={shop.id}>
+                                            {shop.name}
+                                        </option>
+                                    ))}
+                                </Select>
+                            </Field>
+                        )}
                         <Field
                             label={isUnit ? 'Precio por unidad (Bs)' : 'Precio sugerido por unidad (Bs)'}
                             error={errors.price}

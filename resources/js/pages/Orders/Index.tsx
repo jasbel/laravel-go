@@ -2,7 +2,7 @@ import { Link } from '@inertiajs/react';
 import AppLayout from '@/layouts/AppLayout';
 import { Badge, Button, EmptyState, List, PageHeader, Tabs, type Column } from '@/components/ui';
 import { balanceOf, dateTime, money, orderCode, orderState } from '@/lib/format';
-import type { Order, OrderStatus } from '@/types';
+import type { Order, OrderStatus, Shop } from '@/types';
 
 /** Cada vista de la lista, con los filtros que la arman. «Por entregar» es la
     lista del viaje: lo que ya tiene plata encima y todavía no llegó a su dueño,
@@ -31,6 +31,11 @@ const columns: Column<Order>[] = [
                 className="font-semibold text-thread-dark underline-offset-4 hover:underline"
             >
                 {orderCode(order.id)}
+                {order.shop && (
+                    <span className="ml-1.5 inline-block align-middle">
+                        <Badge tone="denim">{order.shop.name}</Badge>
+                    </span>
+                )}
             </Link>
         ),
     },
@@ -120,7 +125,11 @@ export default function Index({
     delivery,
     balance,
     phone,
+    shop = '',
+    shops = [],
 }: {
+    shop?: string;
+    shops?: Shop[];
     orders: Order[];
     status: '' | OrderStatus;
     delivery: '' | Delivery;
@@ -165,6 +174,9 @@ export default function Index({
                     if (phone) {
                         query.set('phone', phone);
                     }
+                    if (shop) {
+                        query.set('shop', shop);
+                    }
 
                     return {
                         label: tab.label,
@@ -173,6 +185,30 @@ export default function Index({
                     };
                 })}
             />
+
+            {shops.length > 0 && (
+                <Tabs
+                    label="Filtrar por tienda"
+                    items={[
+                        { value: '', label: 'Todas las tiendas' },
+                        { value: 'none', label: 'Tienda general' },
+                        ...shops.map((item) => ({ value: String(item.id), label: item.name })),
+                    ].map((item) => {
+                        const query = new URLSearchParams();
+                        if (status) query.set('status', status);
+                        if (delivery) query.set('delivery', delivery);
+                        if (balance) query.set('balance', balance);
+                        if (phone) query.set('phone', phone);
+                        if (item.value) query.set('shop', item.value);
+
+                        return {
+                            label: item.label,
+                            href: `/orders${query.size > 0 ? `?${query}` : ''}`,
+                            active: item.value === shop,
+                        };
+                    })}
+                />
+            )}
 
             {orders.length === 0 ? (
                 <div className="border border-dashed border-ink/30">

@@ -18,4 +18,16 @@ interface ImportMetaEnv {
     readonly PUBLIC_STORE_FACEBOOK?: string;
     readonly PUBLIC_STORE_TIKTOK?: string;
     readonly PUBLIC_STORE_INSTAGRAM?: string;
+    /**
+     * Solo para desarrollo: el dominio de la marca que se quiere ver
+     * (nasdix.asbel.dev). En producción la marca sale del dominio de la visita.
+     */
+    readonly PUBLIC_SHOP_DOMAIN?: string;
+}
+
+declare namespace App {
+    interface Locals {
+        /** La marca del dominio de la visita; null es la tienda general. */
+        shop: import('./lib/shop').Shop | null;
+    }
 }

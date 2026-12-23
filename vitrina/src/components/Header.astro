@@ -1,5 +1,6 @@
 ---
 import { api } from '../lib/api';
+import { inShop } from '../lib/shop';
 import { whatsappLink } from '../lib/format';
 import type { Category } from '../lib/types';
 import AccountBadge from './react/AccountBadge';
@@ -8,7 +9,8 @@ import CartBadge from './react/CartBadge';
 type Props = { categories?: Category[] };
 
 const path = Astro.url.pathname;
-const storeName = import.meta.env.PUBLIC_STORE_NAME ?? 'Hilo';
+const shop = Astro.locals.shop;
+const storeName = shop?.name ?? import.meta.env.PUBLIC_STORE_NAME ?? 'Hilo';
 const query = Astro.url.searchParams.get('q') ?? '';
 const activeCategory = Astro.url.searchParams.get('categoria');
 const help = whatsappLink('Hola, tengo una consulta sobre la tienda.');
@@ -17,7 +19,7 @@ let categories: Category[] = Astro.props.categories ?? [];
 
 if (!Astro.props.categories) {
     try {
-        categories = (await api<{ categories: Category[] }>('/api/catalog')).categories;
+        categories = (await api<{ categories: Category[] }>(inShop('/api/catalog', shop))).categories;
     } catch {
         categories = [];
     }
@@ -66,6 +68,7 @@ const showCategoryStrip = path === '/' && categories.length > 0;
             class="inline-flex min-h-11 items-center font-display text-2xl font-extrabold tracking-tight sm:text-3xl"
             aria-label={`${storeName}, inicio`}
         >
+            {shop?.logo ? <img src={shop.logo} alt="" class="mr-2 h-9 w-auto max-w-28 object-contain" /> : null}
             {storeName}<span class="text-thread">.</span>
         </a>
 
@@ -91,6 +94,7 @@ const showCategoryStrip = path === '/' && categories.length > 0;
                     </a>
                 ))
             }
+            {!shop && (<>
             <a
                 href="/juguetes"
                 aria-current={isToys ? 'page' : undefined}
@@ -121,6 +125,7 @@ const showCategoryStrip = path === '/' && categories.length > 0;
             >
                 Perfumes
             </a>
+            </>)}
             <a
                 href="/nosotros"
                 aria-current={isAbout ? 'page' : undefined}

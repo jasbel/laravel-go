@@ -72,6 +72,9 @@ type PlaceOrder struct {
 	Packs            []Pack   `json:"packs"`
 	DeliveryOptionID *int64   `json:"delivery_option_id"`
 	DeliveryNote     *string  `json:"delivery_note"`
+	// Shop es el dominio de la tienda donde se compra: la de una marca solo
+	// vende lo suyo.
+	Shop string `json:"shop"`
 }
 
 func (f *PlaceOrder) Rules() validation.Rules {
@@ -79,6 +82,7 @@ func (f *PlaceOrder) Rules() validation.Rules {
 		rule.Field(&f.Items, rule.Max(50)).Label("los productos"),
 		rule.Field(&f.Packs, rule.Max(20)).Label("los paquetes"),
 		rule.Field(&f.DeliveryNote, rules.MaxChars(500)).Label("la aclaración de entrega"),
+		rule.Field(&f.Shop, rule.Max(120)),
 	)
 }
 
@@ -92,7 +96,12 @@ func Store(r *web.Request) *web.Response {
 		return web.Invalid("items", "Tu carrito está vacío.")
 	}
 
-	basket := actions.Basket{Lines: make([]actions.Line, len(form.Items))}
+	shop, err := models.ShopFor(r, form.Shop)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	basket := actions.Basket{Lines: make([]actions.Line, len(form.Items)), Shop: shop}
 	for i, item := range form.Items {
 		basket.Lines[i] = actions.Line{VariantID: item.VariantID, Quantity: item.Quantity}
 	}

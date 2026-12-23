@@ -42,6 +42,9 @@ export type Product = {
     id: number;
     section?: StoreSection;
     category_id: number;
+    /** La marca con tienda propia que lo vende; null es un producto de la tienda general. */
+    shop_id?: number | null;
+    shop?: Shop | null;
     name: string;
     slug: string;
     brand?: string | null;
@@ -223,6 +226,9 @@ export type PerfumeSettings = {
 export type Order = {
     id: number;
     section?: StoreSection;
+    /** La tienda de marca donde se hizo; null es la tienda general. */
+    shop_id?: number | null;
+    shop?: Shop | null;
     status: OrderStatus;
     kind: OrderKind;
     payment_mode?: PaymentMode;
@@ -648,4 +654,19 @@ export type CashReport = {
     cash_out: string;
     bank_out: string;
     net_flow: string;
+};
+
+/** Una marca con tienda propia: su dominio muestra solo sus productos. */
+export type Shop = {
+    id: number;
+    name: string;
+    slug: string;
+    domain: string;
+    tagline: string | null;
+    logo_path: string | null;
+    logo_url?: string | null;
+    accent_color: string | null;
+    dark_color: string | null;
+    active: boolean;
+    products_count?: number;
 };

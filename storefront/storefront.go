@@ -59,6 +59,16 @@ type ProductCard struct {
 	InStock      bool             `json:"in_stock"`
 	OnOrder      bool             `json:"on_order"`
 	Sizes        []string         `json:"sizes"`
+	// Shop es la marca con tienda propia del producto. La tienda general la
+	// muestra para que se sepa de quién es; nil es un producto de la tienda.
+	Shop *ShopBadge `json:"shop"`
+}
+
+// ShopBadge es lo que una tarjeta dice de la marca del producto.
+type ShopBadge struct {
+	Name   string `json:"name"`
+	Slug   string `json:"slug"`
+	Domain string `json:"domain"`
 }
 
 // Pack es una de las formas de comprar al por mayor, con el precio que paga el
@@ -104,6 +114,9 @@ func NewProductCard(ctx context.Context, product models.Product) ProductCard {
 	}
 	if product.Category != nil {
 		card.Category = NewCategory(*product.Category)
+	}
+	if product.Shop != nil {
+		card.Shop = &ShopBadge{Name: product.Shop.Name, Slug: product.Shop.Slug, Domain: product.Shop.Domain}
 	}
 
 	return card

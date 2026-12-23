@@ -2,6 +2,7 @@ import { useEffect, useState, type ComponentType, type ReactNode } from 'react';
 import { Form, Head, Link, usePage } from '@inertiajs/react';
 import {
     BadgePercent,
+    BadgeCheck,
     BookOpen,
     CalendarDays,
     Coins,
@@ -161,7 +162,12 @@ export default function AppLayout({ title, children }: { title: string; children
           : [
                 ...(bazarOnly || toysOnly ? [] : apparelSetup),
                 ...(storeCash ? [cashHub] : []),
-                ...(canSwitch ? [{ href: '/cashregisters', label: 'Módulos de caja', icon: ToggleRight }] : []),
+                ...(canSwitch
+                    ? [
+                          { href: '/shops', label: 'Marcas', icon: BadgeCheck },
+                          { href: '/cashregisters', label: 'Módulos de caja', icon: ToggleRight },
+                      ]
+                    : []),
             ];
     const nav = [...daily, ...setup];
     const inSetup = setup.some((destination) => matches(destination.href, url));
