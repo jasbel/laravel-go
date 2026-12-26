@@ -4,7 +4,7 @@ import { Copy, Check, Download, Wallet } from 'lucide-react';
 import AppLayout from '@/layouts/AppLayout';
 import { Badge, Button, Card, EmptyState, Field, Input, List, PageHeader, Stat, Textarea } from '@/components/ui';
 import type { Column } from '@/components/ui';
-import { money } from '@/lib/format';
+import { dateTime, money } from '@/lib/format';
 import { addDays, monthStart, salonDay, salonToday } from '@/lib/salon';
 import type { SalonAttendance, SalonCashClosure, SalonReport, SalonSettings } from '@/types';
 
@@ -226,6 +226,16 @@ export default function Index({ from, to, report, attendances, closure, settings
                 </Card>
             )}
 
+            {closure?.stale_at && (
+                <div className="mt-6 border border-thread/50 bg-thread/10 p-4 text-sm text-thread-dark">
+                    <p className="font-semibold">Este cierre quedó desactualizado.</p>
+                    <p>
+                        Se corrigió una atención de este día después de cerrar la caja ({dateTime(closure.stale_at)}).
+                        Vuelve a contar el efectivo y cierra el día otra vez.
+                    </p>
+                </div>
+            )}
+
             {singleDay && (
                 <ArqueoCard day={from} report={report} closure={closure} cashier={cashier} className="mt-6" />
             )}
@@ -285,7 +295,12 @@ const attendanceColumns: Column<SalonAttendance>[] = [
     {
         label: 'Saldo',
         slot: 'badge',
-        cell: (row) => (Number(row.balance) > 0 ? <Badge tone="thread">Debe {money(row.balance)}</Badge> : null),
+        cell: (row) => (
+            <span className="flex flex-wrap justify-end gap-1">
+                {Number(row.balance) > 0 && <Badge tone="thread">Debe {money(row.balance)}</Badge>}
+                {row.corrections > 0 && <Badge tone="ochre">Corregida</Badge>}
+            </span>
+        ),
     },
 ];
 

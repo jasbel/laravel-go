@@ -32,6 +32,8 @@ type SalonAttendance struct {
 	Commission     numeric.Decimal `json:"commission"`
 	Source         string          `json:"source"`
 	Campaign       string          `json:"campaign"`
+	// Corrections es cuántas veces se corrigió después de cobrarla.
+	Corrections int64 `json:"corrections"`
 }
 
 // SalonAttendances lista las atenciones cobradas del rango, por el día en que se
@@ -49,9 +51,29 @@ func SalonAttendances(ctx context.Context, from, to string) ([]SalonAttendance, 
 		return nil, err
 	}
 
+	ids := make([]int64, 0, len(appointments))
+	for _, appointment := range appointments {
+		ids = append(ids, appointment.ID)
+	}
+	corrections := map[int64]int64{}
+	if len(ids) > 0 {
+		logs, err := model.Query[models.AuditLog]().
+			WhereEq("subject_type", models.AuditSubjectSalonAppointment).
+			WhereIn("subject_id", ids).
+			Get(ctx)
+		if err != nil {
+			return nil, err
+		}
+		for _, log := range logs {
+			corrections[log.SubjectID]++
+		}
+	}
+
 	attendances := make([]SalonAttendance, 0, len(appointments))
 	for _, appointment := range appointments {
-		attendances = append(attendances, salonAttendance(appointment))
+		attendance := salonAttendance(appointment)
+		attendance.Corrections = corrections[appointment.ID]
+		attendances = append(attendances, attendance)
 	}
 
 	return attendances, nil

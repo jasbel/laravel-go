@@ -1,11 +1,12 @@
 import { Form } from '@inertiajs/react';
-import { Check, MessageCircle, Plus, Trash2, X } from 'lucide-react';
+import { Check, MessageCircle, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { useState } from 'react';
 import AppLayout from '@/layouts/AppLayout';
 import { Badge, Button, Card, Field, Input, PageHeader, Select, Stat, Textarea } from '@/components/ui';
 import { money, dateTime, whatsapp } from '@/lib/format';
 import { clock, duration, methodLabels, salonDay, sourceLabels, statusLabels, statusTones } from '@/lib/salon';
-import type { SalonAppointment, SalonService, SalonSettings, SalonStylist } from '@/types';
+import { CorrectionHistory } from '@/components/SalonCorrections';
+import type { AuditLog, SalonAppointment, SalonService, SalonSettings, SalonStylist } from '@/types';
 
 type Props = {
     appointment: SalonAppointment;
@@ -15,11 +16,25 @@ type Props = {
     discountReasons: string[];
     methods: string[];
     today: string;
+    corrections: AuditLog[];
+    /** Por qué esta persona no puede corregir la atención; vacío si puede. */
+    correctionBlock: string;
 };
 
 const COLLECTABLE = ['pending_deposit', 'pending', 'confirmed', 'in_progress'];
 
-export default function Show({ appointment, stylists, services, settings, discountReasons, methods, today }: Props) {
+export default function Show({
+    appointment,
+    stylists,
+    services,
+    settings,
+    discountReasons,
+    methods,
+    today,
+    corrections,
+    correctionBlock,
+}: Props) {
+    const [correcting, setCorrecting] = useState(false);
     const payments = appointment.payments ?? [];
     const deposit = payments.find((payment) => payment.is_deposit && payment.status === 'review');
     const chat = whatsapp(
@@ -61,18 +76,42 @@ export default function Show({ appointment, stylists, services, settings, discou
 
             <div className="grid items-start gap-6 lg:grid-cols-3">
                 <div className="space-y-6 lg:col-span-2">
-                    {collectable && !upcoming ? (
+                    {(collectable && !upcoming) || correcting ? (
                         <CheckoutCard
+                            key={correcting ? 'correction' : 'checkout'}
                             appointment={appointment}
                             stylists={stylists}
                             services={services}
                             settings={settings}
                             discountReasons={discountReasons}
                             methods={methods}
+                            correction={correcting}
+                            onCancel={() => setCorrecting(false)}
                         />
                     ) : (
                         <ItemsCard appointment={appointment} />
                     )}
+
+                    {appointment.status === 'completed' && !correcting && (
+                        <Card title="¿Se cobró mal?">
+                            {correctionBlock ? (
+                                <p className="text-sm text-ink-soft">{correctionBlock}</p>
+                            ) : (
+                                <div className="flex flex-wrap items-center justify-between gap-3">
+                                    <p className="text-sm text-ink-soft">
+                                        Corrige servicios, precios, descuento o pagos. Queda registrado quién lo hizo y
+                                        por qué.
+                                    </p>
+                                    <Button onClick={() => setCorrecting(true)}>
+                                        <Pencil className="size-4" aria-hidden />
+                                        Corregir la atención
+                                    </Button>
+                                </div>
+                            )}
+                        </Card>
+                    )}
+
+                    {corrections.length > 0 && <CorrectionHistory corrections={corrections} />}
 
                     {upcoming && <AdvanceCard appointmentId={appointment.id} balance={balance} methods={methods} />}
 
@@ -277,8 +316,11 @@ type Line = {
 
 /** Una forma de pago de la clienta: efectivo, QR, transferencia… */
 type Tender = {
+    /** El pago que ya estaba, cuando se corrige. */
+    id?: number;
     method: string;
     amount: string;
+    paidDate?: string;
 };
 
 function CheckoutCard({
@@ -288,6 +330,8 @@ function CheckoutCard({
     settings,
     discountReasons,
     methods,
+    correction = false,
+    onCancel,
 }: {
     appointment: SalonAppointment;
     stylists: SalonStylist[];
@@ -295,8 +339,12 @@ function CheckoutCard({
     settings: SalonSettings;
     discountReasons: string[];
     methods: string[];
+    /** Corrige una atención ya cobrada en vez de cobrarla. */
+    correction?: boolean;
+    onCancel?: () => void;
 }) {
     const items = appointment.items ?? [];
+    const paidPayments = (appointment.payments ?? []).filter((payment) => payment.status === 'paid');
 
     // La caja elige entre los servicios activos, más los que ya estaban en la
     // cita aunque se hayan desactivado después de reservar.
@@ -319,19 +367,35 @@ function CheckoutCard({
         items.map((item) => ({
             serviceId: item.service_id ?? 0,
             stylistId: item.stylist_id,
-            price: '',
-            rate: '',
+            // Al corregir se parte de lo que se cobró, no del precio de lista de hoy.
+            price: correction ? String(Number(item.list_price)) : '',
+            rate: correction ? String(Number(item.commission_rate)) : '',
         })),
     );
-    const [tenders, setTenders] = useState<Tender[]>(() => [
-        { method: 'cash', amount: String(Math.max(Number(appointment.total) - Number(appointment.paid_amount), 0)) },
-    ]);
-    const [discount, setDiscount] = useState('');
+    const [tenders, setTenders] = useState<Tender[]>(() =>
+        correction
+            ? paidPayments.map((payment) => ({
+                  id: payment.id,
+                  method: payment.method,
+                  amount: String(Number(payment.amount)),
+                  paidDate: payment.paid_date,
+              }))
+            : [
+                  {
+                      method: 'cash',
+                      amount: String(Math.max(Number(appointment.total) - Number(appointment.paid_amount), 0)),
+                  },
+              ],
+    );
+    const [discount, setDiscount] = useState(
+        correction && Number(appointment.discount_amount) > 0 ? String(Number(appointment.discount_amount)) : '',
+    );
 
     const subtotal = lines.reduce((sum, line) => sum + priceOf(line), 0);
     const rebaja = Number(discount) || 0;
     const total = Math.max(subtotal - rebaja, 0);
-    const verified = Number(appointment.paid_amount);
+    // Al corregir, todos los pagos están en la lista: ninguno viene ya descontado.
+    const verified = correction ? 0 : Number(appointment.paid_amount);
     const saldo = Math.max(total - verified, 0);
     const fresh = tenders.reduce((sum, tender) => sum + (Number(tender.amount) || 0), 0);
 
@@ -374,13 +438,18 @@ function CheckoutCard({
     }
 
     return (
-        <Card title="Cobrar la atención">
+        <Card title={correction ? 'Corregir la atención' : 'Cobrar la atención'}>
             <p className="mb-4 text-sm text-ink-soft">
-                Confirmá los servicios que se hicieron, cambiá a la especialista que los hizo y anotá con qué pagó la
-                clienta. Al cobrar, la comisión de cada una queda congelada.
+                {correction
+                    ? 'Deja la atención como debió quedar. Las comisiones se recalculan, y si alguna ya se pagó la diferencia queda en el saldo de la especialista. Si el día ya se cerró, hay que volver a cerrarlo.'
+                    : 'Confirmá los servicios que se hicieron, cambiá a la especialista que los hizo y anotá con qué pagó la clienta. Al cobrar, la comisión de cada una queda congelada.'}
             </p>
 
-            <Form action={`/salon/appointments/${appointment.id}/checkout`} method="post" className="space-y-6">
+            <Form
+                action={`/salon/appointments/${appointment.id}/${correction ? 'correction' : 'checkout'}`}
+                method="post"
+                className="space-y-6"
+            >
                 {({ errors, processing }) => (
                     <>
                         <div className="space-y-2">
@@ -506,6 +575,7 @@ function CheckoutCard({
                             >
                                 <Input
                                     name="discount_reason"
+                                    defaultValue={correction ? (appointment.discount_reason ?? '') : undefined}
                                     maxLength={100}
                                     list="salon-discount-reasons"
                                     placeholder="Clienta fija, promo TikTok…"
@@ -525,7 +595,17 @@ function CheckoutCard({
                             <div className="space-y-2">
                                 {tenders.map((tender, index) => (
                                     <div key={index} className="grid items-end gap-3 sm:grid-cols-[1fr_8rem_auto]">
-                                        <Field label="Forma de pago">
+                                        {tender.id && (
+                                            <input type="hidden" name={`payments[${index}][id]`} value={tender.id} />
+                                        )}
+                                        <Field
+                                            label="Forma de pago"
+                                            hint={
+                                                tender.paidDate
+                                                    ? `Entró en la caja del ${salonDay(tender.paidDate)}.`
+                                                    : undefined
+                                            }
+                                        >
                                             <Select
                                                 value={tender.method}
                                                 onChange={(event) =>
@@ -561,7 +641,7 @@ function CheckoutCard({
                                             onClick={() =>
                                                 setTenders((current) => current.filter((_, i) => i !== index))
                                             }
-                                            disabled={tenders.length === 1}
+                                            disabled={!correction && tenders.length === 1}
                                             aria-label="Quitar pago"
                                         >
                                             <Trash2 className="size-4" aria-hidden />
@@ -590,7 +670,9 @@ function CheckoutCard({
                                     <span className="font-display text-base font-bold">{money(total.toFixed(2))}</span>
                                 </Row>
                                 {verified > 0 && <Row label="Seña ya verificada">{money(verified.toFixed(2))}</Row>}
-                                <Row label="Por cobrar ahora">{money(saldo.toFixed(2))}</Row>
+                                <Row label={correction ? 'Deben sumar los pagos' : 'Por cobrar ahora'}>
+                                    {money(saldo.toFixed(2))}
+                                </Row>
                                 {fresh !== saldo && (
                                     <p className="text-xs font-semibold text-thread-dark">
                                         {fresh < saldo
@@ -621,10 +703,36 @@ function CheckoutCard({
                             <Textarea name="notes" maxLength={400} defaultValue={appointment.notes ?? ''} rows={3} />
                         </Field>
 
-                        <Button type="submit" variant="primary" disabled={processing}>
-                            <Check className="size-4" aria-hidden />
-                            {processing ? 'Cobrando…' : 'Cobrar y terminar'}
-                        </Button>
+                        {correction && (
+                            <Field
+                                label="¿Por qué corriges?"
+                                error={errors.reason}
+                                hint="Obligatorio. Queda en la bitácora con tu nombre, la hora y desde dónde lo hiciste."
+                            >
+                                <Textarea
+                                    name="reason"
+                                    required
+                                    minLength={5}
+                                    maxLength={400}
+                                    rows={2}
+                                    placeholder="Se cobró en efectivo pero pagó por QR"
+                                />
+                            </Field>
+                        )}
+
+                        <div className="flex flex-wrap gap-2">
+                            <Button type="submit" variant="primary" disabled={processing}>
+                                <Check className="size-4" aria-hidden />
+                                {correction
+                                    ? processing
+                                        ? 'Guardando…'
+                                        : 'Guardar corrección'
+                                    : processing
+                                      ? 'Cobrando…'
+                                      : 'Cobrar y terminar'}
+                            </Button>
+                            {correction && onCancel && <Button onClick={onCancel}>Cancelar</Button>}
+                        </div>
                     </>
                 )}
             </Form>

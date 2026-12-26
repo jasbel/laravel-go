@@ -37,7 +37,7 @@ func Show(r *web.Request) *web.Response {
 	rows.Write([]string{
 		"Fecha", "Hora", "Código", "Clienta", "Celular", "Servicios", "Especialistas",
 		"Subtotal (Bs)", "Descuento (Bs)", "Motivo del descuento", "Total (Bs)",
-		"Pagado (Bs)", "Saldo (Bs)", "Pagos", "Comisión (Bs)", "Origen", "Campaña",
+		"Pagado (Bs)", "Saldo (Bs)", "Pagos", "Comisión (Bs)", "Origen", "Campaña", "Correcciones",
 	})
 	var subtotal, discount, total, paid, balance, commission numeric.Decimal
 	for _, a := range attendances {
@@ -45,6 +45,7 @@ func Show(r *web.Request) *web.Response {
 			a.Date, a.Time, a.Code, a.ClientName, a.ClientPhone, a.Services, a.Specialists,
 			amount(a.Subtotal), amount(a.Discount), a.DiscountReason, amount(a.Total),
 			amount(a.Paid), amount(a.Balance), a.Payments, amount(a.Commission), a.Source, a.Campaign,
+			fmt.Sprint(a.Corrections),
 		})
 		subtotal = subtotal.Add(a.Subtotal)
 		discount = discount.Add(a.Discount)
@@ -56,7 +57,7 @@ func Show(r *web.Request) *web.Response {
 	rows.Write([]string{
 		"Total", "", fmt.Sprintf("%d atenciones", len(attendances)), "", "", "", "",
 		amount(subtotal), amount(discount), "", amount(total),
-		amount(paid), amount(balance), "", amount(commission), "", "",
+		amount(paid), amount(balance), "", amount(commission), "", "", "",
 	})
 	rows.Flush()
 	if err := rows.Error(); err != nil {

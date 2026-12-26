@@ -1,0 +1,467 @@
+package actions
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"strings"
+	"unicode/utf8"
+
+	"go.laravel.com/date"
+	"go.laravel.com/db"
+	"go.laravel.com/model"
+	"go.laravel.com/numeric"
+	"go.laravel.com/web"
+
+	"app/models"
+	"app/rules"
+)
+
+// SalonCorrectionPayment es un pago como queda tras la corrección. Con ID es uno
+// que ya estaba (se le cambia el monto o la forma); sin ID es plata que entra
+// ahora. Un pago que estaba y no viene, se quita.
+type SalonCorrectionPayment struct {
+	ID     int64
+	Amount numeric.Decimal
+	Method string
+}
+
+// SalonCorrection es cómo debió quedar una atención ya cobrada, y quién la
+// corrige, desde dónde y por qué.
+type SalonCorrection struct {
+	Items          []SalonCheckoutItem
+	Payments       []SalonCorrectionPayment
+	Discount       numeric.Decimal
+	DiscountReason string
+	Notes          *string
+	Reason         string
+
+	By        *models.User
+	IP        string
+	UserAgent string
+}
+
+// CheckSalonCorrection dice si la persona puede corregir esta atención. La cajera
+// corrige lo suyo del día mientras la caja siga abierta; lo demás es de la
+// administradora.
+func CheckSalonCorrection(ctx context.Context, user *models.User, appointment models.SalonAppointment) error {
+	if appointment.Status != models.SalonCompleted {
+		return web.Errorf(http.StatusConflict, "Solo se corrige una atención ya cobrada.")
+	}
+	if !user.IsSalonCashier() {
+		return nil
+	}
+
+	today := models.SalonToday(ctx)
+	if appointment.AppointmentDate != today {
+		return web.Errorf(http.StatusForbidden, "Las atenciones de otros días las corrige la administradora.")
+	}
+	closed, err := model.Query[models.SalonCashClosure]().WhereEq("closure_date", today).Exists(ctx)
+	if err != nil {
+		return err
+	}
+	if closed {
+		return web.Errorf(http.StatusForbidden, "La caja de hoy ya se cerró: pide a la administradora que la corrija.")
+	}
+
+	return nil
+}
+
+// CorrectSalonAppointment rehace una atención cobrada como debió quedar. Las
+// comisiones se recalculan; si alguna ya se le pagó a la especialista, la
+// diferencia queda en su saldo para la próxima liquidación. Los cierres de caja
+// de los días tocados quedan a revisar, y todo queda en la bitácora.
+func CorrectSalonAppointment(ctx context.Context, appointment *models.SalonAppointment, correction SalonCorrection) error {
+	if err := CheckSalonCorrection(ctx, correction.By, *appointment); err != nil {
+		return err
+	}
+
+	reason := strings.TrimSpace(correction.Reason)
+	if utf8.RuneCountInString(reason) < 5 {
+		return rules.Fail("reason", "Escribe por qué corriges esta atención.")
+	}
+	if len(correction.Items) == 0 {
+		return rules.Fail("items", "Deja al menos un servicio en la atención.")
+	}
+
+	discount := models.Bolivianos(correction.Discount)
+	if discount.Sign() < 0 {
+		return rules.Fail("discount", "El descuento no puede ser negativo.")
+	}
+	discountReason := strings.TrimSpace(correction.DiscountReason)
+	if discount.Sign() > 0 && discountReason == "" {
+		return rules.Fail("discount_reason", "Escribe por qué le hiciste el descuento.")
+	}
+	if discount.Sign() == 0 {
+		discountReason = ""
+	}
+
+	settings, err := models.LoadSalonSettings(ctx)
+	if err != nil {
+		return err
+	}
+
+	items, subtotal, err := salonCheckoutLines(ctx, appointment.ID, correction.Items)
+	if err != nil {
+		return err
+	}
+	if discount.Cmp(subtotal) > 0 {
+		return rules.Fail("discount", "El descuento no puede ser mayor al total de la atención.")
+	}
+	spreadSalonDiscount(items, subtotal, discount)
+	priceSalonCommissions(items, settings.CommissionBase)
+	total := models.Bolivianos(subtotal.Sub(discount))
+
+	oldItems, err := model.Query[models.SalonAppointmentItem]().WhereEq("appointment_id", appointment.ID).OrderBy("id").Get(ctx)
+	if err != nil {
+		return err
+	}
+	oldPayments, err := model.Query[models.SalonPayment]().
+		WhereEq("appointment_id", appointment.ID).
+		WhereEq("status", models.SalonPaymentPaid).
+		OrderBy("id").
+		Get(ctx)
+	if err != nil {
+		return err
+	}
+
+	now := date.Now(ctx)
+	today := models.SalonDate(now)
+	cashier := correction.By.IsSalonCashier()
+
+	// Lo que la cajera toque de la plata tiene que ser de la caja de hoy: la de
+	// otro día ya se contó.
+	touchable := func(payment models.SalonPayment) error {
+		if cashier && payment.PaidDate != today {
+			return web.Errorf(http.StatusForbidden, "Un pago de la caja del %s solo lo corrige la administradora.", payment.PaidDate)
+		}
+		return nil
+	}
+
+	existing := map[int64]models.SalonPayment{}
+	for _, payment := range oldPayments {
+		existing[payment.ID] = payment
+	}
+	kept := map[int64]bool{}
+	var updated []SalonCorrectionPayment
+	var added []SalonCorrectionPayment
+	paid := numeric.Decimal{}
+	for _, payment := range correction.Payments {
+		amount := models.Bolivianos(payment.Amount)
+		if amount.Sign() <= 0 {
+			return rules.Fail("payments", "Cada pago tiene que ser mayor a cero.")
+		}
+		if !isSalonMethod(payment.Method) {
+			return rules.Fail("payments", "Elige cómo pagó la clienta.")
+		}
+		payment.Amount = amount
+		paid = paid.Add(amount)
+
+		if payment.ID == 0 {
+			added = append(added, payment)
+			continue
+		}
+		before, ok := existing[payment.ID]
+		if !ok || kept[payment.ID] {
+			return rules.Fail("payments", "Uno de los pagos ya no es de esta atención.")
+		}
+		kept[payment.ID] = true
+		if before.Amount.Cmp(amount) != 0 || before.Method != payment.Method {
+			if err := touchable(before); err != nil {
+				return err
+			}
+			updated = append(updated, payment)
+		}
+	}
+	var removed []int64
+	for _, payment := range oldPayments {
+		if kept[payment.ID] {
+			continue
+		}
+		if err := touchable(payment); err != nil {
+			return err
+		}
+		removed = append(removed, payment.ID)
+	}
+	if models.Bolivianos(paid).Cmp(total) > 0 {
+		return rules.Fail("payments", "Los pagos suman más de lo que cuesta la atención.")
+	}
+
+	stylists, err := salonStylistNames(ctx)
+	if err != nil {
+		return err
+	}
+	before := salonSnapshotOf(*appointment, oldItems, oldPayments, stylists)
+
+	// Las líneas de una especialista a la que ya se le liquidó siguen marcadas
+	// con esa liquidación: lo que cambie de su comisión se ve en su saldo, que
+	// es lo ganado de siempre menos lo pagado de siempre.
+	settled := map[int64]*int64{}
+	for _, item := range oldItems {
+		if item.PayoutID != nil {
+			settled[item.StylistID] = item.PayoutID
+		}
+	}
+	for i := range items {
+		items[i].PayoutID = settled[items[i].StylistID]
+	}
+
+	// Los días que esta corrección mueve: el de la atención, por sus ventas y
+	// comisiones, y el de cada pago que cambia.
+	days := map[string]bool{appointment.AppointmentDate: true}
+	for _, payment := range updated {
+		days[existing[payment.ID].PaidDate] = true
+	}
+	for _, id := range removed {
+		days[existing[id].PaidDate] = true
+	}
+	if len(added) > 0 {
+		days[today] = true
+	}
+
+	return db.Transaction(ctx, func(ctx context.Context) error {
+		if _, err := model.Query[models.SalonAppointmentItem]().WhereEq("appointment_id", appointment.ID).Delete(ctx); err != nil {
+			return err
+		}
+		if err := model.InsertMany(ctx, items); err != nil {
+			return err
+		}
+
+		for _, payment := range updated {
+			record := existing[payment.ID]
+			if err := model.Update(ctx, &record, db.Values{"amount": payment.Amount, "method": payment.Method}); err != nil {
+				return err
+			}
+		}
+		if len(removed) > 0 {
+			if _, err := model.Query[models.SalonPayment]().WhereIn("id", removed).Delete(ctx); err != nil {
+				return err
+			}
+		}
+		for _, payment := range added {
+			if err := model.Create(ctx, &models.SalonPayment{
+				AppointmentID: appointment.ID,
+				Amount:        payment.Amount,
+				Method:        payment.Method,
+				Status:        models.SalonPaymentPaid,
+				PaidDate:      today,
+				PaidAt:        &now,
+			}); err != nil {
+				return err
+			}
+		}
+
+		paidNow, err := salonPaidAmount(ctx, appointment.ID)
+		if err != nil {
+			return err
+		}
+		values := db.Values{
+			"subtotal":        subtotal,
+			"discount_amount": discount,
+			"discount_reason": nil,
+			"total":           total,
+			"paid_amount":     paidNow,
+			"end_min":         appointment.StartMin + salonItemsDuration(items),
+		}
+		if discountReason != "" {
+			values["discount_reason"] = discountReason
+		}
+		if correction.Notes != nil {
+			values["notes"] = trimOptional(correction.Notes)
+		}
+		if err := model.Update(ctx, appointment, values); err != nil {
+			return err
+		}
+		fresh, err := model.Find[models.SalonAppointment](ctx, appointment.ID)
+		if err != nil {
+			return err
+		}
+		*appointment = fresh
+
+		newItems, err := model.Query[models.SalonAppointmentItem]().WhereEq("appointment_id", appointment.ID).OrderBy("id").Get(ctx)
+		if err != nil {
+			return err
+		}
+		newPayments, err := model.Query[models.SalonPayment]().
+			WhereEq("appointment_id", appointment.ID).
+			WhereEq("status", models.SalonPaymentPaid).
+			OrderBy("id").
+			Get(ctx)
+		if err != nil {
+			return err
+		}
+		after := salonSnapshotOf(*appointment, newItems, newPayments, stylists)
+		if after.equal(before) {
+			return rules.Fail("reason", "No cambiaste nada de la atención.")
+		}
+
+		touched := make([]string, 0, len(days))
+		for day := range days {
+			touched = append(touched, day)
+		}
+		if _, err := model.Query[models.SalonCashClosure]().
+			WhereIn("closure_date", touched).
+			Update(ctx, db.Values{"stale_at": now}); err != nil {
+			return err
+		}
+
+		return recordAudit(ctx, auditEntry{
+			Action:       models.AuditSalonCorrection,
+			SubjectType:  models.AuditSubjectSalonAppointment,
+			SubjectID:    appointment.ID,
+			SubjectLabel: appointment.Code + " · " + appointment.ClientName,
+			Reason:       reason,
+			Before:       before,
+			After:        after,
+			By:           correction.By,
+			IP:           correction.IP,
+			UserAgent:    correction.UserAgent,
+		})
+	})
+}
+
+// salonSnapshot es una atención como la lee la bitácora: lo que se cobró, a
+// quién se le dio la comisión y con qué pagó.
+type salonSnapshot struct {
+	Subtotal       numeric.Decimal        `json:"subtotal"`
+	Discount       numeric.Decimal        `json:"discount"`
+	DiscountReason string                 `json:"discount_reason"`
+	Total          numeric.Decimal        `json:"total"`
+	Paid           numeric.Decimal        `json:"paid"`
+	Notes          string                 `json:"notes"`
+	Items          []salonSnapshotItem    `json:"items"`
+	Payments       []salonSnapshotPayment `json:"payments"`
+}
+
+type salonSnapshotItem struct {
+	Service        string          `json:"service"`
+	Stylist        string          `json:"stylist"`
+	Price          numeric.Decimal `json:"price"`
+	NetPrice       numeric.Decimal `json:"net_price"`
+	CommissionRate numeric.Decimal `json:"commission_rate"`
+	Commission     numeric.Decimal `json:"commission"`
+}
+
+type salonSnapshotPayment struct {
+	ID       int64           `json:"id"`
+	Method   string          `json:"method"`
+	Amount   numeric.Decimal `json:"amount"`
+	PaidDate string          `json:"paid_date"`
+}
+
+func salonSnapshotOf(appointment models.SalonAppointment, items []models.SalonAppointmentItem, payments []models.SalonPayment, stylists map[int64]string) salonSnapshot {
+	snapshot := salonSnapshot{
+		Subtotal: models.Bolivianos(appointment.Subtotal),
+		Discount: models.Bolivianos(appointment.DiscountAmount),
+		Total:    models.Bolivianos(appointment.Total),
+		Paid:     models.Bolivianos(appointment.PaidAmount),
+		Items:    []salonSnapshotItem{},
+		Payments: []salonSnapshotPayment{},
+	}
+	if appointment.DiscountReason != nil {
+		snapshot.DiscountReason = *appointment.DiscountReason
+	}
+	if appointment.Notes != nil {
+		snapshot.Notes = *appointment.Notes
+	}
+	for _, item := range items {
+		snapshot.Items = append(snapshot.Items, salonSnapshotItem{
+			Service:        item.ServiceName,
+			Stylist:        stylists[item.StylistID],
+			Price:          models.Bolivianos(item.ListPrice),
+			NetPrice:       models.Bolivianos(item.NetPrice),
+			CommissionRate: item.CommissionRate,
+			Commission:     models.Bolivianos(item.CommissionAmount),
+		})
+	}
+	for _, payment := range payments {
+		snapshot.Payments = append(snapshot.Payments, salonSnapshotPayment{
+			ID:       payment.ID,
+			Method:   payment.Method,
+			Amount:   models.Bolivianos(payment.Amount),
+			PaidDate: payment.PaidDate,
+		})
+	}
+
+	return snapshot
+}
+
+func (s salonSnapshot) equal(other salonSnapshot) bool {
+	a, _ := json.Marshal(s)
+	b, _ := json.Marshal(other)
+
+	return string(a) == string(b)
+}
+
+func salonStylistNames(ctx context.Context) (map[int64]string, error) {
+	stylists, err := model.Query[models.SalonStylist]().Get(ctx)
+	if err != nil {
+		return nil, err
+	}
+	names := make(map[int64]string, len(stylists))
+	for _, stylist := range stylists {
+		names[stylist.ID] = stylist.Name
+	}
+
+	return names, nil
+}
+
+// auditEntry es lo que se anota en la bitácora; Before y After se guardan como JSON.
+type auditEntry struct {
+	Action       string
+	SubjectType  string
+	SubjectID    int64
+	SubjectLabel string
+	Reason       string
+	Before       any
+	After        any
+	By           *models.User
+	IP           string
+	UserAgent    string
+}
+
+func recordAudit(ctx context.Context, entry auditEntry) error {
+	before, err := json.Marshal(entry.Before)
+	if err != nil {
+		return err
+	}
+	after, err := json.Marshal(entry.After)
+	if err != nil {
+		return err
+	}
+
+	log := models.AuditLog{
+		Action:       entry.Action,
+		SubjectType:  entry.SubjectType,
+		SubjectID:    entry.SubjectID,
+		SubjectLabel: entry.SubjectLabel,
+		Reason:       entry.Reason,
+		Before:       string(before),
+		After:        string(after),
+		IPAddress:    optional(entry.IP, 45),
+		UserAgent:    optional(entry.UserAgent, 255),
+	}
+	if entry.By != nil {
+		log.UserID = &entry.By.ID
+		log.UserName = entry.By.FullName()
+		log.UserEmail = entry.By.Email
+		scope := entry.By.EffectiveAdminScope()
+		log.UserScope = &scope
+	}
+
+	return model.Create(ctx, &log)
+}
+
+// optional recorta un dato de la petición al largo de su columna, o lo deja
+// vacío si no vino.
+func optional(value string, limit int) *string {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return nil
+	}
+	if len(value) > limit {
+		value = value[:limit]
+	}
+
+	return &value
+}

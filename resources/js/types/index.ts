@@ -580,6 +580,8 @@ export type SalonAttendance = {
     commission: string;
     source: string;
     campaign: string;
+    /** Cuántas veces se corrigió después de cobrarla. */
+    corrections: number;
 };
 
 export type SalonCashClosure = {
@@ -601,6 +603,8 @@ export type SalonCashClosure = {
     notes: string | null;
     closed_by_id: number | null;
     closed_at: string | null;
+    /** Cuándo se corrigió algo de este día después de cerrarlo. */
+    stale_at: string | null;
 };
 
 export type SalonSettings = {
@@ -693,4 +697,43 @@ export type Shop = {
     dark_color: string | null;
     active: boolean;
     products_count?: number;
+};
+
+/** Una línea de la bitácora: quién corrigió qué, desde dónde y por qué. */
+export type AuditLog = {
+    id: number;
+    user_id: number | null;
+    user_name: string;
+    user_email: string;
+    user_scope: string | null;
+    action: string;
+    subject_type: string;
+    subject_id: number;
+    subject_label: string;
+    reason: string;
+    /** JSON con cómo estaba antes y cómo quedó. */
+    before: string;
+    after: string;
+    ip_address: string | null;
+    user_agent: string | null;
+    created_at: string;
+};
+
+/** Una atención como la guarda la bitácora. */
+export type SalonSnapshot = {
+    subtotal: string;
+    discount: string;
+    discount_reason: string;
+    total: string;
+    paid: string;
+    notes: string;
+    items: {
+        service: string;
+        stylist: string;
+        price: string;
+        net_price: string;
+        commission_rate: string;
+        commission: string;
+    }[];
+    payments: { id: number; method: SalonMethod; amount: string; paid_date: string }[];
 };

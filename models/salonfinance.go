@@ -117,8 +117,11 @@ type SalonCashClosure struct {
 	Notes                *string         `json:"notes"`
 	ClosedByID           *int64          `json:"closed_by_id"`
 	ClosedAt             *time.Time      `json:"closed_at"`
-	CreatedAt            time.Time       `json:"created_at"`
-	UpdatedAt            time.Time       `json:"updated_at"`
+	// StaleAt es cuándo se corrigió algo de este día después de cerrarlo: el
+	// cierre ya no cuadra con el balance y hay que volver a cerrar.
+	StaleAt   *time.Time `json:"stale_at"`
+	CreatedAt time.Time  `json:"created_at"`
+	UpdatedAt time.Time  `json:"updated_at"`
 
 	ClosedBy *User `json:"closed_by,omitzero" model:"belongs_to"`
 }

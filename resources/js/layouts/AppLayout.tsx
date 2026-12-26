@@ -6,6 +6,7 @@ import {
     BookOpen,
     CalendarDays,
     ClipboardList,
+    History,
     Coins,
     HandCoins,
     LayoutDashboard,
@@ -88,6 +89,7 @@ const salonDaily: Destination[] = [
 const salonSetup: Destination[] = [
     { href: '/salon/commissions', label: 'Comisiones', icon: HandCoins },
     { href: '/salon/clients', label: 'Clientas', icon: Users },
+    { href: '/salon/corrections', label: 'Correcciones', icon: History },
     { href: '/salon/services', label: 'Servicios', icon: Scissors },
     { href: '/salon/stylists', label: 'Especialistas', icon: Users },
     { href: '/salon/settings', label: 'Ajustes', icon: SlidersHorizontal },

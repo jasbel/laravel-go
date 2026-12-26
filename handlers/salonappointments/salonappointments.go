@@ -185,7 +185,27 @@ func Show(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
+	corrections, err := model.Query[models.AuditLog]().
+		WhereEq("subject_type", models.AuditSubjectSalonAppointment).
+		WhereEq("subject_id", appointment.ID).
+		OrderByDesc("id").
+		Get(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	// Lo que impide corregir se le dice a quien mira, en vez de esconder el botón
+	// sin explicación.
+	correction := ""
+	if appointment.Status == models.SalonCompleted {
+		if err := actions.CheckSalonCorrection(r, models.CurrentUser(r), appointment); err != nil {
+			correction = err.Error()
+		}
+	}
+
 	return inertia.Render("Salon/Appointments/Show", inertia.Props{
+		"corrections":     corrections,
+		"correctionBlock": correction,
 		"appointment":     appointment,
 		"stylists":        stylists,
 		"services":        salonServices,
