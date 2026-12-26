@@ -10,6 +10,8 @@ declare module '@inertiajs/core' {
             toast?: string;
             /** El enlace que solo se muestra una vez, como el de una deuda recién cargada. */
             link?: string;
+            /** La vista previa o el resumen de una importación CSV del salón. */
+            import?: unknown;
         };
     }
 

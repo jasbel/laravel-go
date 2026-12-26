@@ -14,8 +14,10 @@ import {
     sourceLabels,
     statusLabels,
     statusTones,
+    stockLabel,
 } from '@/lib/salon';
 import { CorrectionHistory } from '@/components/SalonCorrections';
+import ProductSales, { salesTotal, type ProductSale } from '@/components/ProductSales';
 import ProductUses, { type ProductUse } from '@/components/ProductUses';
 import type {
     AuditLog,
@@ -59,6 +61,8 @@ export default function Show({
     used,
 }: Props) {
     const [correcting, setCorrecting] = useState(false);
+    const spent = used.filter((movement) => movement.kind === 'use');
+    const sold = used.filter((movement) => movement.kind === 'sale');
     const payments = appointment.payments ?? [];
     const deposit = payments.find((payment) => payment.is_deposit && payment.status === 'review');
     const chat = whatsapp(
@@ -112,14 +116,37 @@ export default function Show({
                             correction={correcting}
                             onCancel={() => setCorrecting(false)}
                             products={products}
+                            used={used}
                         />
                     ) : (
                         <>
                             <ItemsCard appointment={appointment} />
-                            {used.length > 0 && (
+                            {sold.length > 0 && (
+                                <Card title="Productos vendidos">
+                                    <ul className="divide-y divide-ink/10 text-sm">
+                                        {sold.map((movement) =>
+                                            movement.product ? (
+                                                <li key={movement.id} className="flex justify-between gap-3 py-2">
+                                                    <span className="font-semibold">
+                                                        {productLabel(movement.product)}
+                                                    </span>
+                                                    <span className="tabular-nums">
+                                                        {stockLabel({
+                                                            ...movement.product,
+                                                            stock: String(-Number(movement.quantity)),
+                                                        })}{' '}
+                                                        · {money(movement.amount)}
+                                                    </span>
+                                                </li>
+                                            ) : null,
+                                        )}
+                                    </ul>
+                                </Card>
+                            )}
+                            {spent.length > 0 && (
                                 <Card title="Tinte usado">
                                     <ul className="divide-y divide-ink/10 text-sm">
-                                        {used.map((movement) =>
+                                        {spent.map((movement) =>
                                             movement.product ? (
                                                 <li key={movement.id} className="flex justify-between gap-3 py-2">
                                                     <span className="font-semibold">
@@ -380,6 +407,7 @@ function CheckoutCard({
     correction = false,
     onCancel,
     products,
+    used,
 }: {
     appointment: SalonAppointment;
     stylists: SalonStylist[];
@@ -391,8 +419,36 @@ function CheckoutCard({
     correction?: boolean;
     onCancel?: () => void;
     products: SalonProduct[];
+    used: SalonStockMovement[];
 }) {
-    const [uses, setUses] = useState<ProductUse[]>([]);
+    // Al corregir se parte de lo que ya quedó anotado; al cobrar, de cero.
+    const [uses, setUses] = useState<ProductUse[]>(() =>
+        correction
+            ? used
+                  .filter((movement) => movement.kind === 'use')
+                  .map((movement) => ({
+                      productId: movement.product_id,
+                      quantity: String(-Number(movement.quantity)),
+                  }))
+            : [],
+    );
+    const [sales, setSales] = useState<ProductSale[]>(() =>
+        correction
+            ? used
+                  .filter((movement) => movement.kind === 'sale' && movement.product)
+                  .map((movement) => {
+                      const size = Number(movement.product?.package_size) || 1;
+                      const packages = -Number(movement.quantity) / size;
+                      const price = Number(movement.amount) / (packages || 1);
+
+                      return {
+                          productId: movement.product_id,
+                          packages: String(packages),
+                          price: price === Number(movement.product?.package_price) ? '' : String(price),
+                      };
+                  })
+            : [],
+    );
     const items = appointment.items ?? [];
     const paidPayments = (appointment.payments ?? []).filter((payment) => payment.status === 'paid');
 
@@ -443,7 +499,8 @@ function CheckoutCard({
 
     const subtotal = lines.reduce((sum, line) => sum + priceOf(line), 0);
     const rebaja = Number(discount) || 0;
-    const total = Math.max(subtotal - rebaja, 0);
+    const productos = salesTotal(sales, products);
+    const total = Math.max(subtotal - rebaja, 0) + productos;
     // Al corregir, todos los pagos están en la lista: ninguno viene ya descontado.
     const verified = correction ? 0 : Number(appointment.paid_amount);
     const saldo = Math.max(total - verified, 0);
@@ -603,16 +660,16 @@ function CheckoutCard({
                                 Agregar servicio
                             </Button>
                             {errors.items && <p className="text-xs font-semibold text-thread-dark">{errors.items}</p>}
-                            {!correction && (
-                                <div className="pt-4">
-                                    <ProductUses
-                                        products={products}
-                                        value={uses}
-                                        onChange={setUses}
-                                        error={errors.uses}
-                                    />
-                                </div>
-                            )}
+                            {correction && <input type="hidden" name="stock" value="1" />}
+                            <div className="space-y-4 pt-4">
+                                <ProductUses products={products} value={uses} onChange={setUses} error={errors.uses} />
+                                <ProductSales
+                                    products={products}
+                                    value={sales}
+                                    onChange={setSales}
+                                    error={errors.sales}
+                                />
+                            </div>
                         </div>
 
                         <div className="grid gap-4 sm:grid-cols-[8rem_1fr]">
@@ -724,8 +781,9 @@ function CheckoutCard({
 
                         <div className="grid gap-6 lg:grid-cols-2">
                             <div className="space-y-2 border-t border-ink/15 pt-4 text-sm">
-                                <Row label="Subtotal">{money(subtotal.toFixed(2))}</Row>
+                                <Row label="Servicios">{money(subtotal.toFixed(2))}</Row>
                                 {rebaja > 0 && <Row label="Descuento">−{money(rebaja.toFixed(2))}</Row>}
+                                {productos > 0 && <Row label="Productos">{money(productos.toFixed(2))}</Row>}
                                 <Row label="Total">
                                     <span className="font-display text-base font-bold">{money(total.toFixed(2))}</span>
                                 </Row>

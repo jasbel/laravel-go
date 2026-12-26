@@ -46,6 +46,9 @@ type SalonCheckout struct {
 	Notes          *string
 	// Uses es el producto gastado en la atención: el tinte y sus gramos.
 	Uses []SalonProductUse
+	// Sales es lo que la clienta se lleva del estante: suma a la cuenta, pero
+	// no al descuento ni a las comisiones, que son de los servicios.
+	Sales []SalonProductSale
 }
 
 // CheckoutSalonAppointment cierra una atención: deja los servicios como se
@@ -92,6 +95,11 @@ func CheckoutSalonAppointment(ctx context.Context, appointment *models.SalonAppo
 	spreadSalonDiscount(items, subtotal, discount)
 	priceSalonCommissions(items, settings.CommissionBase)
 
+	saleLines, sold, err := salonSaleLines(ctx, checkout.Sales)
+	if err != nil {
+		return err
+	}
+	subtotal = models.Bolivianos(subtotal.Add(sold))
 	total := models.Bolivianos(subtotal.Sub(discount))
 
 	// Lo ya verificado (la seña) cuenta para la cuenta: lo que se cobra ahora es
@@ -133,6 +141,12 @@ func CheckoutSalonAppointment(ctx context.Context, appointment *models.SalonAppo
 			return err
 		}
 		if err := useSalonProducts(ctx, appointment.ID, today, checkout.Uses); err != nil {
+			return err
+		}
+		if err := returnSalonAppointmentSales(ctx, appointment.ID); err != nil {
+			return err
+		}
+		if err := recordSalonSales(ctx, saleLines, today, &appointment.ID, nil); err != nil {
 			return err
 		}
 

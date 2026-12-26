@@ -199,3 +199,206 @@ func moveSalonStock(ctx context.Context, productID int64, quantity numeric.Decim
 
 	return model.Update(ctx, &product, db.Values{"stock": models.Bolivianos(product.Stock.Add(quantity))})
 }
+
+// SalonProductSale es producto que la clienta se lleva: cuántos envases y, si la
+// cajera cambió el precio, a cuánto cada uno.
+type SalonProductSale struct {
+	ProductID int64
+	Packages  numeric.Decimal
+	Price     *numeric.Decimal
+}
+
+// salonSaleLine es una venta ya revisada, lista para escribirse.
+type salonSaleLine struct {
+	product  models.SalonProduct
+	quantity numeric.Decimal
+	amount   numeric.Decimal
+}
+
+// salonSaleLines revisa lo que se vende y suma cuánto cuesta. No escribe nada:
+// el total hace falta antes de abrir la transacción para validar los pagos.
+func salonSaleLines(ctx context.Context, sales []SalonProductSale) ([]salonSaleLine, numeric.Decimal, error) {
+	lines := make([]salonSaleLine, 0, len(sales))
+	total := numeric.Decimal{}
+	for _, sale := range sales {
+		packages := models.Bolivianos(sale.Packages)
+		if packages.Sign() <= 0 {
+			continue
+		}
+
+		product, err := model.Find[models.SalonProduct](ctx, sale.ProductID)
+		if db.IsNotFound(err) {
+			return nil, numeric.Decimal{}, rules.Fail("sales", "Uno de los productos vendidos ya no está en el inventario.")
+		}
+		if err != nil {
+			return nil, numeric.Decimal{}, err
+		}
+		if !product.Sellable {
+			return nil, numeric.Decimal{}, rules.Fail("sales", product.Label()+" no está marcado para la venta.")
+		}
+
+		price := product.PackagePrice
+		if sale.Price != nil {
+			price = models.Bolivianos(*sale.Price)
+		}
+		if price.Sign() < 0 {
+			return nil, numeric.Decimal{}, rules.Fail("sales", "El precio de un producto no puede ser negativo.")
+		}
+
+		amount := models.Bolivianos(packages.Mul(price))
+		lines = append(lines, salonSaleLine{
+			product:  product,
+			quantity: models.Bolivianos(packages.Mul(product.PackageSize)),
+			amount:   amount,
+		})
+		total = total.Add(amount)
+	}
+
+	return lines, models.Bolivianos(total), nil
+}
+
+// recordSalonSales saca del stock lo vendido y deja a cuánto se vendió, unido a
+// la atención o a la venta de mostrador.
+func recordSalonSales(ctx context.Context, lines []salonSaleLine, day string, appointmentID, saleID *int64) error {
+	for _, line := range lines {
+		if err := model.Create(ctx, &models.SalonStockMovement{
+			ProductID:     line.product.ID,
+			MovementDate:  day,
+			Kind:          models.SalonStockSale,
+			Quantity:      line.quantity.Neg(),
+			UnitCost:      line.product.UnitCost(),
+			Amount:        line.amount,
+			AppointmentID: appointmentID,
+			SaleID:        saleID,
+		}); err != nil {
+			return err
+		}
+		if err := moveSalonStock(ctx, line.product.ID, line.quantity.Neg()); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+// returnSalonAppointmentSales devuelve al estante lo vendido en una atención,
+// para volver a anotarlo cuando se cobra de nuevo.
+func returnSalonAppointmentSales(ctx context.Context, appointmentID int64) error {
+	previous, err := model.Query[models.SalonStockMovement]().
+		WhereEq("appointment_id", appointmentID).
+		WhereEq("kind", models.SalonStockSale).
+		Get(ctx)
+	if err != nil {
+		return err
+	}
+	for _, movement := range previous {
+		if err := moveSalonStock(ctx, movement.ProductID, movement.Quantity.Neg()); err != nil {
+			return err
+		}
+	}
+
+	_, err = model.Query[models.SalonStockMovement]().
+		WhereEq("appointment_id", appointmentID).
+		WhereEq("kind", models.SalonStockSale).
+		Delete(ctx)
+
+	return err
+}
+
+// salonAppointmentSales es lo que suman los productos vendidos en una atención.
+func salonAppointmentSales(ctx context.Context, appointmentID int64) (numeric.Decimal, error) {
+	total, err := model.Query[models.SalonStockMovement]().
+		WhereEq("appointment_id", appointmentID).
+		WhereEq("kind", models.SalonStockSale).
+		Sum[numeric.Decimal](ctx, "amount")
+	if err != nil {
+		return numeric.Decimal{}, err
+	}
+
+	return models.Bolivianos(total), nil
+}
+
+// SalonCounterSale es la venta de productos sin atención: la clienta entra, se
+// lleva un tinte y paga.
+type SalonCounterSale struct {
+	Name     string
+	Phone    string
+	Sales    []SalonProductSale
+	Payments []SalonCheckoutPayment
+	Notes    *string
+	By       *models.User
+}
+
+// SellSalonProducts registra una venta de mostrador. Se cobra entera: un fiado
+// de productos no tiene dónde quedar anotado.
+func SellSalonProducts(ctx context.Context, counter SalonCounterSale) (models.SalonSale, error) {
+	lines, total, err := salonSaleLines(ctx, counter.Sales)
+	if err != nil {
+		return models.SalonSale{}, err
+	}
+	if len(lines) == 0 {
+		return models.SalonSale{}, rules.Fail("sales", "Elige al menos un producto.")
+	}
+
+	paid := numeric.Decimal{}
+	for _, payment := range counter.Payments {
+		amount := models.Bolivianos(payment.Amount)
+		if amount.Sign() <= 0 {
+			return models.SalonSale{}, rules.Fail("payments", "Cada pago tiene que ser mayor a cero.")
+		}
+		if !isSalonMethod(payment.Method) {
+			return models.SalonSale{}, rules.Fail("payments", "Elige cómo pagó la clienta.")
+		}
+		paid = paid.Add(amount)
+	}
+	if models.Bolivianos(paid).Cmp(total) != 0 {
+		return models.SalonSale{}, rules.Fail("payments", "La venta de productos se cobra entera: suma "+total.String()+" Bs.")
+	}
+
+	phone := models.NormalizePhone(counter.Phone)
+	if phone != "" && len(phone) != 8 {
+		return models.SalonSale{}, rules.Fail("phone", "Escribe un celular de ocho dígitos, como 70712345, o déjalo vacío.")
+	}
+
+	today := models.SalonToday(ctx)
+	sale := models.SalonSale{
+		SaleDate:   today,
+		ClientName: trimOptional(&counter.Name),
+		Total:      total,
+		Notes:      trimOptional(counter.Notes),
+	}
+	if counter.By != nil {
+		sale.CreatedByID = &counter.By.ID
+	}
+
+	err = db.Transaction(ctx, func(ctx context.Context) error {
+		if phone != "" && sale.ClientName != nil {
+			client, err := salonClientFor(ctx, *sale.ClientName, phone, models.SalonSourceWalkIn)
+			if err != nil {
+				return err
+			}
+			sale.ClientID = &client.ID
+		}
+
+		if err := model.Create(ctx, &sale); err != nil {
+			return err
+		}
+		for _, payment := range counter.Payments {
+			if err := model.Create(ctx, &models.SalonSalePayment{
+				SaleID:   sale.ID,
+				Amount:   models.Bolivianos(payment.Amount),
+				Method:   payment.Method,
+				PaidDate: today,
+			}); err != nil {
+				return err
+			}
+		}
+
+		return recordSalonSales(ctx, lines, today, nil, &sale.ID)
+	})
+	if err != nil {
+		return models.SalonSale{}, err
+	}
+
+	return sale, nil
+}

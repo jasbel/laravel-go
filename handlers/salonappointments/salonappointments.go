@@ -210,7 +210,7 @@ func Show(r *web.Request) *web.Response {
 
 	used, err := model.Query[models.SalonStockMovement]().
 		WhereEq("appointment_id", appointment.ID).
-		WhereEq("kind", models.SalonStockUse).
+		WhereIn("kind", []string{models.SalonStockUse, models.SalonStockSale}).
 		With("product").
 		Get(r)
 	if err != nil {

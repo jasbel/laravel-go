@@ -27,6 +27,7 @@ type SalonWalkIn struct {
 	DiscountReason string
 	Notes          *string
 	Uses           []SalonProductUse
+	Sales          []SalonProductSale
 }
 
 // RegisterSalonWalkIn guarda una atención ya hecha y cobrada. Por debajo es una
@@ -112,6 +113,7 @@ func RegisterSalonWalkIn(ctx context.Context, walkIn SalonWalkIn) (models.SalonA
 			DiscountReason: walkIn.DiscountReason,
 			Notes:          walkIn.Notes,
 			Uses:           walkIn.Uses,
+			Sales:          walkIn.Sales,
 		})
 	})
 	if err != nil {

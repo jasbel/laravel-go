@@ -2,16 +2,18 @@ import { Form, Link } from '@inertiajs/react';
 import { Plus, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import ClientSearch from '@/components/ClientSearch';
+import ProductSales, { salesTotal, type ProductSale } from '@/components/ProductSales';
 import ProductUses, { type ProductUse } from '@/components/ProductUses';
 import AppLayout from '@/layouts/AppLayout';
 import { Badge, Button, Card, EmptyState, Field, Input, PageHeader, Select, Stat } from '@/components/ui';
 import { money } from '@/lib/format';
-import { clock, methodLabels, salonDay, sourceLabels } from '@/lib/salon';
+import { clock, methodLabels, productLabel, salonDay, sourceLabels } from '@/lib/salon';
 import type {
     SalonAppointment,
     SalonClient,
     SalonMethod,
     SalonProduct,
+    SalonSale,
     SalonService,
     SalonSource,
     SalonStylist,
@@ -29,6 +31,7 @@ type Totals = {
 type Props = {
     today: string;
     attended: SalonAppointment[];
+    sales: SalonSale[];
     totals: Totals;
     services: SalonService[];
     stylists: SalonStylist[];
@@ -45,6 +48,7 @@ type Line = { serviceId: number; stylistId: number; price: string };
 export default function Index({
     today,
     attended,
+    sales,
     totals,
     services,
     stylists,
@@ -81,7 +85,7 @@ export default function Index({
                     />
                 </div>
                 <div className="lg:col-span-2">
-                    <Attended attended={attended} />
+                    <Attended attended={attended} sales={sales} />
                 </div>
             </div>
         </AppLayout>
@@ -96,9 +100,10 @@ function WalkInForm({
     discountReasons,
     methods,
     products,
-}: Omit<Props, 'today' | 'attended' | 'totals'>) {
+}: Omit<Props, 'today' | 'attended' | 'sales' | 'totals'>) {
     const [client, setClient] = useState({ name: '', phone: '' });
     const [uses, setUses] = useState<ProductUse[]>([]);
+    const [sold, setSold] = useState<ProductSale[]>([]);
     const [source, setSource] = useState<SalonSource>('walkin');
     const [stylistId, setStylistId] = useState(stylists[0]?.id ?? 0);
     const [lines, setLines] = useState<Line[]>([]);
@@ -123,7 +128,8 @@ function WalkInForm({
         (sum, line) => sum + (line.price ? Number(line.price) : Number(serviceById.get(line.serviceId)?.price ?? 0)),
         0,
     );
-    const total = Math.max(subtotal - (Number(discount) || 0), 0);
+    // El descuento es de los servicios; los productos se cobran a su precio.
+    const total = Math.max(subtotal - (Number(discount) || 0), 0) + salesTotal(sold, products);
     const splitSum = methods.reduce((sum, option) => sum + (Number(amounts[option]) || 0), 0);
     const tenders = split
         ? methods.map((option) => ({ method: option, amount: amounts[option] ?? '' }))
@@ -136,6 +142,7 @@ function WalkInForm({
     function reset() {
         setClient({ name: '', phone: '' });
         setUses([]);
+        setSold([]);
         setSource('walkin');
         setLines([]);
         setDiscount('');
@@ -281,6 +288,8 @@ function WalkInForm({
 
                         <ProductUses products={products} value={uses} onChange={setUses} error={errors.uses} />
 
+                        <ProductSales products={products} value={sold} onChange={setSold} error={errors.sales} />
+
                         {showDiscount ? (
                             <div className="grid gap-4 sm:grid-cols-[8rem_1fr]">
                                 <Field label="Descuento (Bs)" error={errors.discount}>
@@ -384,7 +393,7 @@ function WalkInForm({
                             type="submit"
                             variant="primary"
                             className="w-full text-base"
-                            disabled={processing || lines.length === 0}
+                            disabled={processing || (lines.length === 0 && sold.length === 0)}
                         >
                             {processing ? 'Guardando…' : `Guardar y cobrar ${money(total)}`}
                         </Button>
@@ -395,10 +404,10 @@ function WalkInForm({
     );
 }
 
-function Attended({ attended }: { attended: SalonAppointment[] }) {
+function Attended({ attended, sales }: { attended: SalonAppointment[]; sales: SalonSale[] }) {
     return (
         <Card title="Atendidas hoy">
-            {attended.length === 0 ? (
+            {attended.length === 0 && sales.length === 0 ? (
                 <EmptyState title="Todavía nadie" hint="Cada clienta que registres aparece aquí con lo que pagó." />
             ) : (
                 <ul className="divide-y divide-ink/10">
@@ -435,6 +444,31 @@ function Attended({ attended }: { attended: SalonAppointment[] }) {
                                     {money(appointment.total)}
                                 </span>
                             </Link>
+                        </li>
+                    ))}
+                    {sales.map((sale) => (
+                        <li key={`sale-${sale.id}`} className="flex items-start justify-between gap-3 py-3">
+                            <div className="min-w-0">
+                                <p className="font-semibold">
+                                    <Badge tone="ochre">Venta</Badge> {sale.client_name ?? 'Clienta de paso'}
+                                </p>
+                                <p className="mt-0.5 text-sm text-ink-soft">
+                                    {(sale.lines ?? [])
+                                        .map((line) => (line.product ? productLabel(line.product) : ''))
+                                        .join(', ')}
+                                </p>
+                                <div className="mt-1 flex flex-wrap gap-1">
+                                    {(sale.payments ?? []).map((payment) => (
+                                        <Badge key={payment.id} tone={payment.method === 'cash' ? 'moss' : 'denim'}>
+                                            {methodLabels[payment.method]} {money(payment.amount)}
+                                        </Badge>
+                                    ))}
+                                </div>
+                            </div>
+                            <div className="flex shrink-0 flex-col items-end gap-1">
+                                <span className="font-display text-lg font-bold tabular-nums">{money(sale.total)}</span>
+                                <SaleVoid sale={sale} />
+                            </div>
                         </li>
                     ))}
                 </ul>
@@ -496,5 +530,47 @@ function ChipButton({
         >
             {children}
         </button>
+    );
+}
+
+/** Anula una venta de mostrador mal anotada; pide el motivo para la bitácora. */
+function SaleVoid({ sale }: { sale: SalonSale }) {
+    const [open, setOpen] = useState(false);
+
+    if (!open) {
+        return (
+            <button
+                type="button"
+                className="text-xs font-semibold text-ink-soft underline hover:text-thread-dark"
+                onClick={() => setOpen(true)}
+            >
+                Anular
+            </button>
+        );
+    }
+
+    return (
+        <Form
+            action={`/salon/sales/${sale.id}/void`}
+            method="post"
+            options={{ preserveScroll: true }}
+            className="mt-1 w-56 space-y-2"
+        >
+            {({ errors, processing }) => (
+                <>
+                    <Field label="¿Por qué la anulas?" error={errors.reason}>
+                        <Input name="reason" placeholder="Anoté el tono equivocado" required autoFocus />
+                    </Field>
+                    <div className="flex justify-end gap-2">
+                        <Button size="sm" variant="ghost" onClick={() => setOpen(false)}>
+                            No
+                        </Button>
+                        <Button size="sm" variant="danger" type="submit" disabled={processing}>
+                            Anular venta
+                        </Button>
+                    </div>
+                </>
+            )}
+        </Form>
     );
 }

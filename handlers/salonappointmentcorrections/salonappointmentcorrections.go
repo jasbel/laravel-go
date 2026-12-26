@@ -20,7 +20,7 @@ import (
 // desde dónde.
 func Index(r *web.Request) *web.Response {
 	logs, err := model.Query[models.AuditLog]().
-		WhereEq("subject_type", models.AuditSubjectSalonAppointment).
+		WhereIn("subject_type", []string{models.AuditSubjectSalonAppointment, models.AuditSubjectSalonSale}).
 		OrderByDesc("id").
 		Limit(300).
 		Get(r)
@@ -45,6 +45,11 @@ type CorrectionForm struct {
 	DiscountReason string                `json:"discount_reason"`
 	Notes          *string               `json:"notes"`
 	Reason         string                `json:"reason"`
+	// Stock dice que el formulario trae el tinte y los productos: sin él, una
+	// lista vacía no se distingue de una que no se mandó.
+	Stock bool                  `json:"stock"`
+	Uses  []saloncheckouts.Use  `json:"uses"`
+	Sales []saloncheckouts.Sale `json:"sales"`
 }
 
 func (f *CorrectionForm) Rules() validation.Rules {
@@ -93,6 +98,9 @@ func Store(r *web.Request) *web.Response {
 		DiscountReason: form.DiscountReason,
 		Notes:          form.Notes,
 		Reason:         form.Reason,
+		Stock:          form.Stock,
+		Uses:           saloncheckouts.ProductUses(form.Uses),
+		Sales:          saloncheckouts.ProductSales(form.Sales),
 		By:             models.CurrentUser(r),
 		IP:             r.IP(),
 		UserAgent:      r.UserAgent(),

@@ -36,6 +36,12 @@ type SalonCorrection struct {
 	Notes          *string
 	Reason         string
 
+	// Con Stock la corrección trae también el tinte usado y los productos
+	// vendidos tal como debieron quedar; sin él, esos se dejan como estaban.
+	Stock bool
+	Uses  []SalonProductUse
+	Sales []SalonProductSale
+
 	By        *models.User
 	IP        string
 	UserAgent string
@@ -48,13 +54,20 @@ func CheckSalonCorrection(ctx context.Context, user *models.User, appointment mo
 	if appointment.Status != models.SalonCompleted {
 		return web.Errorf(http.StatusConflict, "Solo se corrige una atención ya cobrada.")
 	}
+
+	return checkSalonCashierDay(ctx, user, appointment.AppointmentDate)
+}
+
+// checkSalonCashierDay deja a la cajera tocar solo lo de hoy y mientras la caja
+// siga abierta; la administradora toca cualquier día.
+func checkSalonCashierDay(ctx context.Context, user *models.User, day string) error {
 	if !user.IsSalonCashier() {
 		return nil
 	}
 
 	today := models.SalonToday(ctx)
-	if appointment.AppointmentDate != today {
-		return web.Errorf(http.StatusForbidden, "Las atenciones de otros días las corrige la administradora.")
+	if day != today {
+		return web.Errorf(http.StatusForbidden, "Lo de otros días lo corrige la administradora.")
 	}
 	closed, err := model.Query[models.SalonCashClosure]().WhereEq("closure_date", today).Exists(ctx)
 	if err != nil {
@@ -110,6 +123,18 @@ func CorrectSalonAppointment(ctx context.Context, appointment *models.SalonAppoi
 	}
 	spreadSalonDiscount(items, subtotal, discount)
 	priceSalonCommissions(items, settings.CommissionBase)
+
+	var saleLines []salonSaleLine
+	var sold numeric.Decimal
+	if correction.Stock {
+		saleLines, sold, err = salonSaleLines(ctx, correction.Sales)
+	} else {
+		sold, err = salonAppointmentSales(ctx, appointment.ID)
+	}
+	if err != nil {
+		return err
+	}
+	subtotal = models.Bolivianos(subtotal.Add(sold))
 	total := models.Bolivianos(subtotal.Sub(discount))
 
 	oldItems, err := model.Query[models.SalonAppointmentItem]().WhereEq("appointment_id", appointment.ID).OrderBy("id").Get(ctx)
@@ -192,6 +217,9 @@ func CorrectSalonAppointment(ctx context.Context, appointment *models.SalonAppoi
 		return err
 	}
 	before := salonSnapshotOf(*appointment, oldItems, oldPayments, stylists)
+	if before.Dye, before.Sold, err = salonSnapshotStock(ctx, appointment.ID); err != nil {
+		return err
+	}
 
 	// Las líneas de una especialista a la que ya se le liquidó siguen marcadas
 	// con esa liquidación: lo que cambie de su comisión se ve en su saldo, que
@@ -222,6 +250,17 @@ func CorrectSalonAppointment(ctx context.Context, appointment *models.SalonAppoi
 	return db.Transaction(ctx, func(ctx context.Context) error {
 		if _, err := model.Query[models.SalonAppointmentItem]().WhereEq("appointment_id", appointment.ID).Delete(ctx); err != nil {
 			return err
+		}
+		if correction.Stock {
+			if err := useSalonProducts(ctx, appointment.ID, appointment.AppointmentDate, correction.Uses); err != nil {
+				return err
+			}
+			if err := returnSalonAppointmentSales(ctx, appointment.ID); err != nil {
+				return err
+			}
+			if err := recordSalonSales(ctx, saleLines, appointment.AppointmentDate, &appointment.ID, nil); err != nil {
+				return err
+			}
 		}
 		if err := model.InsertMany(ctx, items); err != nil {
 			return err
@@ -291,6 +330,9 @@ func CorrectSalonAppointment(ctx context.Context, appointment *models.SalonAppoi
 			return err
 		}
 		after := salonSnapshotOf(*appointment, newItems, newPayments, stylists)
+		if after.Dye, after.Sold, err = salonSnapshotStock(ctx, appointment.ID); err != nil {
+			return err
+		}
 		if after.equal(before) {
 			return rules.Fail("reason", "No cambiaste nada de la atención.")
 		}
@@ -331,6 +373,17 @@ type salonSnapshot struct {
 	Notes          string                 `json:"notes"`
 	Items          []salonSnapshotItem    `json:"items"`
 	Payments       []salonSnapshotPayment `json:"payments"`
+	Dye            []salonSnapshotProduct `json:"dye"`
+	Sold           []salonSnapshotProduct `json:"sold"`
+}
+
+// salonSnapshotProduct es tinte gastado o producto vendido en la atención; el
+// monto solo lo tiene lo vendido.
+type salonSnapshotProduct struct {
+	Product  string          `json:"product"`
+	Quantity numeric.Decimal `json:"quantity"`
+	Unit     string          `json:"unit"`
+	Amount   numeric.Decimal `json:"amount"`
 }
 
 type salonSnapshotItem struct {
@@ -384,6 +437,37 @@ func salonSnapshotOf(appointment models.SalonAppointment, items []models.SalonAp
 	}
 
 	return snapshot
+}
+
+// salonSnapshotStock lee el tinte usado y lo vendido en una atención, en orden
+// fijo para que dos lecturas iguales se comparen iguales.
+func salonSnapshotStock(ctx context.Context, appointmentID int64) (dye, sold []salonSnapshotProduct, err error) {
+	movements, err := model.Query[models.SalonStockMovement]().
+		With("product").
+		WhereEq("appointment_id", appointmentID).
+		WhereIn("kind", []string{models.SalonStockUse, models.SalonStockSale}).
+		OrderBy("product_id").
+		OrderBy("id").
+		Get(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	dye, sold = []salonSnapshotProduct{}, []salonSnapshotProduct{}
+	for _, movement := range movements {
+		line := salonSnapshotProduct{Quantity: models.Bolivianos(movement.Quantity.Neg()), Amount: models.Bolivianos(movement.Amount)}
+		if movement.Product != nil {
+			line.Product = movement.Product.Label()
+			line.Unit = movement.Product.Unit
+		}
+		if movement.Kind == models.SalonStockSale {
+			sold = append(sold, line)
+		} else {
+			dye = append(dye, line)
+		}
+	}
+
+	return dye, sold, nil
 }
 
 func (s salonSnapshot) equal(other salonSnapshot) bool {
@@ -464,4 +548,113 @@ func optional(value string, limit int) *string {
 	}
 
 	return &value
+}
+
+// SalonSaleVoid es quién anula una venta de mostrador, desde dónde y por qué.
+type SalonSaleVoid struct {
+	Reason string
+
+	By        *models.User
+	IP        string
+	UserAgent string
+}
+
+// VoidSalonSale anula una venta de mostrador mal anotada: los tubos vuelven al
+// estante, la plata sale de la caja de su día y la venta queda en la bitácora.
+// Si era otra cosa, se vuelve a registrar bien.
+func VoidSalonSale(ctx context.Context, sale models.SalonSale, void SalonSaleVoid) error {
+	if err := checkSalonCashierDay(ctx, void.By, sale.SaleDate); err != nil {
+		return err
+	}
+	reason := strings.TrimSpace(void.Reason)
+	if utf8.RuneCountInString(reason) < 5 {
+		return rules.Fail("reason", "Escribe por qué anulas esta venta.")
+	}
+
+	lines, err := model.Query[models.SalonStockMovement]().With("product").WhereEq("sale_id", sale.ID).OrderBy("id").Get(ctx)
+	if err != nil {
+		return err
+	}
+	payments, err := model.Query[models.SalonSalePayment]().WhereEq("sale_id", sale.ID).OrderBy("id").Get(ctx)
+	if err != nil {
+		return err
+	}
+
+	before := salonSnapshot{
+		Subtotal: models.Bolivianos(sale.Total),
+		Total:    models.Bolivianos(sale.Total),
+		Items:    []salonSnapshotItem{},
+		Payments: []salonSnapshotPayment{},
+		Dye:      []salonSnapshotProduct{},
+		Sold:     []salonSnapshotProduct{},
+	}
+	for _, payment := range payments {
+		before.Paid = before.Paid.Add(payment.Amount)
+		before.Payments = append(before.Payments, salonSnapshotPayment{
+			ID:       payment.ID,
+			Method:   payment.Method,
+			Amount:   models.Bolivianos(payment.Amount),
+			PaidDate: payment.PaidDate,
+		})
+	}
+	before.Paid = models.Bolivianos(before.Paid)
+	for _, line := range lines {
+		item := salonSnapshotProduct{Quantity: models.Bolivianos(line.Quantity.Neg()), Amount: models.Bolivianos(line.Amount)}
+		if line.Product != nil {
+			item.Product = line.Product.Label()
+			item.Unit = line.Product.Unit
+		}
+		before.Sold = append(before.Sold, item)
+	}
+	after := salonSnapshot{
+		Items:    []salonSnapshotItem{},
+		Payments: []salonSnapshotPayment{},
+		Dye:      []salonSnapshotProduct{},
+		Sold:     []salonSnapshotProduct{},
+	}
+
+	days := []string{sale.SaleDate}
+	for _, payment := range payments {
+		days = append(days, payment.PaidDate)
+	}
+
+	label := "Venta de mostrador"
+	if sale.ClientName != nil && *sale.ClientName != "" {
+		label += " · " + *sale.ClientName
+	}
+
+	return db.Transaction(ctx, func(ctx context.Context) error {
+		for _, line := range lines {
+			if err := moveSalonStock(ctx, line.ProductID, line.Quantity.Neg()); err != nil {
+				return err
+			}
+		}
+		if _, err := model.Query[models.SalonStockMovement]().WhereEq("sale_id", sale.ID).Delete(ctx); err != nil {
+			return err
+		}
+		if _, err := model.Query[models.SalonSalePayment]().WhereEq("sale_id", sale.ID).Delete(ctx); err != nil {
+			return err
+		}
+		if _, err := model.Query[models.SalonSale]().WhereEq("id", sale.ID).Delete(ctx); err != nil {
+			return err
+		}
+		if _, err := model.Query[models.SalonCashClosure]().
+			WhereIn("closure_date", days).
+			Update(ctx, db.Values{"stale_at": date.Now(ctx)}); err != nil {
+			return err
+		}
+
+		return recordAudit(ctx, auditEntry{
+			Action:       models.AuditSalonSaleVoid,
+			SubjectType:  models.AuditSubjectSalonSale,
+			SubjectID:    sale.ID,
+			SubjectLabel: label,
+			Reason:       reason,
+			Before:       before,
+			After:        after,
+			By:           void.By,
+			IP:           void.IP,
+			UserAgent:    void.UserAgent,
+		})
+	})
 }

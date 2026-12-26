@@ -110,6 +110,32 @@ export default function Index({ from, to, report, attendances, closure, settings
                         )}
                     </Card>
 
+                    {(Number(report.product_sales) > 0 || Number(report.dye_cost) > 0) && (
+                        <Card title="Productos">
+                            <dl className="space-y-2 text-sm">
+                                <Money label="Vendido en productos" value={report.product_sales} />
+                                {report.counter_sales > 0 && (
+                                    <p className="text-ink-soft">
+                                        {report.counter_sales === 1
+                                            ? '1 venta de mostrador, sin servicio.'
+                                            : `${report.counter_sales} ventas de mostrador, sin servicio.`}
+                                    </p>
+                                )}
+                                {!cashier && (
+                                    <>
+                                        <Money label="Costo de lo vendido" value={report.sold_cost} negate sub />
+                                        <Money label="Tinte usado en servicios" value={report.dye_cost} negate sub />
+                                    </>
+                                )}
+                            </dl>
+                            {!cashier && (
+                                <p className="mt-4 border-t border-ink/15 pt-3 text-sm text-ink-soft">
+                                    Los costos son de referencia: el tinte ya se cuenta como gasto cuando se compra.
+                                </p>
+                            )}
+                        </Card>
+                    )}
+
                     {!cashier && (
                         <Card title="Comisiones del período">
                             {report.commissions_by_stylist.length === 0 ? (
@@ -221,7 +247,11 @@ export default function Index({ from, to, report, attendances, closure, settings
                     {attendances.length === 0 ? (
                         <p className="text-sm text-ink-soft">Nadie fue atendida y cobrada en el período.</p>
                     ) : (
-                        <List items={attendances} columns={attendanceColumns} itemKey={(row) => row.id} />
+                        <List
+                            items={attendances}
+                            columns={attendanceColumns}
+                            itemKey={(row) => `${row.kind}-${row.id}`}
+                        />
                     )}
                 </Card>
             )}
@@ -247,11 +277,16 @@ const attendanceColumns: Column<SalonAttendance>[] = [
     {
         label: 'Clienta',
         slot: 'title',
-        cell: (row) => (
-            <Link href={`/salon/appointments/${row.id}`} className="font-semibold hover:underline">
-                {row.client_name}
-            </Link>
-        ),
+        cell: (row) =>
+            row.kind === 'sale' ? (
+                <span className="font-semibold">
+                    <Badge tone="ochre">Venta</Badge> {row.client_name || 'Clienta de paso'}
+                </span>
+            ) : (
+                <Link href={`/salon/appointments/${row.id}`} className="font-semibold hover:underline">
+                    {row.client_name}
+                </Link>
+            ),
     },
     {
         label: 'Día',
@@ -263,7 +298,16 @@ const attendanceColumns: Column<SalonAttendance>[] = [
         cell: (row) => (
             <div className="min-w-0">
                 <p>{row.services}</p>
-                <p className="text-xs text-ink-soft">{row.specialists}</p>
+                <p className="text-xs text-ink-soft">
+                    {[
+                        row.specialists,
+                        Number(row.products) > 0 && row.kind === 'appointment'
+                            ? `productos ${money(row.products)}`
+                            : '',
+                    ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                </p>
             </div>
         ),
     },
@@ -457,6 +501,7 @@ function balanceSummary(report: SalonReport, settings: SalonSettings, cashier: b
         `Ventas brutas: ${money(report.gross_sales)}`,
         `Descuentos: ${money(report.total_discounts)}`,
         `Ventas netas: ${money(report.net_sales)}`,
+        ...(Number(report.product_sales) > 0 ? [`De eso, productos: ${money(report.product_sales)}`] : []),
         `Gastos: ${money(report.operating_expenses)}`,
         ...(cashier
             ? []

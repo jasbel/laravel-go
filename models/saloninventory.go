@@ -114,16 +114,54 @@ type SalonStockMovement struct {
 	UnitCost     numeric.Decimal `json:"unit_cost" db:",default"`
 	// AppointmentID une el gasto a la atención en que se usó, que es lo que da
 	// el costo real de un servicio.
-	AppointmentID *int64    `json:"appointment_id"`
-	ExpenseID     *int64    `json:"expense_id"`
-	Note          *string   `json:"note"`
-	CreatedByID   *int64    `json:"created_by_id"`
-	CreatedAt     time.Time `json:"created_at"`
-	UpdatedAt     time.Time `json:"updated_at"`
+	AppointmentID *int64 `json:"appointment_id"`
+	ExpenseID     *int64 `json:"expense_id"`
+	// SaleID une la venta de mostrador; Amount es a cuánto se vendió lo que
+	// salió como venta, que es lo que suma a las ventas del salón.
+	SaleID      *int64          `json:"sale_id"`
+	Amount      numeric.Decimal `json:"amount" db:",default"`
+	Note        *string         `json:"note"`
+	CreatedByID *int64          `json:"created_by_id"`
+	CreatedAt   time.Time       `json:"created_at"`
+	UpdatedAt   time.Time       `json:"updated_at"`
 
 	Product     *SalonProduct     `json:"product,omitzero" model:"belongs_to"`
 	Appointment *SalonAppointment `json:"appointment,omitzero" model:"belongs_to"`
+	Sale        *SalonSale        `json:"sale,omitzero" model:"belongs_to"`
 	CreatedBy   *User             `json:"created_by,omitzero" model:"belongs_to"`
+}
+
+// Cost es lo que le costó al salón lo que salió del estante en este movimiento.
+func (m SalonStockMovement) Cost() numeric.Decimal {
+	return Bolivianos(m.Quantity.Abs().Mul(m.UnitCost))
+}
+
+// SalonSale es una venta de mostrador: productos que la clienta se lleva sin
+// atenderse. Se cobra entera en el momento.
+type SalonSale struct {
+	ID          int64           `json:"id"`
+	SaleDate    string          `json:"sale_date"`
+	ClientID    *int64          `json:"client_id"`
+	ClientName  *string         `json:"client_name"`
+	Total       numeric.Decimal `json:"total"`
+	Notes       *string         `json:"notes"`
+	CreatedByID *int64          `json:"created_by_id"`
+	CreatedAt   time.Time       `json:"created_at"`
+	UpdatedAt   time.Time       `json:"updated_at"`
+
+	Lines    []SalonStockMovement `json:"lines,omitzero" model:"has_many,foreign_key=sale_id"`
+	Payments []SalonSalePayment   `json:"payments,omitzero" model:"has_many,foreign_key=sale_id"`
+}
+
+// SalonSalePayment es una forma en que se pagó una venta de mostrador.
+type SalonSalePayment struct {
+	ID        int64           `json:"id"`
+	SaleID    int64           `json:"sale_id"`
+	Amount    numeric.Decimal `json:"amount"`
+	Method    string          `json:"method"`
+	PaidDate  string          `json:"paid_date"`
+	CreatedAt time.Time       `json:"created_at"`
+	UpdatedAt time.Time       `json:"updated_at"`
 }
 
 // SalonShelf son los productos activos como los elige la caja, por marca y tono.

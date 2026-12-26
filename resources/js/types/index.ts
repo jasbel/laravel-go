@@ -543,6 +543,13 @@ export type SalonReport = {
     net_sales: string;
     discounts_by_reason: SalonReportLine[];
     completed: number;
+    /** Ventas de productos sin atención. */
+    counter_sales: number;
+    /** Lo vendido del estante, en atenciones y en mostrador. */
+    product_sales: string;
+    /** Lo que costó lo vendido y el tinte gastado en servicios. «0» para la cajera. */
+    sold_cost: string;
+    dye_cost: string;
     cash_in: string;
     qr_in: string;
     transfer_in: string;
@@ -563,6 +570,8 @@ export type SalonReport = {
 /** Una clienta atendida y cobrada en el período, como sale en la planilla. */
 export type SalonAttendance = {
     id: number;
+    /** Una venta de mostrador no tiene servicios ni ficha de cita. */
+    kind: 'appointment' | 'sale';
     code: string;
     date: string;
     time: string;
@@ -571,6 +580,8 @@ export type SalonAttendance = {
     services: string;
     specialists: string;
     subtotal: string;
+    /** La parte del subtotal que fue de productos vendidos. */
+    products: string;
     discount: string;
     discount_reason: string;
     total: string;
@@ -736,7 +747,12 @@ export type SalonSnapshot = {
         commission: string;
     }[];
     payments: { id: number; method: SalonMethod; amount: string; paid_date: string }[];
+    /** Las correcciones de antes del inventario no los traen. */
+    dye?: SalonSnapshotProduct[];
+    sold?: SalonSnapshotProduct[];
 };
+
+export type SalonSnapshotProduct = { product: string; quantity: string; unit: SalonProduct['unit']; amount: string };
 
 /** Un producto del inventario del salón. El stock va en la unidad en que se gasta (gramos para el tinte). */
 export type SalonProduct = {
@@ -772,10 +788,26 @@ export type SalonStockMovement = {
     unit_cost: string;
     appointment_id: number | null;
     expense_id: number | null;
+    sale_id: number | null;
+    /** A cuánto se vendió, cuando salió como venta. */
+    amount: string;
     note: string | null;
     created_by_id: number | null;
     created_at: string;
     product?: SalonProduct;
     appointment?: SalonAppointment;
     created_by?: User;
+};
+
+/** Una venta de mostrador: productos que la clienta se lleva sin atenderse. */
+export type SalonSale = {
+    id: number;
+    sale_date: string;
+    client_id: number | null;
+    client_name: string | null;
+    total: string;
+    notes: string | null;
+    created_at: string;
+    lines?: SalonStockMovement[];
+    payments?: { id: number; amount: string; method: SalonMethod; paid_date: string }[];
 };

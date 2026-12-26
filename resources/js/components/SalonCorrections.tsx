@@ -1,7 +1,7 @@
 import { Link } from '@inertiajs/react';
 import { Badge, Card } from '@/components/ui';
 import { dateTime, money } from '@/lib/format';
-import { methodLabels, salonDay } from '@/lib/salon';
+import { methodLabels, quantity, salonDay } from '@/lib/salon';
 import type { AuditLog, SalonSnapshot } from '@/types';
 
 const scopeLabels: Record<string, string> = {
@@ -19,9 +19,15 @@ function parse(json: string): SalonSnapshot | null {
 }
 
 /** Una atención en una línea: lo que se hizo, con quién, cuánto y cómo pagó. */
-function summary(snapshot: SalonSnapshot | null): { services: string; money: string; payments: string } {
+function summary(snapshot: SalonSnapshot | null): {
+    services: string;
+    money: string;
+    payments: string;
+    dye: string;
+    sold: string;
+} {
     if (!snapshot) {
-        return { services: '—', money: '—', payments: '—' };
+        return { services: '—', money: '—', payments: '—', dye: '—', sold: '—' };
     }
 
     return {
@@ -37,6 +43,14 @@ function summary(snapshot: SalonSnapshot | null): { services: string; money: str
                         `${methodLabels[payment.method] ?? payment.method} ${money(payment.amount)} · caja del ${salonDay(payment.paid_date)}`,
                 )
                 .join(' + ') || 'Sin pagos',
+        dye:
+            (snapshot.dye ?? [])
+                .map((line) => `${line.product} ${quantity(Number(line.quantity), line.unit)}`)
+                .join(', ') || 'Nada',
+        sold:
+            (snapshot.sold ?? [])
+                .map((line) => `${line.product} ${quantity(Number(line.quantity), line.unit)} ${money(line.amount)}`)
+                .join(', ') || 'Nada',
     };
 }
 
@@ -48,17 +62,27 @@ export function CorrectionEntry({ log, showSubject = false }: { log: AuditLog; s
         { label: 'Servicios', before: before.services, after: after.services },
         { label: 'Montos', before: before.money, after: after.money },
         { label: 'Pagos', before: before.payments, after: after.payments },
+        { label: 'Tinte usado', before: before.dye, after: after.dye },
+        { label: 'Productos', before: before.sold, after: after.sold },
     ];
 
     return (
         <div className="space-y-3 py-4">
             <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="min-w-0">
-                    {showSubject && (
-                        <Link href={`/salon/appointments/${log.subject_id}`} className="font-semibold hover:underline">
-                            {log.subject_label}
-                        </Link>
-                    )}
+                    {showSubject &&
+                        (log.subject_type === 'salon_sale' ? (
+                            <p className="font-semibold">
+                                {log.subject_label} <Badge tone="thread">Anulada</Badge>
+                            </p>
+                        ) : (
+                            <Link
+                                href={`/salon/appointments/${log.subject_id}`}
+                                className="font-semibold hover:underline"
+                            >
+                                {log.subject_label}
+                            </Link>
+                        ))}
                     <p className={showSubject ? 'text-sm text-ink-soft' : 'font-semibold'}>
                         {log.user_name} · {dateTime(log.created_at)}
                     </p>

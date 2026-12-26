@@ -34,6 +34,15 @@ type SalonReport struct {
 	NetSales          numeric.Decimal   `json:"net_sales"`
 	DiscountsByReason []SalonReportLine `json:"discounts_by_reason"`
 	Completed         int64             `json:"completed"`
+	// CounterSales son las ventas de productos sin atención; suman a las ventas.
+	CounterSales int64 `json:"counter_sales"`
+
+	// Productos: lo vendido del estante (en atenciones y en mostrador) y lo que
+	// costó lo que salió, vendido o gastado en servicios. Los costos no restan a
+	// la utilidad: la compra de mercadería ya entró como gasto de insumos.
+	ProductSales numeric.Decimal `json:"product_sales"`
+	SoldCost     numeric.Decimal `json:"sold_cost"`
+	DyeCost      numeric.Decimal `json:"dye_cost"`
 
 	// Flujo de caja real: pagos verificados con fecha contable en el rango.
 	CashIn     numeric.Decimal `json:"cash_in"`
@@ -116,6 +125,41 @@ func SalonFinanceReport(ctx context.Context, from, to string) (SalonReport, erro
 		}
 	}
 
+	counter, err := model.Query[models.SalonSale]().
+		WhereBetween("sale_date", from, to).
+		Get(ctx)
+	if err != nil {
+		return report, err
+	}
+	report.CounterSales = int64(len(counter))
+	for _, sale := range counter {
+		report.GrossSales = report.GrossSales.Add(sale.Total)
+		report.NetSales = report.NetSales.Add(sale.Total)
+	}
+
+	movements, err := model.Query[models.SalonStockMovement]().
+		WhereIn("kind", []string{models.SalonStockSale, models.SalonStockUse}).
+		WhereBetween("movement_date", from, to).
+		Get(ctx)
+	if err != nil {
+		return report, err
+	}
+	for _, movement := range movements {
+		if movement.Kind == models.SalonStockSale {
+			report.ProductSales = report.ProductSales.Add(movement.Amount)
+			report.SoldCost = report.SoldCost.Add(movement.Cost())
+		} else {
+			report.DyeCost = report.DyeCost.Add(movement.Cost())
+		}
+	}
+
+	salePayments, err := model.Query[models.SalonSalePayment]().
+		WhereBetween("paid_date", from, to).
+		Get(ctx)
+	if err != nil {
+		return report, err
+	}
+
 	payments, err := model.Query[models.SalonPayment]().
 		WhereEq("status", models.SalonPaymentPaid).
 		WhereBetween("paid_date", from, to).
@@ -124,6 +168,18 @@ func SalonFinanceReport(ctx context.Context, from, to string) (SalonReport, erro
 		return report, err
 	}
 	for _, payment := range payments {
+		switch payment.Method {
+		case models.SalonCash:
+			report.CashIn = report.CashIn.Add(payment.Amount)
+		case models.SalonQR:
+			report.QRIn = report.QRIn.Add(payment.Amount)
+		case models.SalonTransfer:
+			report.TransferIn = report.TransferIn.Add(payment.Amount)
+		case models.SalonCard:
+			report.CardIn = report.CardIn.Add(payment.Amount)
+		}
+	}
+	for _, payment := range salePayments {
 		switch payment.Method {
 		case models.SalonCash:
 			report.CashIn = report.CashIn.Add(payment.Amount)
@@ -192,6 +248,9 @@ func SalonFinanceReport(ctx context.Context, from, to string) (SalonReport, erro
 	report.CashOut = models.Bolivianos(report.CashOut)
 	report.BankOut = models.Bolivianos(report.BankOut)
 	report.CommissionsGenerated = models.Bolivianos(report.CommissionsGenerated)
+	report.ProductSales = models.Bolivianos(report.ProductSales)
+	report.SoldCost = models.Bolivianos(report.SoldCost)
+	report.DyeCost = models.Bolivianos(report.DyeCost)
 
 	return report, nil
 }
@@ -205,6 +264,8 @@ func (r SalonReport) ForCashier() SalonReport {
 	r.NetProfit = numeric.Decimal{}
 	r.Sources = nil
 	r.Campaigns = nil
+	r.SoldCost = numeric.Decimal{}
+	r.DyeCost = numeric.Decimal{}
 
 	return r
 }

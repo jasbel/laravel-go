@@ -61,8 +61,11 @@ import (
 	"app/handlers/saloncommissions"
 	"app/handlers/salondashboard"
 	"app/handlers/salonexpenses"
+	"app/handlers/salonimports"
+	"app/handlers/salonimporttemplates"
 	"app/handlers/salonpayments"
 	"app/handlers/salonproducts"
+	"app/handlers/salonsalevoids"
 	"app/handlers/salonservices"
 	"app/handlers/salonsettings"
 	"app/handlers/salonstockcounts"
@@ -269,6 +272,7 @@ func Web(route *routing.Router, cfg *config.Config) {
 
 	salon.Get("/walkins", salonwalkins.Index).Name("walkins.index")
 	salon.Post("/walkins", salonwalkins.Store).Name("walkins.store")
+	salon.Post("/sales/{sale}/void", salonsalevoids.Store).Name("sales.void")
 
 	salon.Get("/expenses", salonexpenses.Index).Name("expenses.index")
 	salon.Post("/expenses", salonexpenses.Store).Name("expenses.store")
@@ -292,6 +296,9 @@ func Web(route *routing.Router, cfg *config.Config) {
 	salonOwner := salon.Middleware(backoffice.SalonOwner{})
 	salonOwner.Get("/balance/export", salonbalanceexports.Show).Name("balance.export")
 	salonOwner.Get("/corrections", salonappointmentcorrections.Index).Name("corrections.index")
+	salonOwner.Get("/imports", salonimports.Index).Name("imports.index")
+	salonOwner.Post("/imports", salonimports.Store).Name("imports.store")
+	salonOwner.Get("/imports/{kind}/template", salonimporttemplates.Show).Name("imports.template")
 	salonOwner.Get("/commissions", saloncommissions.Index).Name("commissions.index")
 	salonOwner.Post("/commissions", saloncommissions.Store).Name("commissions.store")
 	salonOwner.Delete("/expenses/{expense}", salonexpenses.Destroy).Name("expenses.destroy")

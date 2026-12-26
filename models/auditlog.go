@@ -4,8 +4,12 @@ import "time"
 
 const (
 	AuditSalonCorrection = "salon_correction"
+	AuditSalonImport     = "salon_import"
+	AuditSalonSaleVoid   = "salon_sale_void"
 
 	AuditSubjectSalonAppointment = "salon_appointment"
+	AuditSubjectSalonImport      = "salon_import"
+	AuditSubjectSalonSale        = "salon_sale"
 )
 
 // AuditLog es una línea de la bitácora: un cambio hecho sobre algo que ya había

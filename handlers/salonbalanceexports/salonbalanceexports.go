@@ -35,19 +35,28 @@ func Show(r *web.Request) *web.Response {
 	rows.Comma = ';'
 
 	rows.Write([]string{
-		"Fecha", "Hora", "Código", "Clienta", "Celular", "Servicios", "Especialistas",
-		"Subtotal (Bs)", "Descuento (Bs)", "Motivo del descuento", "Total (Bs)",
+		"Fecha", "Hora", "Tipo", "Código", "Clienta", "Celular", "Servicios o productos", "Especialistas",
+		"Subtotal (Bs)", "De eso, productos (Bs)", "Descuento (Bs)", "Motivo del descuento", "Total (Bs)",
 		"Pagado (Bs)", "Saldo (Bs)", "Pagos", "Comisión (Bs)", "Origen", "Campaña", "Correcciones",
 	})
-	var subtotal, discount, total, paid, balance, commission numeric.Decimal
+	var subtotal, products, discount, total, paid, balance, commission numeric.Decimal
+	var visits, sales int
 	for _, a := range attendances {
+		kind := "Atención"
+		if a.Kind == "sale" {
+			kind = "Venta"
+			sales++
+		} else {
+			visits++
+		}
 		rows.Write([]string{
-			a.Date, a.Time, a.Code, a.ClientName, a.ClientPhone, a.Services, a.Specialists,
-			amount(a.Subtotal), amount(a.Discount), a.DiscountReason, amount(a.Total),
+			a.Date, a.Time, kind, a.Code, a.ClientName, a.ClientPhone, a.Services, a.Specialists,
+			amount(a.Subtotal), amount(a.Products), amount(a.Discount), a.DiscountReason, amount(a.Total),
 			amount(a.Paid), amount(a.Balance), a.Payments, amount(a.Commission), a.Source, a.Campaign,
 			fmt.Sprint(a.Corrections),
 		})
 		subtotal = subtotal.Add(a.Subtotal)
+		products = products.Add(a.Products)
 		discount = discount.Add(a.Discount)
 		total = total.Add(a.Total)
 		paid = paid.Add(a.Paid)
@@ -55,8 +64,8 @@ func Show(r *web.Request) *web.Response {
 		commission = commission.Add(a.Commission)
 	}
 	rows.Write([]string{
-		"Total", "", fmt.Sprintf("%d atenciones", len(attendances)), "", "", "", "",
-		amount(subtotal), amount(discount), "", amount(total),
+		"Total", "", fmt.Sprintf("%d atenciones y %d ventas", visits, sales), "", "", "", "", "",
+		amount(subtotal), amount(products), amount(discount), "", amount(total),
 		amount(paid), amount(balance), "", amount(commission), "", "", "",
 	})
 	rows.Flush()

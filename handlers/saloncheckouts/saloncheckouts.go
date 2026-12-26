@@ -39,6 +39,13 @@ type Use struct {
 	Quantity  numeric.Decimal `json:"quantity"`
 }
 
+// Sale es producto que la clienta se lleva: cuántos tubos y, si cambió, a cuánto.
+type Sale struct {
+	ProductID int64            `json:"product_id"`
+	Packages  numeric.Decimal  `json:"packages"`
+	Price     *numeric.Decimal `json:"price"`
+}
+
 type CheckoutForm struct {
 	Items          []Line          `json:"items"`
 	Payments       []Tender        `json:"payments"`
@@ -46,6 +53,7 @@ type CheckoutForm struct {
 	DiscountReason string          `json:"discount_reason"`
 	Notes          *string         `json:"notes"`
 	Uses           []Use           `json:"uses"`
+	Sales          []Sale          `json:"sales"`
 }
 
 func (f *CheckoutForm) Rules() validation.Rules {
@@ -97,7 +105,8 @@ func Store(r *web.Request) *web.Response {
 		Discount:       form.Discount,
 		DiscountReason: form.DiscountReason,
 		Notes:          form.Notes,
-		Uses:           productUses(form.Uses),
+		Uses:           ProductUses(form.Uses),
+		Sales:          ProductSales(form.Sales),
 	})
 	if err != nil {
 		return web.Fail(err)
@@ -108,10 +117,21 @@ func Store(r *web.Request) *web.Response {
 	return web.Redirect("/salon/agenda?date=" + appointment.AppointmentDate)
 }
 
-func productUses(uses []Use) []actions.SalonProductUse {
+// ProductUses pasa el tinte anotado en la pantalla a lo que entiende el inventario.
+func ProductUses(uses []Use) []actions.SalonProductUse {
 	out := make([]actions.SalonProductUse, len(uses))
 	for i, use := range uses {
 		out[i] = actions.SalonProductUse{ProductID: use.ProductID, Quantity: use.Quantity}
+	}
+
+	return out
+}
+
+// ProductSales pasa los productos vendidos en la pantalla a lo que entiende el inventario.
+func ProductSales(sales []Sale) []actions.SalonProductSale {
+	out := make([]actions.SalonProductSale, len(sales))
+	for i, sale := range sales {
+		out[i] = actions.SalonProductSale{ProductID: sale.ProductID, Packages: sale.Packages, Price: sale.Price}
 	}
 
 	return out
