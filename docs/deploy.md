@@ -64,6 +64,7 @@ comodín, pero el que falta se va a Vercel y contesta un 404 ajeno.
 | `admin-tienda.asbel.dev` | `A` → la misma IP | gris primero, naranja después | El backoffice (mismo proceso Go) |
 | `mariel.asbel.dev` | `A` → la misma IP | gris primero, naranja después | El panel del salón (mismo proceso Go) |
 | `tienda.asbel.dev` | lo crea Cloudflare al añadir el dominio al Worker | naranja | La vitrina de Astro |
+| `nasdix.asbel.dev` | lo crea Cloudflare al añadir el dominio al Worker | naranja | La misma vitrina vestida de Nasdix |
 
 Los nombres del servidor arrancan en **gris (DNS-only)** a propósito: Caddy
 pide el certificado por el desafío HTTP-01, y con el proxy de Cloudflare
@@ -169,8 +170,9 @@ SALON_HOST=mariel.asbel.dev
 
 # La vitrina corre en Cloudflare, en otro host, así que su origen va nombrado.
 # Con la lista puesta la API permite credenciales, que es lo que deja viajar la
-# cookie de la sesión del cliente entre los dos subdominios.
-CORS_ALLOWED_ORIGINS=https://tienda.asbel.dev
+# cookie de la sesión del cliente entre los subdominios. Cada vitrina de marca
+# suma su origen a la lista: la API no lo deduce del dominio.
+CORS_ALLOWED_ORIGINS=https://tienda.asbel.dev,https://nasdix.asbel.dev
 
 R2_ENDPOINT=...
 R2_PUBLIC_BUCKET=...
@@ -339,6 +341,22 @@ El dominio `tienda.asbel.dev` se asigna al Worker desde el panel de Cloudflare
 (Workers → el proyecto → Settings → Domains & Routes). Si lo dejas en el
 `*.workers.dev` que Cloudflare da por omisión, la cookie de la sesión **no**
 funciona: ese host no comparte dominio con la API.
+
+Los dominios también se pueden attachar con wrangler, inyectando `routes` en el
+`wrangler.json` que genera el build y deployando los triggers:
+
+```sh
+node -e 'const fs=require("fs"),p="dist/server/wrangler.json",c=JSON.parse(fs.readFileSync(p,"utf8"));
+c.routes=[{pattern:"tienda.asbel.dev",custom_domain:true},{pattern:"nasdix.asbel.dev",custom_domain:true}];
+fs.writeFileSync(p,JSON.stringify(c,null,2))'
+npx wrangler triggers deploy -c dist/server/wrangler.json
+```
+
+**La lista es el estado completo, no un añadido.** Un triggers deploy con solo
+un dominio desattacha los demás y la tienda queda fuera del aire en minutos
+(526). Si la config no trae `routes`, wrangler no toca los dominios existentes:
+por eso el `npm run deploy` de todos los días es seguro. Y si el nombre ya tiene
+registros DNS ajenos (Vercel, otro host), Cloudflare se niega hasta borrarlos.
 
 ## Los tres procesos
 
