@@ -1,4 +1,4 @@
-import type { SalonAppointmentStatus, SalonMethod, SalonSource } from '@/types';
+import type { SalonAppointmentStatus, SalonMethod, SalonProduct, SalonSource, SalonStockKind } from '@/types';
 import type { Tone } from '@/lib/format';
 
 /** La hora del salón, la misma que el servidor fija en `models.SalonDate`. */
@@ -112,3 +112,52 @@ export const expenseLabels: Record<string, string> = {
 
 /** Los días como los guarda la base: el índice es la columna weekday. */
 export const weekdays = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+
+/** El nombre del tinte como está en el estante: «Igora Royal 7.1 Rubio ceniza». */
+export function productLabel(product: Pick<SalonProduct, 'brand' | 'line' | 'shade' | 'name'>): string {
+    return [product.brand, product.line, product.shade, product.name].filter(Boolean).join(' ');
+}
+
+const unitNames: Record<SalonProduct['unit'], string> = { g: 'g', ml: 'ml', u: 'u' };
+
+/** Una cantidad en la unidad del stock: «45 g». */
+export function quantity(amount: number, unit: SalonProduct['unit']): string {
+    const rounded = Math.round(amount * 100) / 100;
+
+    return `${rounded.toLocaleString('es-BO')} ${unitNames[unit]}`;
+}
+
+/** El stock como se cuenta en el estante: «3 tubos + 20 g». */
+export function stockLabel(product: Pick<SalonProduct, 'stock' | 'unit' | 'package_size'>): string {
+    const stock = Number(product.stock);
+    const size = Number(product.package_size);
+    if (product.unit === 'u' || size <= 0) {
+        return quantity(stock, product.unit);
+    }
+    if (stock < 0) {
+        return quantity(stock, product.unit);
+    }
+    const packages = Math.floor(stock / size);
+    const rest = Math.round((stock - packages * size) * 100) / 100;
+    const label = packages === 1 ? '1 tubo' : `${packages} tubos`;
+    if (packages === 0) {
+        return quantity(rest, product.unit);
+    }
+
+    return rest > 0 ? `${label} + ${quantity(rest, product.unit)}` : label;
+}
+
+export const stockKindLabels: Record<SalonStockKind, string> = {
+    purchase: 'Entrada',
+    use: 'Usado en servicio',
+    sale: 'Venta',
+    adjust: 'Ajuste por conteo',
+};
+
+/** Quita tildes y mayúsculas para buscar: «Lucía» se encuentra con «lucia». */
+export function fold(text: string): string {
+    return text
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase();
+}

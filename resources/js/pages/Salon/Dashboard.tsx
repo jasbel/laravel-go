@@ -3,8 +3,8 @@ import { CalendarDays, Receipt, Scissors, Wallet } from 'lucide-react';
 import AppLayout from '@/layouts/AppLayout';
 import { Badge, Button, Card, EmptyState, PageHeader, Stat } from '@/components/ui';
 import { money } from '@/lib/format';
-import { clock, salonDay, statusLabels, statusTones } from '@/lib/salon';
-import type { SalonAppointment, SalonPayment, SalonReport, SalonSettings, SalonStylist } from '@/types';
+import { clock, productLabel, salonDay, statusLabels, statusTones, stockLabel } from '@/lib/salon';
+import type { SalonAppointment, SalonPayment, SalonProduct, SalonReport, SalonSettings, SalonStylist } from '@/types';
 
 type Props = {
     today: string;
@@ -13,9 +13,11 @@ type Props = {
     reviews: SalonPayment[];
     stylists: SalonStylist[];
     report: SalonReport;
+    /** Los tintes que llegaron a su mínimo. */
+    lowStock: SalonProduct[];
 };
 
-export default function Dashboard({ today, settings, appointments, reviews, stylists, report }: Props) {
+export default function Dashboard({ today, settings, appointments, reviews, stylists, report, lowStock }: Props) {
     const salonCash = usePage().props.cash.some((register) => register.section === 'salon');
 
     return (
@@ -121,6 +123,31 @@ export default function Dashboard({ today, settings, appointments, reviews, styl
                     )}
                 </Card>
             </div>
+
+            {lowStock.length > 0 && (
+                <Card
+                    title="Tintes por acabarse"
+                    className="mt-6"
+                    actions={
+                        <Button href="/salon/products" size="sm">
+                            Ver inventario
+                        </Button>
+                    }
+                >
+                    <ul className="divide-y divide-ink/10">
+                        {lowStock.map((product) => (
+                            <li key={product.id} className="flex items-center justify-between gap-3 py-2">
+                                <span className="font-semibold">{productLabel(product)}</span>
+                                <span
+                                    className={`tabular-nums ${Number(product.stock) < 0 ? 'font-semibold text-thread-dark' : 'text-ink-soft'}`}
+                                >
+                                    {stockLabel(product)}
+                                </span>
+                            </li>
+                        ))}
+                    </ul>
+                </Card>
+            )}
 
             {stylists.length === 0 && (
                 <Card className="mt-6">

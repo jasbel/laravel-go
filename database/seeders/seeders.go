@@ -454,6 +454,34 @@ func salon(ctx context.Context) error {
 		return err
 	}
 
+	// The dye shelf, counted in grams: one tone already below its minimum.
+	for _, dye := range []struct{ shade, name, grams string }{
+		{"5.0", "Castaño claro", "180"},
+		{"6.1", "Rubio oscuro ceniza", "150"},
+		{"7.1", "Rubio ceniza", "40"},
+		{"9.0", "Rubio muy claro", "240"},
+	} {
+		shade := dye.shade
+		line := "Royal"
+		if err := model.Create(ctx, &models.SalonProduct{
+			Category:     models.SalonProductDyes,
+			Brand:        "Igora",
+			Line:         &line,
+			Shade:        &shade,
+			Name:         dye.name,
+			Unit:         models.SalonUnitGram,
+			PackageSize:  numeric.MustParse("60"),
+			PackageCost:  numeric.MustParse("45.00"),
+			PackagePrice: numeric.MustParse("70.00"),
+			Sellable:     true,
+			Stock:        numeric.MustParse(dye.grams),
+			MinStock:     numeric.MustParse("60"),
+			Active:       true,
+		}); err != nil {
+			return err
+		}
+	}
+
 	// Money that left: supplies, the TikTok campaign, and a payout to Marta.
 	if err := model.Create(ctx, &models.SalonExpense{
 		ExpenseDate: earlier,

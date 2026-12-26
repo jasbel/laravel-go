@@ -2,11 +2,20 @@ import { Form, Link } from '@inertiajs/react';
 import { Plus, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import ClientSearch from '@/components/ClientSearch';
+import ProductUses, { type ProductUse } from '@/components/ProductUses';
 import AppLayout from '@/layouts/AppLayout';
 import { Badge, Button, Card, EmptyState, Field, Input, PageHeader, Select, Stat } from '@/components/ui';
 import { money } from '@/lib/format';
 import { clock, methodLabels, salonDay, sourceLabels } from '@/lib/salon';
-import type { SalonAppointment, SalonClient, SalonMethod, SalonService, SalonSource, SalonStylist } from '@/types';
+import type {
+    SalonAppointment,
+    SalonClient,
+    SalonMethod,
+    SalonProduct,
+    SalonService,
+    SalonSource,
+    SalonStylist,
+} from '@/types';
 
 type Totals = {
     count: number;
@@ -27,6 +36,7 @@ type Props = {
     sources: SalonSource[];
     discountReasons: string[];
     methods: SalonMethod[];
+    products: SalonProduct[];
 };
 
 /** Un servicio que se hizo: cuál, quién lo hizo y, si cambió, a cuánto se cobró. */
@@ -42,6 +52,7 @@ export default function Index({
     sources,
     discountReasons,
     methods,
+    products,
 }: Props) {
     return (
         <AppLayout title="Registro de clientas">
@@ -66,6 +77,7 @@ export default function Index({
                         sources={sources}
                         discountReasons={discountReasons}
                         methods={methods}
+                        products={products}
                     />
                 </div>
                 <div className="lg:col-span-2">
@@ -83,8 +95,10 @@ function WalkInForm({
     sources,
     discountReasons,
     methods,
+    products,
 }: Omit<Props, 'today' | 'attended' | 'totals'>) {
     const [client, setClient] = useState({ name: '', phone: '' });
+    const [uses, setUses] = useState<ProductUse[]>([]);
     const [source, setSource] = useState<SalonSource>('walkin');
     const [stylistId, setStylistId] = useState(stylists[0]?.id ?? 0);
     const [lines, setLines] = useState<Line[]>([]);
@@ -121,6 +135,7 @@ function WalkInForm({
 
     function reset() {
         setClient({ name: '', phone: '' });
+        setUses([]);
         setSource('walkin');
         setLines([]);
         setDiscount('');
@@ -263,6 +278,8 @@ function WalkInForm({
                             </ul>
                         )}
                         {errors.items && <p className="text-xs font-semibold text-thread-dark">{errors.items}</p>}
+
+                        <ProductUses products={products} value={uses} onChange={setUses} error={errors.uses} />
 
                         {showDiscount ? (
                             <div className="grid gap-4 sm:grid-cols-[8rem_1fr]">

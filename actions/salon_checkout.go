@@ -44,6 +44,8 @@ type SalonCheckout struct {
 	Discount       numeric.Decimal
 	DiscountReason string
 	Notes          *string
+	// Uses es el producto gastado en la atención: el tinte y sus gramos.
+	Uses []SalonProductUse
 }
 
 // CheckoutSalonAppointment cierra una atención: deja los servicios como se
@@ -128,6 +130,9 @@ func CheckoutSalonAppointment(ctx context.Context, appointment *models.SalonAppo
 			return err
 		}
 		if err := model.InsertMany(ctx, items); err != nil {
+			return err
+		}
+		if err := useSalonProducts(ctx, appointment.ID, today, checkout.Uses); err != nil {
 			return err
 		}
 

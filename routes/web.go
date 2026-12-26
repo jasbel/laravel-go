@@ -62,8 +62,11 @@ import (
 	"app/handlers/salondashboard"
 	"app/handlers/salonexpenses"
 	"app/handlers/salonpayments"
+	"app/handlers/salonproducts"
 	"app/handlers/salonservices"
 	"app/handlers/salonsettings"
+	"app/handlers/salonstockcounts"
+	"app/handlers/salonstockentries"
 	"app/handlers/salonstylisthours"
 	"app/handlers/salonstylists"
 	"app/handlers/salonwalkins"
@@ -260,6 +263,10 @@ func Web(route *routing.Router, cfg *config.Config) {
 	salon.Post("/appointments/{appointment}/payments", salonappointmentpayments.Store).Name("appointments.payments")
 	salon.Post("/appointments/{appointment}/correction", salonappointmentcorrections.Store).Name("appointments.correction")
 
+	salon.Get("/products", salonproducts.Index).Name("products.index")
+	salon.Get("/products/{product}", salonproducts.Show).Name("products.show")
+	salon.Post("/products/{product}/entries", salonstockentries.Store).Name("products.entries")
+
 	salon.Get("/walkins", salonwalkins.Index).Name("walkins.index")
 	salon.Post("/walkins", salonwalkins.Store).Name("walkins.store")
 
@@ -288,6 +295,10 @@ func Web(route *routing.Router, cfg *config.Config) {
 	salonOwner.Get("/commissions", saloncommissions.Index).Name("commissions.index")
 	salonOwner.Post("/commissions", saloncommissions.Store).Name("commissions.store")
 	salonOwner.Delete("/expenses/{expense}", salonexpenses.Destroy).Name("expenses.destroy")
+
+	salonOwner.Post("/products", salonproducts.Store).Name("products.store")
+	salonOwner.Patch("/products/{product}", salonproducts.Update).Name("products.update")
+	salonOwner.Post("/products/{product}/counts", salonstockcounts.Store).Name("products.counts")
 
 	salonOwner.Resource("services", routing.Resource{
 		Index:   salonservices.Index,

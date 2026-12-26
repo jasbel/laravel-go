@@ -33,12 +33,19 @@ type Tender struct {
 	Note   *string         `json:"note"`
 }
 
+// Use es producto gastado en la atención: el tinte y cuántos gramos.
+type Use struct {
+	ProductID int64           `json:"product_id"`
+	Quantity  numeric.Decimal `json:"quantity"`
+}
+
 type CheckoutForm struct {
 	Items          []Line          `json:"items"`
 	Payments       []Tender        `json:"payments"`
 	Discount       numeric.Decimal `json:"discount"`
 	DiscountReason string          `json:"discount_reason"`
 	Notes          *string         `json:"notes"`
+	Uses           []Use           `json:"uses"`
 }
 
 func (f *CheckoutForm) Rules() validation.Rules {
@@ -90,6 +97,7 @@ func Store(r *web.Request) *web.Response {
 		Discount:       form.Discount,
 		DiscountReason: form.DiscountReason,
 		Notes:          form.Notes,
+		Uses:           productUses(form.Uses),
 	})
 	if err != nil {
 		return web.Fail(err)
@@ -98,4 +106,13 @@ func Store(r *web.Request) *web.Response {
 	inertia.Flash(r, "toast", "Atención cobrada y comisiones calculadas.")
 
 	return web.Redirect("/salon/agenda?date=" + appointment.AppointmentDate)
+}
+
+func productUses(uses []Use) []actions.SalonProductUse {
+	out := make([]actions.SalonProductUse, len(uses))
+	for i, use := range uses {
+		out[i] = actions.SalonProductUse{ProductID: use.ProductID, Quantity: use.Quantity}
+	}
+
+	return out
 }

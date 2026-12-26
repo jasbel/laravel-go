@@ -82,6 +82,11 @@ func Index(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
+	shelf, err := models.SalonShelf(r, models.CurrentUser(r))
+	if err != nil {
+		return web.Fail(err)
+	}
+
 	return inertia.Render("Salon/WalkIns/Index", inertia.Props{
 		"today":           today,
 		"attended":        attended,
@@ -89,6 +94,7 @@ func Index(r *web.Request) *web.Response {
 		"services":        salonServices,
 		"stylists":        stylists,
 		"clients":         clients,
+		"products":        shelf,
 		"sources":         models.SalonSources,
 		"discountReasons": models.SalonDiscountReasons,
 		"methods":         models.SalonPaymentMethods,
@@ -108,6 +114,12 @@ type Tender struct {
 	Method string          `json:"method"`
 }
 
+// Use es producto gastado en la atención: el tinte y cuántos gramos.
+type Use struct {
+	ProductID int64           `json:"product_id"`
+	Quantity  numeric.Decimal `json:"quantity"`
+}
+
 type WalkInForm struct {
 	Name           string          `json:"name"`
 	Phone          string          `json:"phone"`
@@ -117,6 +129,7 @@ type WalkInForm struct {
 	Discount       numeric.Decimal `json:"discount"`
 	DiscountReason string          `json:"discount_reason"`
 	Notes          *string         `json:"notes"`
+	Uses           []Use           `json:"uses"`
 }
 
 func (f *WalkInForm) Rules() validation.Rules {
@@ -162,6 +175,7 @@ func Store(r *web.Request) *web.Response {
 		Discount:       form.Discount,
 		DiscountReason: form.DiscountReason,
 		Notes:          form.Notes,
+		Uses:           productUses(form.Uses),
 	})
 	if err != nil {
 		return web.Fail(err)
@@ -170,4 +184,13 @@ func Store(r *web.Request) *web.Response {
 	inertia.Flash(r, "toast", appointment.ClientName+" quedó registrada y cobrada.")
 
 	return web.RedirectRoute("salon.walkins.index")
+}
+
+func productUses(uses []Use) []actions.SalonProductUse {
+	out := make([]actions.SalonProductUse, len(uses))
+	for i, use := range uses {
+		out[i] = actions.SalonProductUse{ProductID: use.ProductID, Quantity: use.Quantity}
+	}
+
+	return out
 }

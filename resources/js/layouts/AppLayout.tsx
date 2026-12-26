@@ -82,6 +82,7 @@ const salonDaily: Destination[] = [
     { href: '/salon', label: 'Panel', icon: LayoutDashboard },
     { href: '/salon/walkins', label: 'Registro', icon: ClipboardList },
     { href: '/salon/agenda', label: 'Agenda', icon: CalendarDays },
+    { href: '/salon/products', label: 'Inventario', icon: Package },
     { href: '/salon/balance', label: 'Caja', icon: Wallet },
     { href: '/salon/expenses', label: 'Egresos', icon: Receipt },
 ];

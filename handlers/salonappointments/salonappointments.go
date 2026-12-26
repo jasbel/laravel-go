@@ -203,7 +203,28 @@ func Show(r *web.Request) *web.Response {
 		}
 	}
 
+	shelf, err := models.SalonShelf(r, models.CurrentUser(r))
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	used, err := model.Query[models.SalonStockMovement]().
+		WhereEq("appointment_id", appointment.ID).
+		WhereEq("kind", models.SalonStockUse).
+		With("product").
+		Get(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+	if models.CurrentUser(r).IsSalonCashier() {
+		for i := range used {
+			used[i].UnitCost = numeric.Decimal{}
+		}
+	}
+
 	return inertia.Render("Salon/Appointments/Show", inertia.Props{
+		"products":        shelf,
+		"used":            used,
 		"corrections":     corrections,
 		"correctionBlock": correction,
 		"appointment":     appointment,

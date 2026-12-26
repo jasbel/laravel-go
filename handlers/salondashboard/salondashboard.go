@@ -57,7 +57,20 @@ func Show(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
+	// Los tintes que llegaron a su mínimo, para pedirlos antes de quedarse sin.
+	products, err := model.Query[models.SalonProduct]().WhereEq("active", true).OrderBy("brand").OrderBy("shade").Get(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+	low := []models.SalonProduct{}
+	for _, product := range products {
+		if product.IsLow() {
+			low = append(low, product)
+		}
+	}
+
 	return inertia.Render("Salon/Dashboard", inertia.Props{
+		"lowStock":     low,
 		"today":        today,
 		"settings":     settings,
 		"appointments": appointments,

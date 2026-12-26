@@ -4,9 +4,28 @@ import { useState } from 'react';
 import AppLayout from '@/layouts/AppLayout';
 import { Badge, Button, Card, Field, Input, PageHeader, Select, Stat, Textarea } from '@/components/ui';
 import { money, dateTime, whatsapp } from '@/lib/format';
-import { clock, duration, methodLabels, salonDay, sourceLabels, statusLabels, statusTones } from '@/lib/salon';
+import {
+    clock,
+    duration,
+    methodLabels,
+    productLabel,
+    quantity,
+    salonDay,
+    sourceLabels,
+    statusLabels,
+    statusTones,
+} from '@/lib/salon';
 import { CorrectionHistory } from '@/components/SalonCorrections';
-import type { AuditLog, SalonAppointment, SalonService, SalonSettings, SalonStylist } from '@/types';
+import ProductUses, { type ProductUse } from '@/components/ProductUses';
+import type {
+    AuditLog,
+    SalonAppointment,
+    SalonProduct,
+    SalonService,
+    SalonSettings,
+    SalonStockMovement,
+    SalonStylist,
+} from '@/types';
 
 type Props = {
     appointment: SalonAppointment;
@@ -19,6 +38,9 @@ type Props = {
     corrections: AuditLog[];
     /** Por qué esta persona no puede corregir la atención; vacío si puede. */
     correctionBlock: string;
+    products: SalonProduct[];
+    /** El producto que se gastó en la atención, ya descontado del stock. */
+    used: SalonStockMovement[];
 };
 
 const COLLECTABLE = ['pending_deposit', 'pending', 'confirmed', 'in_progress'];
@@ -33,6 +55,8 @@ export default function Show({
     today,
     corrections,
     correctionBlock,
+    products,
+    used,
 }: Props) {
     const [correcting, setCorrecting] = useState(false);
     const payments = appointment.payments ?? [];
@@ -87,9 +111,32 @@ export default function Show({
                             methods={methods}
                             correction={correcting}
                             onCancel={() => setCorrecting(false)}
+                            products={products}
                         />
                     ) : (
-                        <ItemsCard appointment={appointment} />
+                        <>
+                            <ItemsCard appointment={appointment} />
+                            {used.length > 0 && (
+                                <Card title="Tinte usado">
+                                    <ul className="divide-y divide-ink/10 text-sm">
+                                        {used.map((movement) =>
+                                            movement.product ? (
+                                                <li key={movement.id} className="flex justify-between gap-3 py-2">
+                                                    <span className="font-semibold">
+                                                        {productLabel(movement.product)}
+                                                    </span>
+                                                    <span className="tabular-nums">
+                                                        {quantity(-Number(movement.quantity), movement.product.unit)}
+                                                        {Number(movement.unit_cost) > 0 &&
+                                                            ` · ${money(-Number(movement.quantity) * Number(movement.unit_cost))}`}
+                                                    </span>
+                                                </li>
+                                            ) : null,
+                                        )}
+                                    </ul>
+                                </Card>
+                            )}
+                        </>
                     )}
 
                     {appointment.status === 'completed' && !correcting && (
@@ -332,6 +379,7 @@ function CheckoutCard({
     methods,
     correction = false,
     onCancel,
+    products,
 }: {
     appointment: SalonAppointment;
     stylists: SalonStylist[];
@@ -342,7 +390,9 @@ function CheckoutCard({
     /** Corrige una atención ya cobrada en vez de cobrarla. */
     correction?: boolean;
     onCancel?: () => void;
+    products: SalonProduct[];
 }) {
+    const [uses, setUses] = useState<ProductUse[]>([]);
     const items = appointment.items ?? [];
     const paidPayments = (appointment.payments ?? []).filter((payment) => payment.status === 'paid');
 
@@ -553,6 +603,16 @@ function CheckoutCard({
                                 Agregar servicio
                             </Button>
                             {errors.items && <p className="text-xs font-semibold text-thread-dark">{errors.items}</p>}
+                            {!correction && (
+                                <div className="pt-4">
+                                    <ProductUses
+                                        products={products}
+                                        value={uses}
+                                        onChange={setUses}
+                                        error={errors.uses}
+                                    />
+                                </div>
+                            )}
                         </div>
 
                         <div className="grid gap-4 sm:grid-cols-[8rem_1fr]">

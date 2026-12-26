@@ -1,0 +1,148 @@
+package models
+
+import (
+	"context"
+	"strings"
+	"time"
+
+	"go.laravel.com/model"
+	"go.laravel.com/numeric"
+)
+
+// Las clases de producto del inventario. Por ahora el salón controla sus
+// tintes; los demás productos entran después con su propia categoría.
+const SalonProductDyes = "tintes"
+
+var SalonProductCategories = []string{SalonProductDyes}
+
+var SalonProductCategoryLabels = map[string]string{
+	SalonProductDyes: "Tintes",
+}
+
+// En qué se cuenta el stock: el tinte se gasta por gramo, un líquido por
+// mililitro y lo que no se fracciona por unidad.
+const (
+	SalonUnitGram       = "g"
+	SalonUnitMilliliter = "ml"
+	SalonUnitPiece      = "u"
+)
+
+var SalonProductUnits = []string{SalonUnitGram, SalonUnitMilliliter, SalonUnitPiece}
+
+// Por qué cambió el stock.
+const (
+	SalonStockPurchase = "purchase"
+	SalonStockUse      = "use"
+	SalonStockSale     = "sale"
+	SalonStockAdjust   = "adjust"
+)
+
+var SalonStockKindLabels = map[string]string{
+	SalonStockPurchase: "Entrada",
+	SalonStockUse:      "Usado en servicio",
+	SalonStockSale:     "Venta",
+	SalonStockAdjust:   "Ajuste por conteo",
+}
+
+// SalonProduct es algo que el salón tiene en su estante: un tinte de una marca y
+// un tono. El stock está en la unidad en que se gasta y el envase dice cuánto
+// trae lo que se compra y se vende entero.
+type SalonProduct struct {
+	ID       int64   `json:"id"`
+	Category string  `json:"category"`
+	Brand    string  `json:"brand"`
+	Line     *string `json:"line"`
+	Shade    *string `json:"shade"`
+	Name     string  `json:"name"`
+	Unit     string  `json:"unit"`
+	// PackageSize es cuánto trae un envase en la unidad del stock: 60 g un tubo.
+	PackageSize  numeric.Decimal `json:"package_size"`
+	PackageCost  numeric.Decimal `json:"package_cost" db:",default"`
+	PackagePrice numeric.Decimal `json:"package_price" db:",default"`
+	Sellable     bool            `json:"sellable" db:",default"`
+	Stock        numeric.Decimal `json:"stock" db:",default"`
+	MinStock     numeric.Decimal `json:"min_stock" db:",default"`
+	Active       bool            `json:"active" db:",default"`
+	CreatedAt    time.Time       `json:"created_at"`
+	UpdatedAt    time.Time       `json:"updated_at"`
+}
+
+// Label es como la cajera lo reconoce en el estante: «Igora Royal 7.1 Rubio ceniza».
+func (p SalonProduct) Label() string {
+	parts := []string{p.Brand}
+	if p.Line != nil && *p.Line != "" {
+		parts = append(parts, *p.Line)
+	}
+	if p.Shade != nil && *p.Shade != "" {
+		parts = append(parts, *p.Shade)
+	}
+	parts = append(parts, p.Name)
+
+	return strings.Join(parts, " ")
+}
+
+// UnitCost es lo que cuesta una unidad del stock: un gramo de tinte.
+func (p SalonProduct) UnitCost() numeric.Decimal {
+	if p.PackageSize.Sign() <= 0 {
+		return numeric.Decimal{}
+	}
+
+	return p.PackageCost.Div(p.PackageSize, 4)
+}
+
+func (p SalonProduct) IsLow() bool {
+	return p.Stock.Cmp(p.MinStock) <= 0
+}
+
+// WithoutCosts deja el producto como lo ve la cajera: sabe cuánto hay y a cuánto
+// se vende, pero no cuánto lo pagó el salón.
+func (p SalonProduct) WithoutCosts() SalonProduct {
+	p.PackageCost = numeric.Decimal{}
+
+	return p
+}
+
+// SalonStockMovement es un cambio en el stock de un producto: lo que entró de un
+// proveedor, lo que se gastó en una atención, lo que se vendió o lo que corrigió
+// un conteo.
+type SalonStockMovement struct {
+	ID           int64           `json:"id"`
+	ProductID    int64           `json:"product_id"`
+	MovementDate string          `json:"movement_date"`
+	Kind         string          `json:"kind"`
+	Quantity     numeric.Decimal `json:"quantity"`
+	UnitCost     numeric.Decimal `json:"unit_cost" db:",default"`
+	// AppointmentID une el gasto a la atención en que se usó, que es lo que da
+	// el costo real de un servicio.
+	AppointmentID *int64    `json:"appointment_id"`
+	ExpenseID     *int64    `json:"expense_id"`
+	Note          *string   `json:"note"`
+	CreatedByID   *int64    `json:"created_by_id"`
+	CreatedAt     time.Time `json:"created_at"`
+	UpdatedAt     time.Time `json:"updated_at"`
+
+	Product     *SalonProduct     `json:"product,omitzero" model:"belongs_to"`
+	Appointment *SalonAppointment `json:"appointment,omitzero" model:"belongs_to"`
+	CreatedBy   *User             `json:"created_by,omitzero" model:"belongs_to"`
+}
+
+// SalonShelf son los productos activos como los elige la caja, por marca y tono.
+// A la cajera le llegan sin costo.
+func SalonShelf(ctx context.Context, user *User) ([]SalonProduct, error) {
+	products, err := model.Query[SalonProduct]().
+		WhereEq("active", true).
+		OrderBy("brand").
+		OrderBy("shade").
+		OrderBy("name").
+		Get(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if user.IsSalonCashier() {
+		for i := range products {
+			products[i] = products[i].WithoutCosts()
+		}
+	}
+
+	return products, nil
+}

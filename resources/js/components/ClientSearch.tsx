@@ -2,18 +2,11 @@ import { Search, UserCheck, X } from 'lucide-react';
 import { useId, useMemo, useState } from 'react';
 import { Badge, Field, Input } from '@/components/ui';
 import { dateTime } from '@/lib/format';
+import { fold } from '@/lib/salon';
 import type { SalonClient } from '@/types';
 
 /** La clienta como la tiene el formulario: lo que se escribió o lo que se eligió. */
 export type ClientChoice = { name: string; phone: string };
-
-/** Quita tildes y mayúsculas: «Lucía» se encuentra escribiendo «lucia». */
-function fold(text: string): string {
-    return text
-        .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '')
-        .toLowerCase();
-}
 
 function digits(text: string): string {
     return text.replace(/\D/g, '');

@@ -737,3 +737,45 @@ export type SalonSnapshot = {
     }[];
     payments: { id: number; method: SalonMethod; amount: string; paid_date: string }[];
 };
+
+/** Un producto del inventario del salón. El stock va en la unidad en que se gasta (gramos para el tinte). */
+export type SalonProduct = {
+    id: number;
+    category: string;
+    brand: string;
+    line: string | null;
+    shade: string | null;
+    name: string;
+    unit: 'g' | 'ml' | 'u';
+    /** Cuánto trae un envase en la unidad del stock: 60 g un tubo. */
+    package_size: string;
+    /** «0» para la cajera, que no ve costos. */
+    package_cost: string;
+    package_price: string;
+    sellable: boolean;
+    stock: string;
+    min_stock: string;
+    active: boolean;
+    created_at: string;
+    updated_at: string;
+};
+
+export type SalonStockKind = 'purchase' | 'use' | 'sale' | 'adjust';
+
+export type SalonStockMovement = {
+    id: number;
+    product_id: number;
+    movement_date: string;
+    kind: SalonStockKind;
+    /** Con signo: lo que entra suma, lo que se gasta resta. */
+    quantity: string;
+    unit_cost: string;
+    appointment_id: number | null;
+    expense_id: number | null;
+    note: string | null;
+    created_by_id: number | null;
+    created_at: string;
+    product?: SalonProduct;
+    appointment?: SalonAppointment;
+    created_by?: User;
+};
