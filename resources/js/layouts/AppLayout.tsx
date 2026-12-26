@@ -5,6 +5,7 @@ import {
     BadgeCheck,
     BookOpen,
     CalendarDays,
+    ClipboardList,
     Coins,
     HandCoins,
     LayoutDashboard,
@@ -78,6 +79,7 @@ const perfumesSetup: Destination[] = [
 
 const salonDaily: Destination[] = [
     { href: '/salon', label: 'Panel', icon: LayoutDashboard },
+    { href: '/salon/walkins', label: 'Registro', icon: ClipboardList },
     { href: '/salon/agenda', label: 'Agenda', icon: CalendarDays },
     { href: '/salon/balance', label: 'Caja', icon: Wallet },
     { href: '/salon/expenses', label: 'Egresos', icon: Receipt },
@@ -134,7 +136,8 @@ export default function AppLayout({ title, children }: { title: string; children
     const scope = user?.admin_scope ?? 'all';
     const canSwitch = scope === 'all';
     const inPerfumes = scope === 'perfumes' || path === '/perfumes' || path.startsWith('/perfumes/');
-    const inSalon = scope === 'salon' || path === '/salon' || path.startsWith('/salon/');
+    const cashier = scope === 'salon_cashier';
+    const inSalon = scope === 'salon' || cashier || path === '/salon' || path.startsWith('/salon/');
     const bazarOnly = scope === 'bazar';
     const toysOnly = scope === 'toys';
 
@@ -147,7 +150,10 @@ export default function AppLayout({ title, children }: { title: string; children
     const cashHub: Destination = { href: '/cash', label: 'Cajas', icon: Wallet };
 
     const daily = inSalon
-        ? salonDaily.filter((destination) => salonCash || destination.href !== '/salon/balance')
+        ? salonDaily.filter(
+              (destination) =>
+                  (salonCash || destination.href !== '/salon/balance') && (!cashier || destination.href !== '/salon'),
+          )
         : inPerfumes
           ? perfumesDaily
           : bazarOnly
@@ -156,7 +162,7 @@ export default function AppLayout({ title, children }: { title: string; children
               ? toysDaily
               : apparelDaily;
     const setup = inSalon
-        ? salonSetup
+        ? salonSetup.filter((destination) => !cashier || destination.href === '/salon/clients')
         : inPerfumes
           ? [...perfumesSetup, ...(perfumesCash ? [{ ...cashHub, href: perfumesCash.href, label: 'Caja' }] : [])]
           : [

@@ -15,6 +15,12 @@ func SalonAdmin(_ *factory.Faker, user *models.User) {
 	user.AdminScope = &scope
 }
 
+func SalonCashier(_ *factory.Faker, user *models.User) {
+	scope := models.AdminScopeSalonCashier
+	user.IsAdmin = true
+	user.AdminScope = &scope
+}
+
 var SalonService = factory.New(func(fake *factory.Faker) models.SalonService {
 	return models.SalonService{
 		Name:            "Corte " + fake.Word(),

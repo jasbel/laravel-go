@@ -196,6 +196,19 @@ func SalonFinanceReport(ctx context.Context, from, to string) (SalonReport, erro
 	return report, nil
 }
 
+// ForCashier deja del balance lo que la cajera necesita para arquear: lo que
+// entró y salió de la caja. Las comisiones, la utilidad y el rendimiento de las
+// campañas son de la dueña.
+func (r SalonReport) ForCashier() SalonReport {
+	r.CommissionsGenerated = numeric.Decimal{}
+	r.CommissionsByStylist = nil
+	r.NetProfit = numeric.Decimal{}
+	r.Sources = nil
+	r.Campaigns = nil
+
+	return r
+}
+
 // SalonCashCount es el arqueo: con cuánto abrió la caja y cuánto contó al
 // cerrar.
 type SalonCashCount struct {

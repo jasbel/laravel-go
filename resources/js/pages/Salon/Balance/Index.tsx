@@ -13,9 +13,10 @@ type Props = {
     report: SalonReport;
     closure: SalonCashClosure | null;
     settings: SalonSettings;
+    cashier: boolean;
 };
 
-export default function Index({ from, to, report, closure, settings }: Props) {
+export default function Index({ from, to, report, closure, settings, cashier }: Props) {
     const [copied, setCopied] = useState(false);
     const singleDay = from === to;
 
@@ -27,16 +28,20 @@ export default function Index({ from, to, report, closure, settings }: Props) {
     }
 
     async function copySummary() {
-        await navigator.clipboard.writeText(balanceSummary(report, settings));
+        await navigator.clipboard.writeText(balanceSummary(report, settings, cashier));
         setCopied(true);
         setTimeout(() => setCopied(false), 2500);
     }
 
     return (
-        <AppLayout title="Balance y caja">
+        <AppLayout title={cashier ? 'Caja de hoy' : 'Balance y caja'}>
             <PageHeader
-                title="Balance y caja"
-                description="Lo que vendió el salón, lo que entró de verdad y lo que quedó. El arqueo cuenta el efectivo del día."
+                title={cashier ? 'Caja de hoy' : 'Balance y caja'}
+                description={
+                    cashier
+                        ? 'Lo que entró y salió hoy. Al final del día cuenta el efectivo y cierra la caja.'
+                        : 'Lo que vendió el salón, lo que entró de verdad y lo que quedó. El arqueo cuenta el efectivo del día.'
+                }
                 actions={
                     <Button onClick={copySummary} variant={copied ? 'primary' : undefined}>
                         {copied ? (
@@ -54,25 +59,31 @@ export default function Index({ from, to, report, closure, settings }: Props) {
                 }
             />
 
-            <Card title="Período" className="mb-6">
-                <div className="flex flex-wrap items-end gap-3">
-                    <Field label="Desde">
-                        <Input type="date" value={from} onChange={(event) => goTo(event.target.value, to)} />
-                    </Field>
-                    <Field label="Hasta">
-                        <Input type="date" value={to} onChange={(event) => goTo(from, event.target.value)} />
-                    </Field>
-                    <Button onClick={() => goTo(salonToday(), salonToday())}>Hoy</Button>
-                    <Button onClick={() => goTo(addDays(salonToday(), -6), salonToday())}>7 días</Button>
-                    <Button onClick={() => goTo(monthStart(), salonToday())}>Este mes</Button>
-                </div>
-            </Card>
+            {!cashier && (
+                <Card title="Período" className="mb-6">
+                    <div className="flex flex-wrap items-end gap-3">
+                        <Field label="Desde">
+                            <Input type="date" value={from} onChange={(event) => goTo(event.target.value, to)} />
+                        </Field>
+                        <Field label="Hasta">
+                            <Input type="date" value={to} onChange={(event) => goTo(from, event.target.value)} />
+                        </Field>
+                        <Button onClick={() => goTo(salonToday(), salonToday())}>Hoy</Button>
+                        <Button onClick={() => goTo(addDays(salonToday(), -6), salonToday())}>7 días</Button>
+                        <Button onClick={() => goTo(monthStart(), salonToday())}>Este mes</Button>
+                    </div>
+                </Card>
+            )}
 
             <div className="mb-6 grid grid-cols-2 gap-4 md:grid-cols-4">
                 <Stat label="Ventas brutas" value={money(report.gross_sales)} />
                 <Stat label="Descuentos" value={money(report.total_discounts)} />
                 <Stat label="Ventas netas" value={money(report.net_sales)} />
-                <Stat label="Utilidad neta" value={money(report.net_profit)} />
+                {cashier ? (
+                    <Stat label="Atenciones" value={String(report.completed)} />
+                ) : (
+                    <Stat label="Utilidad neta" value={money(report.net_profit)} />
+                )}
             </div>
 
             <div className="grid items-start gap-6 lg:grid-cols-2">
@@ -85,70 +96,80 @@ export default function Index({ from, to, report, closure, settings }: Props) {
                             <Money label="Salió del banco" value={report.bank_out} negate sub />
                             <Money label="Gastos del salón" value={report.operating_expenses} negate />
                             <Money label="Pagado a estilistas" value={report.stylist_payouts} negate />
-                            <Money label="Comisiones devengadas" value={report.commissions_generated} negate />
+                            {!cashier && (
+                                <Money label="Comisiones devengadas" value={report.commissions_generated} negate />
+                            )}
                         </dl>
-                        <p className="mt-4 border-t border-ink/15 pt-3 text-sm text-ink-soft">
-                            Las comisiones son gasto del día aunque se paguen después: por eso la utilidad neta las
-                            descuenta igual.
-                        </p>
-                    </Card>
-
-                    <Card title="Comisiones del período">
-                        {report.commissions_by_stylist.length === 0 ? (
-                            <p className="text-sm text-ink-soft">Ninguna estilista ganó comisiones en el período.</p>
-                        ) : (
-                            <ul className="divide-y divide-ink/10">
-                                {report.commissions_by_stylist.map((line) => (
-                                    <li key={line.label} className="flex items-center justify-between gap-3 py-3">
-                                        <span className="font-semibold">{line.label}</span>
-                                        <span className="font-display text-lg font-bold tabular-nums">
-                                            {money(line.amount)}
-                                        </span>
-                                    </li>
-                                ))}
-                            </ul>
+                        {!cashier && (
+                            <p className="mt-4 border-t border-ink/15 pt-3 text-sm text-ink-soft">
+                                Las comisiones son gasto del día aunque se paguen después: por eso la utilidad neta las
+                                descuenta igual.
+                            </p>
                         )}
                     </Card>
-                </div>
 
-                <div className="space-y-6">
-                    <Card title="Rendimiento por origen">
-                        {report.sources.length === 0 ? (
-                            <p className="text-sm text-ink-soft">Todavía no hay atenciones en el período.</p>
-                        ) : (
-                            <ul className="divide-y divide-ink/10">
-                                {report.sources.map((line) => (
-                                    <li key={line.label} className="flex items-center justify-between gap-3 py-3">
-                                        <div className="min-w-0">
-                                            <p className="font-semibold">{line.label}</p>
-                                            <p className="text-sm text-ink-soft">
-                                                {line.count} {line.count === 1 ? 'atención' : 'atenciones'}
-                                            </p>
-                                        </div>
-                                        <span className="font-semibold tabular-nums">{money(line.amount)}</span>
-                                    </li>
-                                ))}
-                            </ul>
-                        )}
-
-                        {report.campaigns.length > 0 && (
-                            <div className="mt-4 border-t border-ink/15 pt-3">
-                                <p className="mb-2 text-xs font-semibold tracking-wider text-ink-soft uppercase">
-                                    Campañas
+                    {!cashier && (
+                        <Card title="Comisiones del período">
+                            {report.commissions_by_stylist.length === 0 ? (
+                                <p className="text-sm text-ink-soft">
+                                    Ninguna estilista ganó comisiones en el período.
                                 </p>
-                                <ul className="space-y-1 text-sm">
-                                    {report.campaigns.map((line) => (
-                                        <li key={line.label} className="flex items-center justify-between gap-3">
-                                            <span className="min-w-0 truncate">{line.label}</span>
-                                            <span className="tabular-nums">
-                                                {money(line.amount)} · {line.count}
+                            ) : (
+                                <ul className="divide-y divide-ink/10">
+                                    {report.commissions_by_stylist.map((line) => (
+                                        <li key={line.label} className="flex items-center justify-between gap-3 py-3">
+                                            <span className="font-semibold">{line.label}</span>
+                                            <span className="font-display text-lg font-bold tabular-nums">
+                                                {money(line.amount)}
                                             </span>
                                         </li>
                                     ))}
                                 </ul>
-                            </div>
-                        )}
-                    </Card>
+                            )}
+                        </Card>
+                    )}
+                </div>
+
+                <div className="space-y-6">
+                    {!cashier && (
+                        <Card title="Rendimiento por origen">
+                            {report.sources.length === 0 ? (
+                                <p className="text-sm text-ink-soft">Todavía no hay atenciones en el período.</p>
+                            ) : (
+                                <ul className="divide-y divide-ink/10">
+                                    {report.sources.map((line) => (
+                                        <li key={line.label} className="flex items-center justify-between gap-3 py-3">
+                                            <div className="min-w-0">
+                                                <p className="font-semibold">{line.label}</p>
+                                                <p className="text-sm text-ink-soft">
+                                                    {line.count} {line.count === 1 ? 'atención' : 'atenciones'}
+                                                </p>
+                                            </div>
+                                            <span className="font-semibold tabular-nums">{money(line.amount)}</span>
+                                        </li>
+                                    ))}
+                                </ul>
+                            )}
+
+                            {report.campaigns.length > 0 && (
+                                <div className="mt-4 border-t border-ink/15 pt-3">
+                                    <p className="mb-2 text-xs font-semibold tracking-wider text-ink-soft uppercase">
+                                        Campañas
+                                    </p>
+                                    <ul className="space-y-1 text-sm">
+                                        {report.campaigns.map((line) => (
+                                            <li key={line.label} className="flex items-center justify-between gap-3">
+                                                <span className="min-w-0 truncate">{line.label}</span>
+                                                <span className="tabular-nums">
+                                                    {money(line.amount)} · {line.count}
+                                                </span>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                </div>
+                            )}
+                        </Card>
+                    )}
 
                     {report.discounts_by_reason.length > 0 && (
                         <Card title="Descuentos por motivo">
@@ -180,7 +201,9 @@ export default function Index({ from, to, report, closure, settings }: Props) {
                 </div>
             </div>
 
-            {singleDay && <ArqueoCard day={from} report={report} closure={closure} className="mt-6" />}
+            {singleDay && (
+                <ArqueoCard day={from} report={report} closure={closure} cashier={cashier} className="mt-6" />
+            )}
         </AppLayout>
     );
 }
@@ -189,11 +212,13 @@ function ArqueoCard({
     day,
     report,
     closure,
+    cashier,
     className,
 }: {
     day: string;
     report: SalonReport;
     closure: SalonCashClosure | null;
+    cashier: boolean;
     className?: string;
 }) {
     const [opening, setOpening] = useState(closure?.opening_cash ?? '0.00');
@@ -290,7 +315,7 @@ function ArqueoCard({
                             <Money label="Esperaba" value={closure.expected_cash} />
                             <Money label="Contado" value={closure.counted_cash} />
                             <Money label="Diferencia" value={closure.cash_difference} />
-                            <Money label="Utilidad neta" value={closure.net_profit} />
+                            {!cashier && <Money label="Utilidad neta" value={closure.net_profit} />}
                         </dl>
                     </div>
                 ) : (
@@ -326,7 +351,7 @@ function Money({
     );
 }
 
-function balanceSummary(report: SalonReport, settings: SalonSettings): string {
+function balanceSummary(report: SalonReport, settings: SalonSettings, cashier: boolean): string {
     const range =
         report.from === report.to ? salonDay(report.from) : `${salonDay(report.from)} al ${salonDay(report.to)}`;
     const lines = [
@@ -337,8 +362,12 @@ function balanceSummary(report: SalonReport, settings: SalonSettings): string {
         `Descuentos: ${money(report.total_discounts)}`,
         `Ventas netas: ${money(report.net_sales)}`,
         `Gastos: ${money(report.operating_expenses)}`,
-        `Comisiones devengadas: ${money(report.commissions_generated)}`,
-        `Utilidad neta: ${money(report.net_profit)}`,
+        ...(cashier
+            ? []
+            : [
+                  `Comisiones devengadas: ${money(report.commissions_generated)}`,
+                  `Utilidad neta: ${money(report.net_profit)}`,
+              ]),
         '',
         `Caja: entró ${money(report.cash_in)} en efectivo y ${money(report.bank_in)} por banco.`,
         `Salió ${money(report.cash_out)} del efectivo y ${money(report.bank_out)} del banco.`,

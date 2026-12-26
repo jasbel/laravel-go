@@ -96,7 +96,7 @@ func (u *User) CanAccessSection(section StoreSection) bool {
 		return section == SectionBazar
 	case AdminScopePerfumes:
 		return section == SectionPerfumes
-	case AdminScopeSalon:
+	case AdminScopeSalon, AdminScopeSalonCashier:
 		return section == SectionSalon
 	default:
 		return false
@@ -108,7 +108,13 @@ func (u *User) IsPerfumesOnly() bool {
 }
 
 func (u *User) IsSalonOnly() bool {
-	return u.EffectiveAdminScope() == AdminScopeSalon
+	scope := u.EffectiveAdminScope()
+
+	return scope == AdminScopeSalon || scope == AdminScopeSalonCashier
+}
+
+func (u *User) IsSalonCashier() bool {
+	return u.EffectiveAdminScope() == AdminScopeSalonCashier
 }
 
 // ScopedMainSection devuelve la única sección de la tienda principal que puede
@@ -154,6 +160,18 @@ func ManageSection(section StoreSection) auth.Ability[User] {
 	return func(_ context.Context, user *User) error {
 		if !user.CanAccessSection(section) {
 			return auth.Deny("No tienes permiso para entrar a esta sección del panel.")
+		}
+
+		return nil
+	}
+}
+
+// ManageSalon es la parte del salón que es de la dueña y no de la caja: las
+// comisiones, los servicios, las estilistas, los ajustes y las cuentas del mes.
+func ManageSalon() auth.Ability[User] {
+	return func(_ context.Context, user *User) error {
+		if !user.CanAccessSection(SectionSalon) || user.IsSalonCashier() {
+			return auth.Deny("Esta parte del salón es solo para la administradora.")
 		}
 
 		return nil

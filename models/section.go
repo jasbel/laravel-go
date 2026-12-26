@@ -20,9 +20,12 @@ const (
 	AdminScopeBazar    = "bazar"
 	AdminScopePerfumes = "perfumes"
 	AdminScopeSalon    = "salon"
+	// AdminScopeSalonCashier es la cajera del salón: registra atenciones, cobra y
+	// cierra la caja del día, pero no ve comisiones, costos ni utilidad.
+	AdminScopeSalonCashier = "salon_cashier"
 )
 
-var ValidAdminScopes = []string{AdminScopeAll, AdminScopeApparel, AdminScopeToys, AdminScopeBazar, AdminScopePerfumes, AdminScopeSalon}
+var ValidAdminScopes = []string{AdminScopeAll, AdminScopeApparel, AdminScopeToys, AdminScopeBazar, AdminScopePerfumes, AdminScopeSalon, AdminScopeSalonCashier}
 
 // Estado físico de los artículos variados de Bazar USA (retornos/liquidaciones).
 const (

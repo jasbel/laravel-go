@@ -34,11 +34,19 @@ func Show(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
+	cashier := models.CurrentUser(r).IsSalonCashier()
+
 	from, to := models.SalonRange(r, query.From, query.To)
+	if cashier {
+		from, to = models.SalonToday(r), models.SalonToday(r)
+	}
 
 	report, err := actions.SalonFinanceReport(r, from, to)
 	if err != nil {
 		return web.Fail(err)
+	}
+	if cashier {
+		report = report.ForCashier()
 	}
 
 	// El arqueo es de un día: solo se ofrece cuando el rango es un solo día.
@@ -46,6 +54,10 @@ func Show(r *web.Request) *web.Response {
 	if from == to {
 		found, err := model.Query[models.SalonCashClosure]().WhereEq("closure_date", from).First(r)
 		if err == nil {
+			if cashier {
+				found.CommissionsGenerated = numeric.Decimal{}
+				found.NetProfit = numeric.Decimal{}
+			}
 			closure = &found
 		}
 	}
@@ -61,6 +73,7 @@ func Show(r *web.Request) *web.Response {
 		"report":   report,
 		"closure":  closure,
 		"settings": settings,
+		"cashier":  cashier,
 	})
 }
 
@@ -84,8 +97,9 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
+	// La cajera cierra su día; rehacer un cierre viejo es cosa de la dueña.
 	day := form.ClosureDate
-	if !models.IsSalonDate(day) {
+	if !models.IsSalonDate(day) || models.CurrentUser(r).IsSalonCashier() {
 		day = models.SalonToday(r)
 	}
 

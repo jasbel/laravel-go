@@ -63,6 +63,7 @@ import (
 	"app/handlers/salonsettings"
 	"app/handlers/salonstylisthours"
 	"app/handlers/salonstylists"
+	"app/handlers/salonwalkins"
 	"app/handlers/sandboxpayments"
 	"app/handlers/sessions"
 	"app/handlers/settings"
@@ -254,12 +255,11 @@ func Web(route *routing.Router, cfg *config.Config) {
 	salon.Patch("/appointments/{appointment}", salonappointments.Update).Name("appointments.update")
 	salon.Post("/appointments/{appointment}/checkout", saloncheckouts.Store).Name("appointments.checkout")
 
-	salon.Get("/commissions", saloncommissions.Index).Name("commissions.index")
-	salon.Post("/commissions", saloncommissions.Store).Name("commissions.store")
+	salon.Get("/walkins", salonwalkins.Index).Name("walkins.index")
+	salon.Post("/walkins", salonwalkins.Store).Name("walkins.store")
 
 	salon.Get("/expenses", salonexpenses.Index).Name("expenses.index")
 	salon.Post("/expenses", salonexpenses.Store).Name("expenses.store")
-	salon.Delete("/expenses/{expense}", salonexpenses.Destroy).Name("expenses.destroy")
 	salon.Get("/expenses/{expense}/receipt", salonexpenses.Receipt).Name("expenses.receipt")
 
 	// El balance del salón es su caja: si el administrador la apaga, desaparece.
@@ -275,26 +275,33 @@ func Web(route *routing.Router, cfg *config.Config) {
 	salon.Post("/payments/{payment}/verification", salonpayments.Verify).Name("payments.verify")
 	salon.Post("/payments/{payment}/rejection", salonpayments.Reject).Name("payments.reject")
 
-	salon.Resource("services", routing.Resource{
+	// Lo que sigue es de la administradora: la cajera cobra y registra, pero no
+	// toca comisiones, precios, estilistas ni ajustes.
+	salonOwner := salon.Middleware(backoffice.SalonOwner{})
+	salonOwner.Get("/commissions", saloncommissions.Index).Name("commissions.index")
+	salonOwner.Post("/commissions", saloncommissions.Store).Name("commissions.store")
+	salonOwner.Delete("/expenses/{expense}", salonexpenses.Destroy).Name("expenses.destroy")
+
+	salonOwner.Resource("services", routing.Resource{
 		Index:   salonservices.Index,
 		Store:   salonservices.Store,
 		Update:  salonservices.Update,
 		Destroy: salonservices.Destroy,
 	})
 
-	salon.Resource("stylists", routing.Resource{
+	salonOwner.Resource("stylists", routing.Resource{
 		Index:   salonstylists.Index,
 		Store:   salonstylists.Store,
 		Update:  salonstylists.Update,
 		Destroy: salonstylists.Destroy,
 	})
 
-	salon.Patch("/stylists/{stylist}/hours", salonstylisthours.Update).Name("stylists.hours")
-	salon.Post("/blocks", salonblocks.Store).Name("blocks.store")
-	salon.Delete("/blocks/{block}", salonblocks.Destroy).Name("blocks.destroy")
+	salonOwner.Patch("/stylists/{stylist}/hours", salonstylisthours.Update).Name("stylists.hours")
+	salonOwner.Post("/blocks", salonblocks.Store).Name("blocks.store")
+	salonOwner.Delete("/blocks/{block}", salonblocks.Destroy).Name("blocks.destroy")
 
-	salon.Get("/settings", salonsettings.Index).Name("settings.index")
-	salon.Patch("/settings", salonsettings.Update).Name("settings.update")
+	salonOwner.Get("/settings", salonsettings.Index).Name("settings.index")
+	salonOwner.Patch("/settings", salonsettings.Update).Name("settings.update")
 
 	// Las cajas son un módulo que el administrador general prende o apaga por
 	// negocio. Cada caja la abre quien administra su negocio.

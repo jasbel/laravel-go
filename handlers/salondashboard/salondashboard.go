@@ -12,6 +12,11 @@ import (
 )
 
 func Show(r *web.Request) *web.Response {
+	// La cajera no mira las cuentas del salón: su pantalla es el registro.
+	if models.CurrentUser(r).IsSalonCashier() {
+		return web.RedirectRoute("salon.walkins.index")
+	}
+
 	today := models.SalonToday(r)
 
 	settings, err := models.LoadSalonSettings(r)

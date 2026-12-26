@@ -1,4 +1,4 @@
-export type AdminScope = 'all' | 'apparel' | 'toys' | 'bazar' | 'perfumes' | 'salon';
+export type AdminScope = 'all' | 'apparel' | 'toys' | 'bazar' | 'perfumes' | 'salon' | 'salon_cashier';
 
 export type StoreSection = 'apparel' | 'toys' | 'bazar' | 'perfumes' | 'salon';
 
