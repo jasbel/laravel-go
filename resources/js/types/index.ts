@@ -322,7 +322,7 @@ export type CustomerPrice = {
 };
 
 /* Salón de belleza. Es un negocio aparte: no comparte productos ni pedidos con
-   la tienda, sino servicios, estilistas, citas y caja propia. Las horas viajan
+   la tienda, sino servicios, especialistas, citas y caja propia. Las horas viajan
    como minutos desde la medianoche y las fechas como texto «YYYY-MM-DD». */
 
 export type SalonService = {
@@ -336,7 +336,7 @@ export type SalonService = {
     /** La seña que la vitrina pide para reservar. «0» no pide ninguna. */
     deposit_amount: string;
     material_cost: string;
-    /** Manda sobre el porcentaje de la estilista cuando el servicio paga distinto. */
+    /** Manda sobre el porcentaje de la especialista cuando el servicio paga distinto. */
     default_commission_rate: string | null;
     active: boolean;
     public: boolean;
@@ -372,7 +372,7 @@ export type SalonStylist = {
     hours?: SalonStylistHours[];
 };
 
-/** Un rato en que no se atiende. Sin estilista cierra todo el salón. */
+/** Un rato en que no se atiende. Sin especialista cierra todo el salón. */
 export type SalonBlock = {
     id: number;
     stylist_id: number | null;
@@ -514,7 +514,7 @@ export type SalonExpense = {
     created_by?: User;
 };
 
-/** Lo que cada estilista ganó y lo que el salón le debe: el saldo es histórico. */
+/** Lo que cada especialista ganó y lo que el salón le debe: el saldo es histórico. */
 export type SalonCommissionRow = {
     stylist: SalonStylist;
     services: number;
@@ -560,6 +560,28 @@ export type SalonReport = {
     campaigns: SalonReportLine[];
 };
 
+/** Una clienta atendida y cobrada en el período, como sale en la planilla. */
+export type SalonAttendance = {
+    id: number;
+    code: string;
+    date: string;
+    time: string;
+    client_name: string;
+    client_phone: string;
+    services: string;
+    specialists: string;
+    subtotal: string;
+    discount: string;
+    discount_reason: string;
+    total: string;
+    paid: string;
+    balance: string;
+    payments: string;
+    commission: string;
+    source: string;
+    campaign: string;
+};
+
 export type SalonCashClosure = {
     id: number;
     closure_date: string;
@@ -595,6 +617,8 @@ export type SalonSettings = {
     deposit_hold_minutes: number;
     /** Si la comisión se calcula sobre lo cobrado o sobre el precio de lista. */
     commission_base: 'net' | 'gross';
+    /** El anticipo más chico con el que se agenda una cita. */
+    min_deposit: string;
 };
 
 /** Una caja de un negocio: la de una sección (section) o la de un negocio creado a mano (section null). */

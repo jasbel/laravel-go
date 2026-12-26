@@ -27,12 +27,6 @@ type DayTotals struct {
 	Card     numeric.Decimal `json:"card"`
 }
 
-// Regular es una clienta que la pantalla sugiere al escribir el celular.
-type Regular struct {
-	Name  string `json:"name"`
-	Phone string `json:"phone"`
-}
-
 func Index(r *web.Request) *web.Response {
 	today := models.SalonToday(r)
 
@@ -83,16 +77,9 @@ func Index(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	clients, err := model.Query[models.SalonClient]().
-		OrderByDesc("last_visit_at").
-		Limit(1000).
-		Get(r)
+	clients, err := models.SalonClientBook(r)
 	if err != nil {
 		return web.Fail(err)
-	}
-	regulars := make([]Regular, len(clients))
-	for i, client := range clients {
-		regulars[i] = Regular{Name: client.Name, Phone: client.Phone}
 	}
 
 	return inertia.Render("Salon/WalkIns/Index", inertia.Props{
@@ -101,7 +88,7 @@ func Index(r *web.Request) *web.Response {
 		"totals":          totals,
 		"services":        salonServices,
 		"stylists":        stylists,
-		"clients":         regulars,
+		"clients":         clients,
 		"sources":         models.SalonSources,
 		"discountReasons": models.SalonDiscountReasons,
 		"methods":         models.SalonPaymentMethods,

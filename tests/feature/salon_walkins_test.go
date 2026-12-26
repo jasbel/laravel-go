@@ -91,7 +91,11 @@ func TestCashierRegistersAWalkInAlreadyCharged(t *testing.T) {
 		AssertProp("totals.count", 1).
 		AssertProp("totals.cash", "200").
 		AssertProp("totals.qr", "130").
-		AssertProp("attended.0.client_name", "Ana Pérez")
+		AssertProp("attended.0.client_name", "Ana Pérez").
+		AssertProp("clients.0.phone", "70711234")
+
+	// El buscador de la agenda ofrece las mismas clientas.
+	client.ActingAs(&cashier).Get("/salon/agenda").AssertOK().AssertProp("clients.0.name", "Ana Pérez")
 }
 
 func TestWalkInWithoutPhoneStaysOffTheClientBook(t *testing.T) {

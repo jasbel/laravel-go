@@ -5,6 +5,7 @@ package salonsettings
 
 import (
 	"go.laravel.com/inertia"
+	"go.laravel.com/numeric"
 	"go.laravel.com/storage"
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
@@ -16,16 +17,17 @@ import (
 )
 
 type SettingsForm struct {
-	Name               string      `json:"name"`
-	Address            string      `json:"address"`
-	WhatsApp           string      `json:"whatsapp"`
-	QRBank             string      `json:"qr_bank"`
-	QRHolder           string      `json:"qr_holder"`
-	QRNote             string      `json:"qr_note"`
-	SlotStepMinutes    int64       `json:"slot_step_minutes"`
-	DepositHoldMinutes int64       `json:"deposit_hold_minutes"`
-	CommissionBase     string      `json:"commission_base"`
-	QRImage            *web.Upload `json:"qr_image"`
+	Name               string          `json:"name"`
+	Address            string          `json:"address"`
+	WhatsApp           string          `json:"whatsapp"`
+	QRBank             string          `json:"qr_bank"`
+	QRHolder           string          `json:"qr_holder"`
+	QRNote             string          `json:"qr_note"`
+	SlotStepMinutes    int64           `json:"slot_step_minutes"`
+	DepositHoldMinutes int64           `json:"deposit_hold_minutes"`
+	CommissionBase     string          `json:"commission_base"`
+	MinDeposit         numeric.Decimal `json:"min_deposit"`
+	QRImage            *web.Upload     `json:"qr_image"`
 }
 
 func (f *SettingsForm) Rules() validation.Rules {
@@ -73,6 +75,10 @@ func Update(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
+	if form.MinDeposit.Sign() < 0 {
+		return web.Invalid("min_deposit", "El anticipo mínimo no puede ser negativo.")
+	}
+
 	whatsapp := models.NormalizePhone(form.WhatsApp)
 	if form.WhatsApp != "" && len(whatsapp) != 8 {
 		return web.Invalid("whatsapp", "Escribe un número de WhatsApp válido de 8 dígitos (por ejemplo 70712345).")
@@ -89,6 +95,7 @@ func Update(r *web.Request) *web.Response {
 		SlotStepMinutes:    form.SlotStepMinutes,
 		DepositHoldMinutes: form.DepositHoldMinutes,
 		CommissionBase:     form.CommissionBase,
+		MinDeposit:         form.MinDeposit,
 	}
 
 	// El QR del salón lo ve la clienta en su celular para pagar la seña, así que

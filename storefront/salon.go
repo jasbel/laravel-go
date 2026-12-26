@@ -41,7 +41,7 @@ func NewSalonService(ctx context.Context, service models.SalonService) SalonServ
 	return card
 }
 
-// SalonStylistCard es una estilista como la elige la clienta: su nombre y lo que
+// SalonStylistCard es una especialista como la elige la clienta: su nombre y lo que
 // hace mejor. El celular y la comisión se quedan adentro.
 type SalonStylistCard struct {
 	ID        int64   `json:"id"`
@@ -71,6 +71,8 @@ type SalonConfig struct {
 	// días adelante se puede reservar.
 	SlotStepMinutes int64 `json:"slot_step_minutes"`
 	BookingDays     int64 `json:"booking_days"`
+	// MinDeposit es el anticipo más chico con el que se reserva.
+	MinDeposit numeric.Decimal `json:"min_deposit"`
 }
 
 // SalonQR son los datos con los que la clienta paga su seña. Es información

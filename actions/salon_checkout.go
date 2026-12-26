@@ -16,14 +16,14 @@ import (
 )
 
 // SalonCheckoutItem es un servicio como queda al cobrar: la administradora puede
-// confirmar los que estaban, agregar uno extra, reasignar la estilista o cambiar
+// confirmar los que estaban, agregar uno extra, reasignar la especialista o cambiar
 // el porcentaje de comisión de esa línea.
 type SalonCheckoutItem struct {
 	ServiceID int64
 	StylistID int64
 	// Price vacío se queda con el precio de lista del servicio.
 	Price *numeric.Decimal
-	// CommissionRate vacío usa el del servicio, y si no tiene, el de la estilista.
+	// CommissionRate vacío usa el del servicio, y si no tiene, el de la especialista.
 	CommissionRate *numeric.Decimal
 }
 
@@ -48,13 +48,18 @@ type SalonCheckout struct {
 
 // CheckoutSalonAppointment cierra una atención: deja los servicios como se
 // hicieron, reparte el descuento entre ellos, congela la comisión de cada
-// estilista y registra los pagos con los que la clienta cubrió su cuenta.
+// especialista y registra los pagos con los que la clienta cubrió su cuenta.
 func CheckoutSalonAppointment(ctx context.Context, appointment *models.SalonAppointment, checkout SalonCheckout) error {
 	if appointment.Status == models.SalonCompleted {
 		return web.Errorf(http.StatusConflict, "La cita %s ya estaba cobrada.", appointment.Code)
 	}
 	if appointment.Status == models.SalonCancelled {
 		return web.Errorf(http.StatusConflict, "La cita %s está cancelada, así que no hay nada que cobrar.", appointment.Code)
+	}
+	// La plata se puede adelantar cualquier día, pero la atención se da por hecha
+	// el día que se hace: si no, entra al balance de un día en que nadie la atendió.
+	if appointment.AppointmentDate > models.SalonToday(ctx) {
+		return web.Errorf(http.StatusConflict, "La cita %s es del %s: todavía no se puede dar por atendida. Si la clienta adelanta plata, regístrala como pago a cuenta.", appointment.Code, appointment.AppointmentDate)
 	}
 	if len(checkout.Items) == 0 {
 		return rules.Fail("items", "Deja al menos un servicio en la atención.")
@@ -220,7 +225,7 @@ func salonCheckoutLines(ctx context.Context, appointmentID int64, chosen []Salon
 		}
 		rate, working := rates[line.StylistID]
 		if !working {
-			return nil, numeric.Decimal{}, rules.Fail("items", "Una de las estilistas de la atención ya no existe.")
+			return nil, numeric.Decimal{}, rules.Fail("items", "Una de las especialistas de la atención ya no existe.")
 		}
 
 		price := service.Price
@@ -232,7 +237,7 @@ func salonCheckoutLines(ctx context.Context, appointmentID int64, chosen []Salon
 		}
 
 		// El porcentaje manda en este orden: lo que se escribió en la caja, lo
-		// que paga el servicio, y al final lo que cobra la estilista.
+		// que paga el servicio, y al final lo que cobra la especialista.
 		commission := rate
 		if service.DefaultCommissionRate != nil {
 			commission = *service.DefaultCommissionRate
@@ -282,7 +287,7 @@ func spreadSalonDiscount(items []models.SalonAppointmentItem, subtotal, discount
 	}
 }
 
-// priceSalonCommissions congela en bolivianos lo que gana cada estilista por su
+// priceSalonCommissions congela en bolivianos lo que gana cada especialista por su
 // línea, sobre lo cobrado o sobre el precio de lista según el ajuste del salón.
 func priceSalonCommissions(items []models.SalonAppointmentItem, base string) {
 	hundred := numeric.FromInt(100)
@@ -313,4 +318,57 @@ func isSalonMethod(method string) bool {
 	}
 
 	return false
+}
+
+// TakeSalonAdvance registra plata que la clienta adelanta por una cita que
+// todavía no se atiende: la seña en efectivo, otra parte o el total. Entra a la
+// caja del día en que se paga, y el cobro de la atención la descuenta del saldo.
+func TakeSalonAdvance(ctx context.Context, appointment *models.SalonAppointment, advance SalonCheckoutPayment) error {
+	if !appointment.IsOpen() {
+		return web.Errorf(http.StatusConflict, "La cita %s ya no recibe pagos a cuenta.", appointment.Code)
+	}
+
+	amount := models.Bolivianos(advance.Amount)
+	if amount.Sign() <= 0 {
+		return rules.Fail("amount", "El pago tiene que ser mayor a cero.")
+	}
+	if !isSalonMethod(advance.Method) {
+		return rules.Fail("method", "Elige cómo pagó la clienta.")
+	}
+
+	paid, err := salonPaidAmount(ctx, appointment.ID)
+	if err != nil {
+		return err
+	}
+	if paid.Add(amount).Cmp(appointment.Total) > 0 {
+		return rules.Fail("amount", "Con este pago pasaría del total de la cita: le faltan "+models.Bolivianos(appointment.Total.Sub(paid)).String()+" Bs.")
+	}
+
+	now := date.Now(ctx)
+	paid = models.Bolivianos(paid.Add(amount))
+
+	return db.Transaction(ctx, func(ctx context.Context) error {
+		if err := model.Create(ctx, &models.SalonPayment{
+			AppointmentID: appointment.ID,
+			Amount:        amount,
+			Method:        advance.Method,
+			IsDeposit:     true,
+			Status:        models.SalonPaymentPaid,
+			ReferenceNote: trimOptional(advance.Note),
+			PaidDate:      models.SalonDate(now),
+			PaidAt:        &now,
+		}); err != nil {
+			return err
+		}
+
+		values := db.Values{"paid_amount": paid}
+		// Con la seña cubierta, la cita deja de esperar su comprobante.
+		waiting := appointment.Status == models.SalonPendingDeposit || appointment.Status == models.SalonPending
+		if waiting && paid.Cmp(appointment.DepositRequired) >= 0 {
+			values["status"] = models.SalonConfirmed
+			values["deposit_expires_at"] = nil
+		}
+
+		return model.Update(ctx, appointment, values)
+	})
 }

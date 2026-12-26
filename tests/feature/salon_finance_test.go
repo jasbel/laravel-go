@@ -31,7 +31,7 @@ func TestSalonSeederLeavesTheDemoShopReady(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(stylists) != 3 {
-		t.Fatalf("el seeder debía dejar tres estilistas, dejó %d", len(stylists))
+		t.Fatalf("el seeder debía dejar tres especialistas, dejó %d", len(stylists))
 	}
 	for _, stylist := range stylists {
 		if len(stylist.Hours) != 6 {
@@ -347,4 +347,43 @@ func TestSalonClientsPagesSearchAndKeepTheFicha(t *testing.T) {
 	if history != 1 {
 		t.Fatalf("el historial de la clienta quedó mal: %d citas", history)
 	}
+}
+
+func TestSalonBalanceListsAttendancesAndExportsThemToCSV(t *testing.T) {
+	client := tests.New(t)
+	owner := salonAdmin(client)
+	cashier := salonCashier(client)
+
+	appointment, cut, rosa := readySalonAppointment(t, client)
+	err := actions.CheckoutSalonAppointment(client.Context(), &appointment, actions.SalonCheckout{
+		Items: []actions.SalonCheckoutItem{{ServiceID: cut.ID, StylistID: rosa.ID}},
+		Payments: []actions.SalonCheckoutPayment{
+			{Amount: numeric.MustParse("30.00"), Method: models.SalonCash},
+			{Amount: numeric.MustParse("40.00"), Method: models.SalonQR},
+		},
+		Discount:       numeric.MustParse("10.00"),
+		DiscountReason: "Clienta fija",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	day := appointment.AppointmentDate
+	query := "?from=" + day + "&to=" + day
+
+	client.ActingAs(&owner).Get("/salon/balance"+query).AssertOK().
+		AssertProp("attendances.0.client_name", "Ana Pérez").
+		AssertProp("attendances.0.services", "Corte").
+		AssertProp("attendances.0.specialists", "Rosa").
+		AssertProp("attendances.0.total", "70.00").
+		AssertProp("attendances.0.payments", "Efectivo 30.00 + QR 40.00")
+
+	client.ActingAs(&owner).Get("/salon/balance/export" + query).AssertOK().
+		AssertDownload("salon-atenciones-" + day + "-al-" + day + ".csv").
+		AssertSee("Ana Pérez;70711234;Corte;Rosa;80,00;10,00;Clienta fija;70,00;70,00;0,00").
+		AssertSee("Total;;1 atenciones")
+
+	// La cajera no ve la lista ni la descarga: tiene los montos y comisiones.
+	client.ActingAs(&cashier).Get("/salon/balance").AssertOK().AssertProp("attendances", []any{})
+	client.ActingAs(&cashier).Get("/salon/balance/export" + query).AssertForbidden()
 }

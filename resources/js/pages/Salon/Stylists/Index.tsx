@@ -17,7 +17,7 @@ export default function Index({ stylists, blocks }: Props) {
     const [editing, setEditing] = useState<SalonStylist | null>(null);
     const [creating, setCreating] = useState(false);
     const [hoursFor, setHoursFor] = useState<SalonStylist | null>(null);
-    const confirmDelete = useConfirm('¿Eliminar a esta estilista?');
+    const confirmDelete = useConfirm('¿Eliminar a esta especialista?');
     const confirmBlock = useConfirm('¿Quitar este bloqueo?');
 
     const open = editing !== null || creating;
@@ -28,9 +28,9 @@ export default function Index({ stylists, blocks }: Props) {
     }
 
     return (
-        <AppLayout title="Estilistas">
+        <AppLayout title="Especialistas">
             <PageHeader
-                title="Estilistas"
+                title="Especialistas"
                 description="Quién atiende, qué porcentaje de comisión cobra, su horario de la semana y los días en que no está."
                 actions={
                     open ? (
@@ -47,7 +47,7 @@ export default function Index({ stylists, blocks }: Props) {
                             }}
                         >
                             <UserPlus className="size-4" aria-hidden />
-                            Nueva estilista
+                            Nueva especialista
                         </Button>
                     )
                 }
@@ -59,7 +59,7 @@ export default function Index({ stylists, blocks }: Props) {
                 {stylists.length === 0 && (
                     <Card>
                         <EmptyState
-                            title="Todavía no hay estilistas"
+                            title="Todavía no hay especialistas"
                             hint="Carga al menos una con su horario: sin horario la página no tiene turnos que ofrecer."
                         />
                     </Card>
@@ -149,8 +149,8 @@ export default function Index({ stylists, blocks }: Props) {
 
             <Card title="Días y ratos sin atención" className="mt-6">
                 <p className="mb-4 text-sm text-ink-soft">
-                    Un feriado, un viaje o una capacitación. Sin estilista cierra todo el salón; con estilista le tapa
-                    solo a ella.
+                    Un feriado, un viaje o una capacitación. Sin especialista cierra todo el salón; con especialista le
+                    tapa solo a ella.
                 </p>
 
                 {blocks.length === 0 ? (
@@ -227,7 +227,7 @@ function StylistForm({ stylist, onDone }: { stylist: SalonStylist | null; onDone
     const editing = stylist !== null;
 
     return (
-        <Card title={editing ? `Editar ${stylist.name}` : 'Nueva estilista'}>
+        <Card title={editing ? `Editar ${stylist.name}` : 'Nueva especialista'}>
             <Form
                 action={editing ? `/salon/stylists/${stylist.id}` : '/salon/stylists'}
                 method={editing ? 'patch' : 'post'}
@@ -306,7 +306,7 @@ function StylistForm({ stylist, onDone }: { stylist: SalonStylist | null; onDone
                         </div>
 
                         <Button type="submit" variant="primary" disabled={processing}>
-                            {processing ? 'Guardando…' : editing ? 'Guardar cambios' : 'Agregar estilista'}
+                            {processing ? 'Guardando…' : editing ? 'Guardar cambios' : 'Agregar especialista'}
                         </Button>
                     </div>
                 )}

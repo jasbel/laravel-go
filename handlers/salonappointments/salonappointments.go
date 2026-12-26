@@ -6,6 +6,7 @@ package salonappointments
 import (
 	"go.laravel.com/inertia"
 	"go.laravel.com/model"
+	"go.laravel.com/numeric"
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
@@ -16,7 +17,7 @@ import (
 	"app/services"
 )
 
-// Filters es el día que la agenda muestra y la estilista por la que filtra.
+// Filters es el día que la agenda muestra y la especialista por la que filtra.
 type Filters struct {
 	Date      string `json:"date"`
 	StylistID int64  `json:"stylist_id"`
@@ -71,7 +72,13 @@ func Index(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
+	clients, err := models.SalonClientBook(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+
 	return inertia.Render("Salon/Agenda/Index", inertia.Props{
+		"clients":      clients,
 		"date":         day,
 		"stylistId":    filters.StylistID,
 		"appointments": appointments,
@@ -79,6 +86,7 @@ func Index(r *web.Request) *web.Response {
 		"services":     salonServices,
 		"settings":     settings,
 		"sources":      models.SalonSources,
+		"methods":      models.SalonPaymentMethods,
 		"storefront":   services.From(r).StorefrontURL,
 	})
 }
@@ -94,18 +102,23 @@ type ManualBooking struct {
 	Phone     string  `json:"phone"`
 	Source    string  `json:"source"`
 	Notes     *string `json:"notes"`
+	// El anticipo que la cajera cobró al agendar.
+	DepositAmount numeric.Decimal `json:"deposit_amount"`
+	DepositMethod string          `json:"deposit_method"`
+	DepositNote   *string         `json:"deposit_note"`
 }
 
 func (f *ManualBooking) Rules() validation.Rules {
 	return validation.For(f,
 		rule.Field(&f.Services, rules.Required).Label("los servicios"),
-		rule.Field(&f.StylistID, rules.Required, model.Exists[models.SalonStylist]()).Label("la estilista"),
+		rule.Field(&f.StylistID, rule.When(f.StylistID > 0, model.Exists[models.SalonStylist]())).Label("la especialista"),
 		rule.Field(&f.Date, rules.Required, rules.MaxChars(10)).Label("el día"),
 		rule.Field(&f.Start, rules.Required, rules.MaxChars(5)).Label("la hora"),
 		rule.Field(&f.Name, rules.Required, rules.MaxChars(150)).Label("el nombre de la clienta"),
 		rule.Field(&f.Phone, rules.Required, rules.Phone).Label("el WhatsApp"),
 		rule.Field(&f.Source, rules.Required, rules.OneOf(models.SalonSources...)).Label("el origen"),
 		rule.Field(&f.Notes, rules.MaxChars(400)).Label("la nota"),
+		rule.Field(&f.DepositNote, rules.MaxChars(200)).Label("la referencia del anticipo"),
 	)
 }
 
@@ -130,6 +143,11 @@ func Store(r *web.Request) *web.Response {
 		Source:     form.Source,
 		Notes:      form.Notes,
 		Manual:     true,
+		Deposit: &actions.SalonCheckoutPayment{
+			Amount: form.DepositAmount,
+			Method: form.DepositMethod,
+			Note:   form.DepositNote,
+		},
 	})
 	if err != nil {
 		return web.Fail(err)
@@ -174,6 +192,7 @@ func Show(r *web.Request) *web.Response {
 		"settings":        settings,
 		"discountReasons": models.SalonDiscountReasons,
 		"methods":         models.SalonPaymentMethods,
+		"today":           models.SalonToday(r),
 	})
 }
 

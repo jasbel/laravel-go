@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/url"
 	"testing"
+	"time"
 
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
@@ -32,6 +33,9 @@ func readySalonAppointment(t *testing.T, client *laraveltest.Client) (models.Sal
 		"source":   "whatsapp",
 	}).AssertCreated().JSON[bookedAppointment]()
 
+	// La atención se cobra el día de la cita, así que el reloj avanza hasta ahí.
+	client.Travel(24 * time.Hour)
+
 	return storedAppointment(t, client, placed.Appointment.Code), cut, rosa
 }
 
@@ -51,7 +55,7 @@ func chargedSalonAppointment(t *testing.T, client *laraveltest.Client, id int64)
 	return appointment
 }
 
-// salonCommissionRow busca el estado de cuenta de una estilista en un rango.
+// salonCommissionRow busca el estado de cuenta de una especialista en un rango.
 func salonCommissionRow(t *testing.T, client *laraveltest.Client, stylistID int64, from, to string) actions.SalonCommissionRow {
 	t.Helper()
 
@@ -65,7 +69,7 @@ func salonCommissionRow(t *testing.T, client *laraveltest.Client, stylistID int6
 		}
 	}
 
-	t.Fatalf("la estilista %d no apareció en el estado de cuenta", stylistID)
+	t.Fatalf("la especialista %d no apareció en el estado de cuenta", stylistID)
 
 	return actions.SalonCommissionRow{}
 }
@@ -271,7 +275,7 @@ func TestSalonCheckoutRefusesDiscountsAndOvercharges(t *testing.T) {
 		t.Fatal("se pudo cobrar más de lo que sumaba la atención")
 	}
 
-	if still := storedAppointmentByID(t, client, appointment.ID); still.Status != models.SalonPending {
+	if still := storedAppointmentByID(t, client, appointment.ID); still.Status != appointment.Status {
 		t.Fatalf("un cobro rechazado no debía cerrar la cita, quedó %q", still.Status)
 	}
 }
@@ -361,4 +365,77 @@ func TestSalonCommissionsTrackAdvancesAndSettlements(t *testing.T) {
 	if len(extra.Items) != 1 || extra.Items[0].PayoutID != nil {
 		t.Fatalf("marcó una línea que el pago no alcanzó a cubrir: %+v", extra.Items)
 	}
+}
+
+func TestSalonAdvanceGoesToTodaysTillAndTheChargeWaitsForTheDay(t *testing.T) {
+	client := tests.New(t)
+	cashier := salonCashier(client)
+
+	cut := salonService(client, "Corte", 60, "80.00", "0")
+	rosa := salonStylist(client, "Rosa", 9*60, 18*60)
+	placed := bookSalon(client, map[string]any{
+		"services": []int64{cut.ID},
+		"date":     salonTomorrow(client),
+		"start":    "09:00",
+		"name":     "Ana Pérez",
+		"phone":    "70711234",
+		"source":   "whatsapp",
+	}).AssertCreated().JSON[bookedAppointment]()
+	appointment := storedAppointment(t, client, placed.Appointment.Code)
+	paidDay := models.SalonToday(client.Context())
+	advances := fmt.Sprintf("/salon/appointments/%d/payments", appointment.ID)
+
+	// Antes del día no se la puede dar por atendida.
+	err := actions.CheckoutSalonAppointment(client.Context(), &appointment, actions.SalonCheckout{
+		Items: []actions.SalonCheckoutItem{{ServiceID: cut.ID, StylistID: rosa.ID}},
+	})
+	if err == nil {
+		t.Fatal("una cita de mañana no debía poder cobrarse como atendida hoy")
+	}
+
+	// Pero sí adelantar plata, sin pasarse del total.
+	client.ActingAs(&cashier).Post(advances, url.Values{"amount": {"90"}, "method": {"cash"}}).AssertInvalid("amount")
+	client.ActingAs(&cashier).Post(advances, url.Values{"amount": {"50"}, "method": {"cash"}}).AssertValid()
+
+	appointment = storedAppointment(t, client, placed.Appointment.Code)
+	if appointment.Status != models.SalonConfirmed || appointment.PaidAmount.Cmp(numeric.MustParse("50")) != 0 {
+		t.Fatalf("el adelanto no quedó en la cita: %s, %s", appointment.Status, appointment.PaidAmount)
+	}
+
+	// El día de la cita se cobra el saldo y se da por atendida.
+	client.Travel(24 * time.Hour)
+	err = actions.CheckoutSalonAppointment(client.Context(), &appointment, actions.SalonCheckout{
+		Items:    []actions.SalonCheckoutItem{{ServiceID: cut.ID, StylistID: rosa.ID}},
+		Payments: []actions.SalonCheckoutPayment{{Amount: numeric.MustParse("30"), Method: models.SalonQR}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// La caja de cada día tiene lo que entró ese día; la venta es del día atendido.
+	before, err := actions.SalonFinanceReport(client.Context(), paidDay, paidDay)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if before.CashIn.Cmp(numeric.MustParse("50")) != 0 || before.Completed != 0 {
+		t.Fatalf("la caja del adelanto quedó mal: %+v", before)
+	}
+	served, err := actions.SalonFinanceReport(client.Context(), appointment.AppointmentDate, appointment.AppointmentDate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if served.CashIn.Sign() != 0 || served.QRIn.Cmp(numeric.MustParse("30")) != 0 || served.NetSales.Cmp(numeric.MustParse("80")) != 0 {
+		t.Fatalf("el día de la atención quedó mal: %+v", served)
+	}
+
+	attendances, err := actions.SalonAttendances(client.Context(), appointment.AppointmentDate, appointment.AppointmentDate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "Efectivo (seña) 50.00 el " + paidDay[8:10] + "/" + paidDay[5:7] + " + QR 30.00"
+	if len(attendances) != 1 || attendances[0].Payments != want {
+		t.Fatalf("la lista no dice cuándo entró cada pago: %+v", attendances)
+	}
+
+	client.ActingAs(&cashier).Post(advances, url.Values{"amount": {"10"}, "method": {"cash"}}).AssertConflict()
 }

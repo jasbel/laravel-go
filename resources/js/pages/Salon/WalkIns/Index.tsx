@@ -1,11 +1,12 @@
 import { Form, Link } from '@inertiajs/react';
-import { Check, Plus, Trash2 } from 'lucide-react';
+import { Plus, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import ClientSearch from '@/components/ClientSearch';
 import AppLayout from '@/layouts/AppLayout';
 import { Badge, Button, Card, EmptyState, Field, Input, PageHeader, Select, Stat } from '@/components/ui';
 import { money } from '@/lib/format';
 import { clock, methodLabels, salonDay, sourceLabels } from '@/lib/salon';
-import type { SalonAppointment, SalonMethod, SalonService, SalonSource, SalonStylist } from '@/types';
+import type { SalonAppointment, SalonClient, SalonMethod, SalonService, SalonSource, SalonStylist } from '@/types';
 
 type Totals = {
     count: number;
@@ -16,15 +17,13 @@ type Totals = {
     card: string;
 };
 
-type Regular = { name: string; phone: string };
-
 type Props = {
     today: string;
     attended: SalonAppointment[];
     totals: Totals;
     services: SalonService[];
     stylists: SalonStylist[];
-    clients: Regular[];
+    clients: SalonClient[];
     sources: SalonSource[];
     discountReasons: string[];
     methods: SalonMethod[];
@@ -85,8 +84,7 @@ function WalkInForm({
     discountReasons,
     methods,
 }: Omit<Props, 'today' | 'attended' | 'totals'>) {
-    const [phone, setPhone] = useState('');
-    const [name, setName] = useState('');
+    const [client, setClient] = useState({ name: '', phone: '' });
     const [source, setSource] = useState<SalonSource>('walkin');
     const [stylistId, setStylistId] = useState(stylists[0]?.id ?? 0);
     const [lines, setLines] = useState<Line[]>([]);
@@ -97,9 +95,6 @@ function WalkInForm({
     const [amounts, setAmounts] = useState<Record<string, string>>({});
 
     const serviceById = useMemo(() => new Map(services.map((service) => [service.id, service])), [services]);
-    const byPhone = useMemo(() => new Map(clients.map((client) => [client.phone, client])), [clients]);
-    const byName = useMemo(() => new Map(clients.map((client) => [client.name.toLowerCase(), client])), [clients]);
-    const regular = byPhone.get(phone.replace(/\D/g, ''));
 
     const categories = useMemo(() => {
         const groups = new Map<string, SalonService[]>();
@@ -120,29 +115,12 @@ function WalkInForm({
         ? methods.map((option) => ({ method: option, amount: amounts[option] ?? '' }))
         : [{ method, amount: total.toFixed(2) }];
 
-    function choosePhone(value: string) {
-        setPhone(value);
-        const found = byPhone.get(value.replace(/\D/g, ''));
-        if (found) {
-            setName(found.name);
-        }
-    }
-
-    function chooseName(value: string) {
-        setName(value);
-        const found = byName.get(value.trim().toLowerCase());
-        if (found && !phone) {
-            setPhone(found.phone);
-        }
-    }
-
     function updateLine(index: number, patch: Partial<Line>) {
         setLines((current) => current.map((line, i) => (i === index ? { ...line, ...patch } : line)));
     }
 
     function reset() {
-        setPhone('');
-        setName('');
+        setClient({ name: '', phone: '' });
         setSource('walkin');
         setLines([]);
         setDiscount('');
@@ -157,45 +135,12 @@ function WalkInForm({
             <Form action="/salon/walkins" method="post" onSuccess={reset} options={{ preserveScroll: true }}>
                 {({ errors, processing }) => (
                     <div className="space-y-6">
-                        <div className="grid gap-4 sm:grid-cols-2">
-                            <Field
-                                label="Celular"
-                                hint="Opcional. Si ya vino, se completa el nombre."
-                                error={errors.phone}
-                            >
-                                <Input
-                                    name="phone"
-                                    type="tel"
-                                    inputMode="numeric"
-                                    autoComplete="off"
-                                    value={phone}
-                                    onChange={(event) => choosePhone(event.target.value)}
-                                    placeholder="70712345"
-                                />
-                            </Field>
-                            <Field label="Nombre" error={errors.name}>
-                                <Input
-                                    name="name"
-                                    required
-                                    autoComplete="off"
-                                    list="salon-regulars"
-                                    value={name}
-                                    onChange={(event) => chooseName(event.target.value)}
-                                    placeholder="Ana Pérez"
-                                />
-                                <datalist id="salon-regulars">
-                                    {clients.map((client) => (
-                                        <option key={client.phone} value={client.name} />
-                                    ))}
-                                </datalist>
-                            </Field>
-                        </div>
-                        {regular && (
-                            <p className="-mt-3 text-sm font-semibold text-moss">
-                                <Check className="mr-1 inline size-4" aria-hidden />
-                                Clienta fija: {regular.name}
-                            </p>
-                        )}
+                        <ClientSearch
+                            clients={clients}
+                            value={client}
+                            onChange={setClient}
+                            errors={{ name: errors.name, phone: errors.phone }}
+                        />
 
                         <Chips
                             label="¿Cómo llegó?"
@@ -278,7 +223,7 @@ function WalkInForm({
                                             />
                                             <p className="self-center font-semibold">{service?.name}</p>
                                             <Select
-                                                aria-label="Estilista"
+                                                aria-label="Especialista"
                                                 name={`items[${index}][stylist_id]`}
                                                 value={String(line.stylistId)}
                                                 onChange={(event) =>

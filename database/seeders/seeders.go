@@ -416,6 +416,7 @@ func salon(ctx context.Context) error {
 		Phone:      "70711114",
 		Source:     models.SalonSourceWhatsApp,
 		Manual:     true,
+		Deposit:    seedSalonDeposit(ctx, menCut.ID),
 	})
 	if err != nil {
 		return err
@@ -434,10 +435,11 @@ func salon(ctx context.Context) error {
 		Phone:      "70711111",
 		Source:     models.SalonSourceRepeat,
 		Manual:     true,
+		Deposit:    seedSalonDeposit(ctx, dye.ID),
 	}); err != nil {
 		return err
 	}
-	afternoon, _, err := actions.BookSalonAppointment(ctx, actions.SalonBooking{
+	if _, _, err := actions.BookSalonAppointment(ctx, actions.SalonBooking{
 		ServiceIDs: []int64{haircut.ID},
 		StylistID:  elena.ID,
 		Date:       today,
@@ -447,11 +449,8 @@ func salon(ctx context.Context) error {
 		Source:     models.SalonSourceTikTok,
 		Campaign:   strPtr("promo-verano"),
 		Manual:     true,
-	})
-	if err != nil {
-		return err
-	}
-	if err := actions.ConfirmSalonAppointment(ctx, &afternoon); err != nil {
+		Deposit:    seedSalonDeposit(ctx, haircut.ID),
+	}); err != nil {
 		return err
 	}
 
@@ -576,6 +575,7 @@ func seedSalonDone(ctx context.Context, day string, stylistID, serviceID int64, 
 		Source:     source,
 		Campaign:   strPtr(campaign),
 		Manual:     true,
+		Deposit:    seedSalonDeposit(ctx, service.ID),
 	})
 	if err != nil {
 		return err
@@ -583,9 +583,9 @@ func seedSalonDone(ctx context.Context, day string, stylistID, serviceID int64, 
 
 	checkout := actions.SalonCheckout{
 		Items: []actions.SalonCheckoutItem{{ServiceID: service.ID, StylistID: stylistID}},
-		Payments: []actions.SalonCheckoutPayment{
-			{Amount: service.Price.Sub(numeric.MustParse(discount)), Method: method},
-		},
+	}
+	if rest := service.Price.Sub(numeric.MustParse(discount)).Sub(booked.PaidAmount); rest.Sign() > 0 {
+		checkout.Payments = []actions.SalonCheckoutPayment{{Amount: rest, Method: method}}
 	}
 	if discount != "0" {
 		checkout.Discount = numeric.MustParse(discount)
@@ -593,6 +593,21 @@ func seedSalonDone(ctx context.Context, day string, stylistID, serviceID int64, 
 	}
 
 	return actions.CheckoutSalonAppointment(ctx, &booked, checkout)
+}
+
+// seedSalonDeposit is the minimum deposit of a service, paid by QR as the front
+// desk takes it when booking by hand.
+func seedSalonDeposit(ctx context.Context, serviceID int64) *actions.SalonCheckoutPayment {
+	service, err := model.Find[models.SalonService](ctx, serviceID)
+	if err != nil {
+		panic(err)
+	}
+	settings, err := models.LoadSalonSettings(ctx)
+	if err != nil {
+		panic(err)
+	}
+
+	return &actions.SalonCheckoutPayment{Amount: settings.Deposit([]models.SalonService{service}), Method: models.SalonQR}
 }
 
 func strPtr(text string) *string {

@@ -96,7 +96,7 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	inertia.Flash(r, "toast", "Estilista agregada.")
+	inertia.Flash(r, "toast", "Especialista agregada.")
 
 	return web.RedirectRoute("salon.stylists.index")
 }
@@ -120,7 +120,7 @@ func Update(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	inertia.Flash(r, "toast", "Estilista actualizada.")
+	inertia.Flash(r, "toast", "Especialista actualizada.")
 
 	return web.RedirectRoute("salon.stylists.index")
 }
@@ -131,21 +131,21 @@ func Destroy(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	// Una estilista con citas no se borra: su historial sostiene las comisiones y
+	// Una especialista con citas no se borra: su historial sostiene las comisiones y
 	// los balances ya cerrados. Se apaga, y deja de aparecer en la agenda.
 	booked, err := model.Query[models.SalonAppointment]().WhereEq("stylist_id", stylist.ID).Exists(r)
 	if err != nil {
 		return web.Fail(err)
 	}
 	if booked {
-		return web.Invalid("name", "Esa estilista ya atendió citas, así que no se puede borrar. Desactívala para sacarla de la agenda.")
+		return web.Invalid("name", "Esa especialista ya atendió citas, así que no se puede borrar. Desactívala para sacarla de la agenda.")
 	}
 
 	if err := model.Delete(r, &stylist); err != nil {
 		return web.Fail(err)
 	}
 
-	inertia.Flash(r, "toast", "Estilista eliminada.")
+	inertia.Flash(r, "toast", "Especialista eliminada.")
 
 	return web.RedirectRoute("salon.stylists.index")
 }

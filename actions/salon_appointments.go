@@ -2,6 +2,7 @@ package actions
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"strings"
 
@@ -20,7 +21,7 @@ import (
 // día y a qué hora, más de dónde llegó (el anuncio de TikTok o Facebook).
 type SalonBooking struct {
 	ServiceIDs []int64
-	// StylistID en cero deja que el salón asigne a la estilista libre con menos
+	// StylistID en cero deja que el salón asigne a la especialista libre con menos
 	// citas ese día.
 	StylistID int64
 	Date      string
@@ -30,9 +31,11 @@ type SalonBooking struct {
 	Source    string
 	Campaign  *string
 	Notes     *string
-	// Manual distingue la carga del mostrador: una cita cargada a mano queda
-	// agendada sin pedir seña, porque la clienta ya está hablando con el salón.
+	// Manual distingue la carga del mostrador: la cajera cobra el anticipo en el
+	// momento, así que la cita nace confirmada en vez de esperar un comprobante.
 	Manual bool
+	// Deposit es el anticipo que la cajera cobró al agendar a mano.
+	Deposit *SalonCheckoutPayment
 }
 
 // BookSalonAppointment agenda una cita. Comprueba el horario y escribe la cita
@@ -65,14 +68,31 @@ func BookSalonAppointment(ctx context.Context, booking SalonBooking) (models.Sal
 
 	var duration int64
 	subtotal := numeric.Decimal{}
-	deposit := numeric.Decimal{}
 	for _, service := range services {
 		duration += service.DurationMinutes
 		subtotal = subtotal.Add(service.Price)
-		deposit = deposit.Add(service.DepositAmount)
 	}
 	subtotal = models.Bolivianos(subtotal)
-	deposit = models.Bolivianos(deposit)
+	deposit := settings.Deposit(services)
+
+	// Toda cita se agenda con anticipo: la de la vitrina espera su comprobante y
+	// la del mostrador lo cobra en el acto.
+	var paidDeposit numeric.Decimal
+	if booking.Manual && deposit.Sign() > 0 {
+		if booking.Deposit == nil || booking.Deposit.Amount.Sign() <= 0 {
+			return models.SalonAppointment{}, "", rules.Fail("deposit_amount", "Cobra el anticipo para agendar: mínimo "+deposit.String()+" Bs.")
+		}
+		paidDeposit = models.Bolivianos(booking.Deposit.Amount)
+		if paidDeposit.Cmp(deposit) < 0 {
+			return models.SalonAppointment{}, "", rules.Fail("deposit_amount", "El anticipo mínimo de esta cita es "+deposit.String()+" Bs.")
+		}
+		if paidDeposit.Cmp(subtotal) > 0 {
+			return models.SalonAppointment{}, "", rules.Fail("deposit_amount", "El anticipo no puede pasar del total de la cita.")
+		}
+		if !isSalonMethod(booking.Deposit.Method) {
+			return models.SalonAppointment{}, "", rules.Fail("deposit_method", "Elige cómo pagó el anticipo.")
+		}
+	}
 
 	token, tokenHash := models.NewToken()
 	now := date.Now(ctx)
@@ -95,13 +115,16 @@ func BookSalonAppointment(ctx context.Context, booking SalonBooking) (models.Sal
 		Notes:           trimOptional(booking.Notes),
 	}
 
-	// La carga del mostrador no cobra seña: la clienta está ahí o al teléfono.
-	if booking.Manual || deposit.Sign() <= 0 {
+	appointment.DepositRequired = deposit
+	switch {
+	case deposit.Sign() <= 0:
 		appointment.Status = models.SalonPending
-	} else {
+	case booking.Manual:
+		appointment.Status = models.SalonConfirmed
+		appointment.PaidAmount = paidDeposit
+	default:
 		expires := now.Add(settings.DepositHold())
 		appointment.Status = models.SalonPendingDeposit
-		appointment.DepositRequired = deposit
 		appointment.DepositExpires = &expires
 	}
 
@@ -124,11 +147,16 @@ func BookSalonAppointment(ctx context.Context, booking SalonBooking) (models.Sal
 		}
 		appointment.StylistID = stylistID
 
-		free, err := SalonSlotIsFree(ctx, stylistID, booking.Date, appointment.StartMin, appointment.EndMin, 0)
+		problem, err := SalonSlotProblem(ctx, stylistID, booking.Date, appointment.StartMin, appointment.EndMin, 0)
 		if err != nil {
 			return err
 		}
-		if !free {
+		// En el mostrador la cajera necesita saber qué choca para ofrecer otra
+		// hora; a la clienta de la vitrina le basta con elegir otro turno.
+		if problem != "" && booking.Manual {
+			return rules.Fail("start", problem)
+		}
+		if problem != "" {
 			return web.Errorf(http.StatusConflict, "Ese horario se acaba de ocupar. Elige otro, por favor.")
 		}
 
@@ -155,7 +183,26 @@ func BookSalonAppointment(ctx context.Context, booking SalonBooking) (models.Sal
 			}
 		}
 
-		return model.InsertMany(ctx, items)
+		if err := model.InsertMany(ctx, items); err != nil {
+			return err
+		}
+
+		if paidDeposit.Sign() <= 0 {
+			return nil
+		}
+
+		payment := models.SalonPayment{
+			AppointmentID: appointment.ID,
+			Amount:        paidDeposit,
+			Method:        booking.Deposit.Method,
+			IsDeposit:     true,
+			Status:        models.SalonPaymentPaid,
+			ReferenceNote: trimOptional(booking.Deposit.Note),
+			PaidDate:      models.SalonDate(now),
+			PaidAt:        &now,
+		}
+
+		return model.Create(ctx, &payment)
 	})
 	if err != nil {
 		return models.SalonAppointment{}, "", err
@@ -408,6 +455,9 @@ func salonStylistFor(ctx context.Context, booking SalonBooking, start, end int64
 	if booking.StylistID > 0 {
 		return booking.StylistID, nil
 	}
+	if booking.Manual {
+		return salonFreeStylist(ctx, booking.Date, start, end)
+	}
 
 	available, err := SalonAvailableSlots(ctx, SalonSlotRequest{
 		Date:       booking.Date,
@@ -424,6 +474,45 @@ func salonStylistFor(ctx context.Context, booking SalonBooking, start, end int64
 	}
 
 	return 0, web.Errorf(http.StatusConflict, "Ese horario se acaba de ocupar. Elige otro, por favor.")
+}
+
+// salonFreeStylist elige para el mostrador a la especialista libre en ese rato:
+// entre las que pueden, la que tiene menos citas ese día. La hora la escribió la
+// cajera, así que no tiene por qué caer en el paso de la vitrina.
+func salonFreeStylist(ctx context.Context, day string, start, end int64) (int64, error) {
+	stylists, err := model.Query[models.SalonStylist]().WhereEq("active", true).OrderBy("name").Get(ctx)
+	if err != nil {
+		return 0, err
+	}
+
+	load := map[int64]int{}
+	booked, err := model.Query[models.SalonAppointment]().
+		Scope(models.SalonBusy).
+		WhereEq("appointment_date", day).
+		Get(ctx)
+	if err != nil {
+		return 0, err
+	}
+	for _, appointment := range booked {
+		load[appointment.StylistID]++
+	}
+
+	chosen := int64(0)
+	for _, stylist := range stylists {
+		problem, err := SalonSlotProblem(ctx, stylist.ID, day, start, end, 0)
+		if err != nil {
+			return 0, err
+		}
+		if problem == "" && (chosen == 0 || load[stylist.ID] < load[chosen]) {
+			chosen = stylist.ID
+		}
+	}
+	if chosen == 0 {
+		return 0, rules.Fail("start", fmt.Sprintf("Ninguna especialista está libre de %s a %s. Elige otra hora.",
+			models.SalonClock(start), models.SalonClock(end)))
+	}
+
+	return chosen, nil
 }
 
 // salonPaidAmount es lo cobrado de una cita: la suma de sus pagos verificados.

@@ -214,11 +214,12 @@ const (
 	salonSlotStepMinutesKey    = "salon_slot_step_minutes"
 	salonDepositHoldMinutesKey = "salon_deposit_hold_minutes"
 	salonCommissionBaseKey     = "salon_commission_base"
+	salonMinDepositKey         = "salon_min_deposit"
 )
 
-// La comisión de una estilista se puede calcular sobre lo que la clienta pagó
+// La comisión de una especialista se puede calcular sobre lo que la clienta pagó
 // realmente o sobre el precio de lista. Lo primero reparte la rebaja entre el
-// salón y la estilista; lo segundo la paga entera el salón.
+// salón y la especialista; lo segundo la paga entera el salón.
 const (
 	SalonCommissionNet   = "net"
 	SalonCommissionGross = "gross"
@@ -242,6 +243,9 @@ type SalonSettings struct {
 	SlotStepMinutes    int64  `json:"slot_step_minutes"`
 	DepositHoldMinutes int64  `json:"deposit_hold_minutes"`
 	CommissionBase     string `json:"commission_base"`
+	// MinDeposit es el anticipo más chico con el que se agenda una cita, aunque
+	// sus servicios pidan menos o nada.
+	MinDeposit numeric.Decimal `json:"min_deposit"`
 }
 
 func DefaultSalonSettings() SalonSettings {
@@ -250,6 +254,7 @@ func DefaultSalonSettings() SalonSettings {
 		SlotStepMinutes:    30,
 		DepositHoldMinutes: 60,
 		CommissionBase:     SalonCommissionNet,
+		MinDeposit:         numeric.FromInt(50),
 	}
 }
 
@@ -286,6 +291,10 @@ func LoadSalonSettings(ctx context.Context) (SalonSettings, error) {
 		case salonDepositHoldMinutesKey:
 			if hold, err := strconv.ParseInt(value, 10, 64); err == nil && hold > 0 {
 				settings.DepositHoldMinutes = hold
+			}
+		case salonMinDepositKey:
+			if amount, err := numeric.Parse(value); err == nil && amount.Sign() >= 0 {
+				settings.MinDeposit = amount
 			}
 		case salonCommissionBaseKey:
 			if value == SalonCommissionNet || value == SalonCommissionGross {
@@ -326,6 +335,7 @@ func SaveSalonSettings(ctx context.Context, settings SalonSettings) error {
 		{"key": salonSlotStepMinutesKey, "value": strconv.FormatInt(settings.SlotStepMinutes, 10)},
 		{"key": salonDepositHoldMinutesKey, "value": strconv.FormatInt(settings.DepositHoldMinutes, 10)},
 		{"key": salonCommissionBaseKey, "value": settings.CommissionBase},
+		{"key": salonMinDepositKey, "value": Bolivianos(settings.MinDeposit).String()},
 	}
 	for i := range rows {
 		rows[i]["created_at"] = now
@@ -335,6 +345,24 @@ func SaveSalonSettings(ctx context.Context, settings SalonSettings) error {
 	_, err := db.Table("settings").Upsert(ctx, rows, []string{"key"}, []string{"value", "updated_at"})
 
 	return err
+}
+
+// Deposit es el anticipo con el que se agenda: la seña de cada servicio, nunca
+// menos que el mínimo del salón, y nunca más que la cuenta entera.
+func (s SalonSettings) Deposit(services []SalonService) numeric.Decimal {
+	total, deposit := numeric.Decimal{}, numeric.Decimal{}
+	for _, service := range services {
+		total = total.Add(service.Price)
+		deposit = deposit.Add(service.DepositAmount)
+	}
+	if deposit.Cmp(s.MinDeposit) < 0 {
+		deposit = s.MinDeposit
+	}
+	if deposit.Cmp(total) > 0 {
+		deposit = total
+	}
+
+	return Bolivianos(deposit)
 }
 
 // DepositHold es cuánto tiempo una reserva sin pagar mantiene su horario.

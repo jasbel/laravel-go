@@ -51,7 +51,7 @@ export default function Show({ client, appointments }: Props) {
                                             {salonDay(appointment.appointment_date)} · {clock(appointment.start_min)}
                                         </p>
                                         <p className="mt-0.5 text-sm text-ink-soft">
-                                            {appointment.stylist?.name ?? 'Sin estilista'} ·{' '}
+                                            {appointment.stylist?.name ?? 'Sin especialista'} ·{' '}
                                             {appointment.items?.map((item) => item.service_name).join(', ') ||
                                                 'Servicios no guardados'}
                                         </p>

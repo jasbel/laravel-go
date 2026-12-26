@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Form, Link, router } from '@inertiajs/react';
 import { CalendarPlus, Check, CircleSlash, MessageCircle, UserX, Wallet, X } from 'lucide-react';
+import ClientSearch from '@/components/ClientSearch';
 import AppLayout from '@/layouts/AppLayout';
 import {
     Badge,
@@ -15,8 +16,16 @@ import {
     useConfirm,
 } from '@/components/ui';
 import { money, whatsapp } from '@/lib/format';
-import { addDays, clock, duration, salonDay, sourceLabels, statusLabels, statusTones } from '@/lib/salon';
-import type { SalonAppointment, SalonService, SalonSettings, SalonSource, SalonStylist } from '@/types';
+import { addDays, clock, duration, methodLabels, salonDay, sourceLabels, statusLabels, statusTones } from '@/lib/salon';
+import type {
+    SalonAppointment,
+    SalonClient,
+    SalonMethod,
+    SalonService,
+    SalonSettings,
+    SalonSource,
+    SalonStylist,
+} from '@/types';
 
 type Props = {
     date: string;
@@ -26,10 +35,22 @@ type Props = {
     services: SalonService[];
     settings: SalonSettings;
     sources: SalonSource[];
+    methods: SalonMethod[];
+    clients: SalonClient[];
     storefront: string;
 };
 
-export default function Index({ date, stylistId, appointments, stylists, services, settings, sources }: Props) {
+export default function Index({
+    date,
+    stylistId,
+    appointments,
+    stylists,
+    services,
+    settings,
+    sources,
+    methods,
+    clients,
+}: Props) {
     const [booking, setBooking] = useState(false);
 
     function goTo(nextDate: string, nextStylist = stylistId) {
@@ -66,7 +87,7 @@ export default function Index({ date, stylistId, appointments, stylists, service
                     <Field label="Día">
                         <Input type="date" value={date} onChange={(event) => goTo(event.target.value)} />
                     </Field>
-                    <Field label="Estilista">
+                    <Field label="Especialista">
                         <Select value={String(stylistId)} onChange={(event) => goTo(date, Number(event.target.value))}>
                             <option value="0">Todas</option>
                             {stylists.map((stylist) => (
@@ -89,6 +110,9 @@ export default function Index({ date, stylistId, appointments, stylists, service
                     stylists={stylists}
                     services={services}
                     sources={sources}
+                    methods={methods}
+                    clients={clients}
+                    minDeposit={Number(settings.min_deposit)}
                     onDone={() => setBooking(false)}
                 />
             )}
@@ -143,7 +167,7 @@ function AppointmentRow({ appointment, settings }: { appointment: SalonAppointme
                         <span className="ml-2 text-xs font-normal text-ink-soft">{appointment.code}</span>
                     </p>
                     <p className="mt-0.5 text-sm text-ink-soft">
-                        {appointment.stylist?.name ?? 'Sin estilista'} ·{' '}
+                        {appointment.stylist?.name ?? 'Sin especialista'} ·{' '}
                         {items.map((item) => item.service_name).join(', ') || 'Sin servicios'}
                     </p>
                     <div className="mt-2 flex flex-wrap gap-1.5">
@@ -237,21 +261,41 @@ function ManualBooking({
     stylists,
     services,
     sources,
+    methods,
+    clients,
+    minDeposit,
     onDone,
 }: {
     date: string;
     stylists: SalonStylist[];
     services: SalonService[];
     sources: SalonSource[];
+    methods: SalonMethod[];
+    clients: SalonClient[];
+    minDeposit: number;
     onDone: () => void;
 }) {
     const [chosen, setChosen] = useState<number[]>([]);
+    const [method, setMethod] = useState<SalonMethod>('qr');
+    const [deposit, setDeposit] = useState('');
+    const [client, setClient] = useState({ name: '', phone: '' });
     const total = services
         .filter((service) => chosen.includes(service.id))
         .reduce((sum, service) => sum + Number(service.price), 0);
     const minutes = services
         .filter((service) => chosen.includes(service.id))
         .reduce((sum, service) => sum + service.duration_minutes, 0);
+    // La misma regla que el servidor: la seña de cada servicio, nunca menos que
+    // el mínimo del salón y nunca más que la cuenta.
+    const required = Math.min(
+        Math.max(
+            services
+                .filter((service) => chosen.includes(service.id))
+                .reduce((sum, service) => sum + Number(service.deposit_amount), 0),
+            minDeposit,
+        ),
+        total,
+    );
 
     function toggle(id: number) {
         setChosen((current) => (current.includes(id) ? current.filter((value) => value !== id) : [...current, id]));
@@ -260,7 +304,8 @@ function ManualBooking({
     return (
         <Card title="Nueva cita a mano">
             <p className="mb-4 text-sm text-ink-soft">
-                Para la clienta que llamó por WhatsApp o que llegó al salón. No pide seña: ya estás hablando con ella.
+                Para la clienta que llamó por WhatsApp o que llegó al salón. Toda cita se agenda con anticipo: cóbralo
+                antes de guardar.
             </p>
 
             <Form action="/salon/appointments" method="post" onSuccess={onDone}>
@@ -304,14 +349,13 @@ function ManualBooking({
                             )}
                         </fieldset>
 
-                        <div className="grid gap-4 md:grid-cols-2">
-                            <Field label="Nombre de la clienta" error={errors.name}>
-                                <Input name="name" required maxLength={150} />
-                            </Field>
-                            <Field label="WhatsApp (8 dígitos)" error={errors.phone}>
-                                <Input name="phone" inputMode="numeric" required placeholder="70712345" />
-                            </Field>
-                        </div>
+                        <ClientSearch
+                            clients={clients}
+                            value={client}
+                            onChange={setClient}
+                            errors={{ name: errors.name, phone: errors.phone }}
+                            phoneRequired
+                        />
 
                         <div className="grid gap-4 md:grid-cols-4">
                             <Field label="Día" error={errors.date}>
@@ -320,8 +364,9 @@ function ManualBooking({
                             <Field label="Hora" error={errors.start}>
                                 <Input type="time" step={900} name="start" defaultValue="09:00" required />
                             </Field>
-                            <Field label="Estilista" error={errors.stylist_id}>
-                                <Select name="stylist_id" defaultValue={String(stylists[0]?.id ?? '')} required>
+                            <Field label="Especialista" error={errors.stylist_id}>
+                                <Select name="stylist_id" defaultValue="0">
+                                    <option value="0">Cualquiera (la que esté libre)</option>
                                     {stylists.map((stylist) => (
                                         <option key={stylist.id} value={stylist.id}>
                                             {stylist.name}
@@ -339,6 +384,57 @@ function ManualBooking({
                                 </Select>
                             </Field>
                         </div>
+
+                        <fieldset className="border border-ochre/50 bg-ochre/5 p-4">
+                            <legend className="px-1 text-sm font-semibold text-ink">
+                                Anticipo {chosen.length > 0 && `· mínimo ${money(required)}`}
+                            </legend>
+                            <div className="grid gap-4 md:grid-cols-[10rem_1fr]">
+                                <Field label="Monto (Bs)" error={errors.deposit_amount}>
+                                    <Input
+                                        type="number"
+                                        inputMode="decimal"
+                                        min={required}
+                                        max={total || undefined}
+                                        step="0.01"
+                                        name="deposit_amount"
+                                        value={deposit}
+                                        onChange={(event) => setDeposit(event.target.value)}
+                                        placeholder={required ? required.toFixed(2) : '0.00'}
+                                        required
+                                    />
+                                </Field>
+                                <div>
+                                    <p className="mb-2 text-sm font-semibold">¿Cómo pagó?</p>
+                                    <input type="hidden" name="deposit_method" value={method} />
+                                    <div className="flex flex-wrap gap-2">
+                                        {methods.map((option) => (
+                                            <button
+                                                key={option}
+                                                type="button"
+                                                aria-pressed={method === option}
+                                                onClick={() => setMethod(option)}
+                                                className={`min-h-11 border px-3 py-2 text-sm font-semibold ${
+                                                    method === option
+                                                        ? 'border-denim bg-denim text-paper'
+                                                        : 'border-ink/25 text-ink hover:border-ink'
+                                                }`}
+                                            >
+                                                {methodLabels[option]}
+                                            </button>
+                                        ))}
+                                    </div>
+                                    {errors.deposit_method && (
+                                        <p className="mt-1 text-xs font-semibold text-thread-dark">
+                                            {errors.deposit_method}
+                                        </p>
+                                    )}
+                                </div>
+                            </div>
+                            <Field label="Referencia (opcional)" error={errors.deposit_note} className="mt-4">
+                                <Input name="deposit_note" maxLength={200} placeholder="N.º de comprobante del QR" />
+                            </Field>
+                        </fieldset>
 
                         <Field label="Nota (opcional)" error={errors.notes}>
                             <Textarea name="notes" rows={2} maxLength={400} />

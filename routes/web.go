@@ -50,8 +50,10 @@ import (
 	"app/handlers/productpublications"
 	"app/handlers/products"
 	"app/handlers/productsuggestions"
+	"app/handlers/salonappointmentpayments"
 	"app/handlers/salonappointments"
 	"app/handlers/salonbalance"
+	"app/handlers/salonbalanceexports"
 	"app/handlers/salonblocks"
 	"app/handlers/saloncheckouts"
 	"app/handlers/salonclients"
@@ -254,6 +256,7 @@ func Web(route *routing.Router, cfg *config.Config) {
 	salon.Get("/appointments/{appointment}", salonappointments.Show).Name("appointments.show")
 	salon.Patch("/appointments/{appointment}", salonappointments.Update).Name("appointments.update")
 	salon.Post("/appointments/{appointment}/checkout", saloncheckouts.Store).Name("appointments.checkout")
+	salon.Post("/appointments/{appointment}/payments", salonappointmentpayments.Store).Name("appointments.payments")
 
 	salon.Get("/walkins", salonwalkins.Index).Name("walkins.index")
 	salon.Post("/walkins", salonwalkins.Store).Name("walkins.store")
@@ -276,8 +279,9 @@ func Web(route *routing.Router, cfg *config.Config) {
 	salon.Post("/payments/{payment}/rejection", salonpayments.Reject).Name("payments.reject")
 
 	// Lo que sigue es de la administradora: la cajera cobra y registra, pero no
-	// toca comisiones, precios, estilistas ni ajustes.
+	// toca comisiones, precios, especialistas ni ajustes.
 	salonOwner := salon.Middleware(backoffice.SalonOwner{})
+	salonOwner.Get("/balance/export", salonbalanceexports.Show).Name("balance.export")
 	salonOwner.Get("/commissions", saloncommissions.Index).Name("commissions.index")
 	salonOwner.Post("/commissions", saloncommissions.Store).Name("commissions.store")
 	salonOwner.Delete("/expenses/{expense}", salonexpenses.Destroy).Name("expenses.destroy")

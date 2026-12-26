@@ -363,9 +363,11 @@ export type SalonConfig = {
     slot_step_minutes: number;
     /** Hasta cuántos días adelante se puede reservar. */
     booking_days: number;
+    /** El anticipo más chico con el que se reserva una hora. */
+    min_deposit: string;
 };
 
-/** Un horario libre, con la estilista que lo atendería. */
+/** Un horario libre, con la especialista que lo atendería. */
 export type SalonSlot = {
     start_min: number;
     end_min: number;

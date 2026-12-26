@@ -44,7 +44,7 @@ const (
 
 var SalonPayoutKinds = []string{SalonPayoutCommission, SalonPayoutAdvance}
 
-// SalonPayout es plata entregada a una estilista: la liquidación de un período o
+// SalonPayout es plata entregada a una especialista: la liquidación de un período o
 // un adelanto.
 type SalonPayout struct {
 	ID          int64           `json:"id"`
@@ -110,7 +110,7 @@ type SalonCashClosure struct {
 	BankIn         numeric.Decimal `json:"bank_in"`
 	CashOut        numeric.Decimal `json:"cash_out"`
 	BankOut        numeric.Decimal `json:"bank_out"`
-	// CommissionsGenerated es lo que las estilistas ganaron ese día, se les haya
+	// CommissionsGenerated es lo que las especialistas ganaron ese día, se les haya
 	// pagado o no: es gasto devengado, no plata que salió de la caja.
 	CommissionsGenerated numeric.Decimal `json:"commissions_generated"`
 	NetProfit            numeric.Decimal `json:"net_profit"`

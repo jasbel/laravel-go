@@ -1,4 +1,4 @@
-// Package saloncommissions muestra lo que cada estilista ganó y lo que se le
+// Package saloncommissions muestra lo que cada especialista ganó y lo que se le
 // debe, y registra las liquidaciones y los adelantos.
 package saloncommissions
 
@@ -71,7 +71,7 @@ type PayoutForm struct {
 
 func (f *PayoutForm) Rules() validation.Rules {
 	return validation.For(f,
-		rule.Field(&f.StylistID, rules.Required, model.Exists[models.SalonStylist]()).Label("la estilista"),
+		rule.Field(&f.StylistID, rules.Required, model.Exists[models.SalonStylist]()).Label("la especialista"),
 		rule.Field(&f.Kind, rules.Required, rules.OneOf(models.SalonPayoutKinds...)).Label("el tipo de pago"),
 		rule.Field(&f.Method, rules.Required, rules.OneOf(models.SalonOutflowMethods...)).Label("la forma de pago"),
 		rule.Field(&f.Note, rules.MaxChars(255)).Label("la nota"),

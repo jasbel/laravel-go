@@ -22,7 +22,7 @@ type SalonReportLine struct {
 }
 
 // SalonReport es la contabilidad del salón para un día o rango: lo que vendió,
-// lo que entró a la caja, lo que salió y lo que le debe a sus estilistas.
+// lo que entró a la caja, lo que salió y lo que le debe a sus especialistas.
 type SalonReport struct {
 	From string `json:"from"`
 	To   string `json:"to"`
@@ -43,14 +43,14 @@ type SalonReport struct {
 	BankIn     numeric.Decimal `json:"bank_in"`
 
 	// Egresos reales del rango: gastos del salón y plata entregada a las
-	// estilistas, separando la que salió del efectivo de la que salió del banco.
+	// especialistas, separando la que salió del efectivo de la que salió del banco.
 	OperatingExpenses  numeric.Decimal   `json:"operating_expenses"`
 	ExpensesByCategory []SalonReportLine `json:"expenses_by_category"`
 	StylistPayouts     numeric.Decimal   `json:"stylist_payouts"`
 	CashOut            numeric.Decimal   `json:"cash_out"`
 	BankOut            numeric.Decimal   `json:"bank_out"`
 
-	// Comisiones devengadas del rango: lo que las estilistas ganaron, se les
+	// Comisiones devengadas del rango: lo que las especialistas ganaron, se les
 	// haya pagado o no. Es gasto del día aunque la plata salga después.
 	CommissionsGenerated numeric.Decimal   `json:"commissions_generated"`
 	CommissionsByStylist []SalonReportLine `json:"commissions_by_stylist"`

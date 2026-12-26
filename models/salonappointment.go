@@ -1,6 +1,7 @@
 package models
 
 import (
+	"context"
 	"crypto/subtle"
 	"fmt"
 	"strconv"
@@ -89,6 +90,13 @@ const (
 
 var SalonPaymentMethods = []string{SalonCash, SalonQR, SalonTransfer, SalonCard}
 
+var SalonMethodLabels = map[string]string{
+	SalonCash:     "Efectivo",
+	SalonQR:       "QR",
+	SalonTransfer: "Transferencia",
+	SalonCard:     "Tarjeta",
+}
+
 // SalonOutflowMethods son las formas en que el salón paga: no cobra con tarjeta
 // hacia afuera.
 var SalonOutflowMethods = []string{SalonCash, SalonQR, SalonTransfer}
@@ -121,7 +129,18 @@ func (c SalonClient) WhatsApp() string {
 	return WhatsAppLink(c.Phone)
 }
 
-// SalonAppointment es un rato reservado con una estilista: lo que se va a hacer,
+// SalonClientBook son las clientas que el buscador de la caja ofrece, las que
+// vinieron hace menos primero. Un salón junta unos cientos, así que viajan todas
+// y la pantalla filtra sin volver al servidor en cada tecla.
+func SalonClientBook(ctx context.Context) ([]SalonClient, error) {
+	return model.Query[SalonClient]().
+		OrderByDesc("last_visit_at").
+		OrderByDesc("id").
+		Limit(2000).
+		Get(ctx)
+}
+
+// SalonAppointment es un rato reservado con una especialista: lo que se va a hacer,
 // cuánto cuesta y cuánto se cobró.
 type SalonAppointment struct {
 	ID        int64  `json:"id"`

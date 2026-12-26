@@ -36,7 +36,7 @@ func salonService(client *laraveltest.Client, name string, minutes int64, price,
 	})
 }
 
-// salonStylist crea una estilista que atiende de lunes a domingo entre las horas
+// salonStylist crea una especialista que atiende de lunes a domingo entre las horas
 // dadas, que es lo que necesita el motor de disponibilidad para tener turnos.
 func salonStylist(client *laraveltest.Client, name string, startMin, endMin int64) models.SalonStylist {
 	stylist := client.Create(factories.SalonStylist, func(s *models.SalonStylist) {
@@ -160,15 +160,15 @@ func TestSalonAvailabilityAddsUpServicesAndBalancesStylists(t *testing.T) {
 		t.Fatalf("la seña de dos servicios debía ser 70, fue %s", available.DepositRequired)
 	}
 	if len(available.Slots) == 0 {
-		t.Fatal("no se ofreció ningún horario con dos estilistas libres")
+		t.Fatal("no se ofreció ningún horario con dos especialistas libres")
 	}
 	for _, slot := range available.Slots {
 		if slot.StylistID != free.ID {
-			t.Fatalf("el turno de las %s se asignó a la estilista con más citas", slot.Start)
+			t.Fatalf("el turno de las %s se asignó a la especialista con más citas", slot.Start)
 		}
 	}
 
-	// Pedir una estilista concreta ignora el reparto y usa solo su agenda.
+	// Pedir una especialista concreta ignora el reparto y usa solo su agenda.
 	only, err := actions.SalonAvailableSlots(client.Context(), actions.SalonSlotRequest{
 		Date:       day,
 		ServiceIDs: []int64{cut.ID},
@@ -179,7 +179,7 @@ func TestSalonAvailabilityAddsUpServicesAndBalancesStylists(t *testing.T) {
 	}
 	for _, slot := range only.Slots {
 		if slot.StylistID != busy.ID {
-			t.Fatalf("pedir a una estilista devolvió el turno de otra: %d", slot.StylistID)
+			t.Fatalf("pedir a una especialista devolvió el turno de otra: %d", slot.StylistID)
 		}
 		if slot.StartMin < 16*60 && slot.EndMin > 15*60 {
 			t.Fatalf("se ofreció un turno encima de su cita de las 15:00: %s", slot.Start)

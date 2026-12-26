@@ -11,7 +11,7 @@ import (
 	"app/rules"
 )
 
-// SalonCommissionRow es lo que una estilista ganó y lo que se le debe. El saldo
+// SalonCommissionRow es lo que una especialista ganó y lo que se le debe. El saldo
 // es histórico a propósito: comisiones de siempre menos pagos de siempre, para
 // que un adelanto de la semana pasada siga descontándose.
 type SalonCommissionRow struct {
@@ -31,7 +31,7 @@ type SalonCommissionRow struct {
 	Unsettled numeric.Decimal `json:"unsettled"`
 }
 
-// SalonCommissions arma el estado de cuenta de cada estilista para un rango.
+// SalonCommissions arma el estado de cuenta de cada especialista para un rango.
 func SalonCommissions(ctx context.Context, from, to string) ([]SalonCommissionRow, error) {
 	stylists, err := model.Query[models.SalonStylist]().OrderByDesc("active").OrderBy("name").Get(ctx)
 	if err != nil {
@@ -107,7 +107,7 @@ func SalonCommissions(ctx context.Context, from, to string) ([]SalonCommissionRo
 	return rows, nil
 }
 
-// SalonPayoutRequest es una liquidación o un adelanto a una estilista.
+// SalonPayoutRequest es una liquidación o un adelanto a una especialista.
 type SalonPayoutRequest struct {
 	StylistID  int64
 	Kind       string
@@ -119,7 +119,7 @@ type SalonPayoutRequest struct {
 	CreatedBy  *models.User
 }
 
-// PaySalonCommissions registra la plata entregada a una estilista. Cuando es la
+// PaySalonCommissions registra la plata entregada a una especialista. Cuando es la
 // liquidación de un período, además marca las líneas que cubre, para que se
 // pueda rastrear qué se pagó con qué.
 func PaySalonCommissions(ctx context.Context, request SalonPayoutRequest) (models.SalonPayout, error) {
@@ -174,7 +174,7 @@ func PaySalonCommissions(ctx context.Context, request SalonPayoutRequest) (model
 	return payout, nil
 }
 
-// settleSalonItems marca como liquidadas las líneas más viejas de la estilista
+// settleSalonItems marca como liquidadas las líneas más viejas de la especialista
 // hasta cubrir el monto pagado. La traza es aproximada a propósito: el saldo
 // real sale de los totales, y esto solo dice qué servicios quedaron cubiertos.
 func settleSalonItems(ctx context.Context, payout *models.SalonPayout) error {

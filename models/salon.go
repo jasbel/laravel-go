@@ -127,7 +127,7 @@ type SalonService struct {
 	Price           numeric.Decimal `json:"price"`
 	DepositAmount   numeric.Decimal `json:"deposit_amount" db:",default"`
 	MaterialCost    numeric.Decimal `json:"material_cost" db:",default"`
-	// DefaultCommissionRate manda sobre el porcentaje de la estilista cuando el
+	// DefaultCommissionRate manda sobre el porcentaje de la especialista cuando el
 	// servicio paga distinto, como un tratamiento donde el insumo es casi todo.
 	DefaultCommissionRate *numeric.Decimal `json:"default_commission_rate"`
 	Active                bool             `json:"active" db:",default"`
@@ -162,7 +162,7 @@ func (s SalonStylist) WhatsApp() string {
 	return WhatsAppLink(*s.Phone)
 }
 
-// SalonStylistHours es el horario de una estilista en un día de la semana, con
+// SalonStylistHours es el horario de una especialista en un día de la semana, con
 // su rato de almuerzo si lo tiene.
 type SalonStylistHours struct {
 	ID            int64  `json:"id"`
@@ -187,8 +187,8 @@ func (h SalonStylistHours) HasBreak() bool {
 	return h.BreakStartMin != nil && h.BreakEndMin != nil && *h.BreakEndMin > *h.BreakStartMin
 }
 
-// SalonBlock es un rato en que no se atiende: el día libre de una estilista, una
-// capacitación, o el cierre de todo el salón cuando no lleva estilista.
+// SalonBlock es un rato en que no se atiende: el día libre de una especialista, una
+// capacitación, o el cierre de todo el salón cuando no lleva especialista.
 type SalonBlock struct {
 	ID        int64      `json:"id"`
 	StylistID *int64     `json:"stylist_id"`

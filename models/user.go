@@ -167,7 +167,7 @@ func ManageSection(section StoreSection) auth.Ability[User] {
 }
 
 // ManageSalon es la parte del salón que es de la dueña y no de la caja: las
-// comisiones, los servicios, las estilistas, los ajustes y las cuentas del mes.
+// comisiones, los servicios, las especialistas, los ajustes y las cuentas del mes.
 func ManageSalon() auth.Ability[User] {
 	return func(_ context.Context, user *User) error {
 		if !user.CanAccessSection(SectionSalon) || user.IsSalonCashier() {

@@ -90,9 +90,17 @@ export default function SalonBooking({ config }: { config: SalonConfig }) {
     const services = config.services.filter((service) => chosen.includes(service.id));
     const minutes = services.reduce((sum, service) => sum + service.duration_minutes, 0);
     const total = services.reduce((sum, service) => sum + Number(service.price), 0);
-    const deposit = services.reduce((sum, service) => sum + Number(service.deposit_amount), 0);
+    // Toda reserva pide anticipo: la seña de cada servicio, nunca menos que el
+    // mínimo del salón y nunca más que la cuenta. Es la misma regla del servidor.
+    const deposit = Math.min(
+        Math.max(
+            services.reduce((sum, service) => sum + Number(service.deposit_amount), 0),
+            Number(config.min_deposit ?? 0),
+        ),
+        total,
+    );
 
-    // Cada vez que cambia el día, la estilista o los servicios, los horarios
+    // Cada vez que cambia el día, la especialista o los servicios, los horarios
     // libres que se mostraban dejan de valer.
     useEffect(() => {
         if (step !== 3 || !date || chosen.length === 0) {
@@ -201,7 +209,7 @@ export default function SalonBooking({ config }: { config: SalonConfig }) {
                         summary={chosen.length > 0 ? `${durationLabel(minutes)} · ${money(total)}` : ''}
                         onNext={() => setStep(2)}
                         disabled={chosen.length === 0}
-                        label="Elegir estilista"
+                        label="Elegir especialista"
                     />
                 </section>
             )}
@@ -325,7 +333,7 @@ export default function SalonBooking({ config }: { config: SalonConfig }) {
                         ) : (
                             <p className="border border-ink/15 bg-linen/50 px-4 py-6 text-sm text-ink-soft">
                                 Ese día ya no tiene horarios libres para lo que elegiste. Prueba con otro día o con otra
-                                estilista.
+                                especialista.
                             </p>
                         )}
                     </div>
@@ -406,7 +414,7 @@ export default function SalonBooking({ config }: { config: SalonConfig }) {
 }
 
 function Steps({ step }: { step: number }) {
-    const names = ['Servicios', 'Estilista', 'Horario', 'Tus datos'];
+    const names = ['Servicios', 'Especialista', 'Horario', 'Tus datos'];
 
     return (
         <ol className="mb-6 flex items-center gap-1.5" aria-label="Pasos de la reserva">

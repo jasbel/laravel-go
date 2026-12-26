@@ -68,7 +68,7 @@ export default function Index({ services, categories }: Props) {
             cell: (service) =>
                 service.default_commission_rate !== null
                     ? `${Number(service.default_commission_rate)} %`
-                    : 'La de la estilista',
+                    : 'La de la especialista',
         },
         { label: 'Precio', slot: 'amount', cell: (service) => money(service.price) },
         {
@@ -267,7 +267,7 @@ function ServiceForm({
                             <Field
                                 label="Comisión propia (%)"
                                 error={errors.default_commission_rate}
-                                hint="Vacío usa el porcentaje de cada estilista."
+                                hint="Vacío usa el porcentaje de cada especialista."
                             >
                                 <Input
                                     name="default_commission_rate"

@@ -9,6 +9,7 @@ import (
 
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
+	"go.laravel.com/numeric"
 	"go.laravel.com/webtest"
 
 	"app/actions"
@@ -91,7 +92,7 @@ func TestSalonPublicBookingTakesDepositAndTracksCampaign(t *testing.T) {
 		t.Fatalf("el celular debía guardarse normalizado, quedó %q", stored.ClientPhone)
 	}
 	if stored.StylistID != stylist.ID {
-		t.Fatalf("la cita no se asignó a la única estilista libre: %d", stored.StylistID)
+		t.Fatalf("la cita no se asignó a la única especialista libre: %d", stored.StylistID)
 	}
 	if stored.EndMin != 10*60 {
 		t.Fatalf("la cita debía terminar a las 10:00, termina en el minuto %d", stored.EndMin)
@@ -116,10 +117,11 @@ func TestSalonPublicBookingTakesDepositAndTracksCampaign(t *testing.T) {
 	client.WithHeader("X-Appointment-Token", placed.Token).GetJSON(path).AssertOK()
 }
 
-func TestSalonBookingWithoutDepositIsAgendedRightAway(t *testing.T) {
+func TestSalonBookingAlwaysAsksTheMinimumDeposit(t *testing.T) {
 	client := tests.New(t)
 
 	brows := salonService(client, "Cejas", 30, "40.00", "0")
+	cut := salonService(client, "Corte", 60, "80.00", "20.00")
 	salonStylist(client, "Rosa", 9*60, 18*60)
 	day := salonTomorrow(client)
 
@@ -132,11 +134,25 @@ func TestSalonBookingWithoutDepositIsAgendedRightAway(t *testing.T) {
 		"source":   "facebook",
 	}).AssertCreated().JSON[bookedAppointment]()
 
-	if placed.Appointment.Status != string(models.SalonPending) {
-		t.Fatalf("un servicio sin seña debía quedar agendado, quedó %q", placed.Appointment.Status)
+	// Sin seña propia y más barato que el mínimo: el anticipo es la cuenta entera.
+	if placed.Appointment.Status != string(models.SalonPendingDeposit) || !placed.Appointment.NeedsDeposit {
+		t.Fatalf("toda reserva debía esperar su anticipo, quedó %q", placed.Appointment.Status)
 	}
-	if placed.Appointment.NeedsDeposit {
-		t.Fatal("se le pidió seña a una cita que no la necesita")
+	if stored := storedAppointment(t, client, placed.Appointment.Code); stored.DepositRequired.Cmp(numeric.MustParse("40")) != 0 {
+		t.Fatalf("el anticipo de un servicio más barato que el mínimo es su precio, quedó %s", stored.DepositRequired)
+	}
+
+	// Con seña propia menor al mínimo, manda el mínimo del salón.
+	placed = bookSalon(client, map[string]any{
+		"services": []int64{cut.ID},
+		"date":     day,
+		"start":    "14:00",
+		"name":     "Lucía",
+		"phone":    "70700001",
+		"source":   "facebook",
+	}).AssertCreated().JSON[bookedAppointment]()
+	if stored := storedAppointment(t, client, placed.Appointment.Code); stored.DepositRequired.Cmp(numeric.MustParse("50")) != 0 {
+		t.Fatalf("el anticipo no respetó el mínimo de 50 Bs: %s", stored.DepositRequired)
 	}
 }
 
@@ -324,7 +340,7 @@ func TestSalonDepositReviewConfirmsOrReopensTheAppointment(t *testing.T) {
 	if confirmed.Status != models.SalonConfirmed {
 		t.Fatalf("verificar la seña debía confirmar la cita, quedó %q", confirmed.Status)
 	}
-	if confirmed.PaidAmount.String() != "20" && confirmed.PaidAmount.String() != "20.00" {
+	if confirmed.PaidAmount.Cmp(numeric.MustParse("50")) != 0 {
 		t.Fatalf("la seña verificada no se sumó a lo cobrado: %s", confirmed.PaidAmount)
 	}
 	if confirmed.DepositExpires != nil {
@@ -342,8 +358,7 @@ func TestSalonAgendaLoadsTheDayAndTakesManualBookings(t *testing.T) {
 
 	client.ActingAs(&owner).Get("/salon/agenda").AssertOK().AssertInertia("Salon/Agenda/Index")
 
-	// La carga a mano no pide seña: la clienta ya está hablando con el salón.
-	client.ActingAs(&owner).Post("/salon/appointments", url.Values{
+	booking := url.Values{
 		"services[]": {fmt.Sprint(cut.ID)},
 		"stylist_id": {fmt.Sprint(stylist.ID)},
 		"date":       {day},
@@ -351,14 +366,31 @@ func TestSalonAgendaLoadsTheDayAndTakesManualBookings(t *testing.T) {
 		"name":       {"Carmen"},
 		"phone":      {"70700007"},
 		"source":     {"whatsapp"},
-	}).AssertRedirect("/salon/agenda?date=" + day)
+	}
+
+	// Sin anticipo, o con menos del mínimo, no se agenda.
+	client.ActingAs(&owner).From("/salon/agenda").Post("/salon/appointments", booking).AssertInvalid("deposit_amount")
+	booking.Set("deposit_amount", "30.00")
+	booking.Set("deposit_method", models.SalonQR)
+	client.ActingAs(&owner).From("/salon/agenda").Post("/salon/appointments", booking).AssertInvalid("deposit_amount")
+
+	// La cajera cobra el anticipo al agendar: la cita nace confirmada.
+	booking.Set("deposit_amount", "50.00")
+	client.ActingAs(&owner).Post("/salon/appointments", booking).AssertRedirect("/salon/agenda?date=" + day)
 
 	manual, err := model.Query[models.SalonAppointment]().Latest("id").First(client.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if manual.Status != models.SalonPending {
-		t.Fatalf("la cita del mostrador debía quedar agendada sin seña, quedó %q", manual.Status)
+	if manual.Status != models.SalonConfirmed || manual.PaidAmount.Cmp(numeric.MustParse("50")) != 0 {
+		t.Fatalf("la cita del mostrador debía quedar confirmada con su anticipo: %q, %s", manual.Status, manual.PaidAmount)
+	}
+	deposit, err := model.Query[models.SalonPayment]().WhereEq("appointment_id", manual.ID).First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !deposit.IsDeposit || deposit.Status != models.SalonPaymentPaid || deposit.Method != models.SalonQR || deposit.PaidDate != models.SalonToday(client.Context()) {
+		t.Fatalf("el anticipo no entró a la caja de hoy: %+v", deposit)
 	}
 	if manual.StartMin != 870 || manual.EndMin != 930 {
 		t.Fatalf("la hora del mostrador no se guardó como minutos: %d–%d", manual.StartMin, manual.EndMin)
@@ -367,14 +399,9 @@ func TestSalonAgendaLoadsTheDayAndTakesManualBookings(t *testing.T) {
 		t.Fatal("la cita no recibió su código")
 	}
 
-	// Confirmar, cancelar y anotar un plantón son acciones de un toque.
+	// Anotar un plantón es una acción de un toque.
 	path := fmt.Sprintf("/salon/appointments/%d", manual.ID)
 	client.ActingAs(&owner).Get(path).AssertOK().AssertInertia("Salon/Appointments/Show")
-	client.ActingAs(&owner).From(path).Patch(path, url.Values{"status": {"confirmed"}}).AssertRedirectBack()
-
-	if storedAppointmentByID(t, client, manual.ID).Status != models.SalonConfirmed {
-		t.Fatal("la cita no quedó confirmada")
-	}
 
 	client.ActingAs(&owner).From(path).Patch(path, url.Values{"status": {"no_show"}}).AssertRedirectBack()
 	noShow := storedAppointmentByID(t, client, manual.ID)
@@ -392,24 +419,85 @@ func TestSalonAgendaLoadsTheDayAndTakesManualBookings(t *testing.T) {
 
 	// Un horario que una cita viva ya tomó no se agenda dos veces desde el panel.
 	client.ActingAs(&owner).Post("/salon/appointments", url.Values{
-		"services[]": {fmt.Sprint(cut.ID)},
-		"stylist_id": {fmt.Sprint(stylist.ID)},
-		"date":       {day},
-		"start":      {"09:00"},
-		"name":       {"Daniela"},
-		"phone":      {"70700008"},
-		"source":     {"walkin"},
+		"services[]":     {fmt.Sprint(cut.ID)},
+		"stylist_id":     {fmt.Sprint(stylist.ID)},
+		"date":           {day},
+		"start":          {"09:00"},
+		"name":           {"Daniela"},
+		"phone":          {"70700008"},
+		"source":         {"walkin"},
+		"deposit_amount": {"50.00"},
+		"deposit_method": {"cash"},
 	}).AssertRedirect("/salon/agenda?date=" + day)
 
 	client.ActingAs(&owner).Post("/salon/appointments", url.Values{
-		"services[]": {fmt.Sprint(cut.ID)},
-		"stylist_id": {fmt.Sprint(stylist.ID)},
-		"date":       {day},
-		"start":      {"09:30"},
-		"name":       {"Elena"},
-		"phone":      {"70700009"},
-		"source":     {"walkin"},
-	}).AssertStatus(409)
+		"services[]":     {fmt.Sprint(cut.ID)},
+		"stylist_id":     {fmt.Sprint(stylist.ID)},
+		"date":           {day},
+		"start":          {"09:30"},
+		"name":           {"Elena"},
+		"phone":          {"70700009"},
+		"source":         {"walkin"},
+		"deposit_amount": {"50.00"},
+		"deposit_method": {"cash"},
+	}).AssertInvalidMessage("start", "Rosa ya tiene a Daniela de 09:00 a 10:00. Elige otra hora u otra especialista.")
+
+	// Fuera del turno, la cajera ve el horario de la especialista.
+	client.ActingAs(&owner).Post("/salon/appointments", url.Values{
+		"services[]":     {fmt.Sprint(cut.ID)},
+		"stylist_id":     {fmt.Sprint(stylist.ID)},
+		"date":           {day},
+		"start":          {"17:30"},
+		"name":           {"Elena"},
+		"phone":          {"70700009"},
+		"source":         {"walkin"},
+		"deposit_amount": {"50.00"},
+		"deposit_method": {"cash"},
+	}).AssertInvalidMessage("start", "La cita va de 17:30 a 18:30 y Rosa atiende de 09:00 a 18:00.")
+}
+
+func TestManualBookingWithAnySpecialistTakesTheFreeOne(t *testing.T) {
+	client := tests.New(t)
+	owner := salonAdmin(client)
+	cut := salonService(client, "Corte", 60, "80.00", "0")
+	rosa := salonStylist(client, "Rosa", 9*60, 18*60)
+	lia := salonStylist(client, "Lía", 9*60, 18*60)
+	day := salonTomorrow(client)
+
+	book := func(name, phone, start string) *webtest.Response {
+		return client.ActingAs(&owner).From("/salon/agenda").Post("/salon/appointments", url.Values{
+			"services[]":     {fmt.Sprint(cut.ID)},
+			"stylist_id":     {"0"},
+			"date":           {day},
+			"start":          {start},
+			"name":           {name},
+			"phone":          {phone},
+			"source":         {"whatsapp"},
+			"deposit_amount": {"50.00"},
+			"deposit_method": {"qr"},
+		})
+	}
+
+	// Dos clientas a la misma hora (y fuera del paso de la vitrina): cada una con
+	// una especialista distinta.
+	book("Ana", "70700021", "10:15").AssertRedirect("/salon/agenda?date=" + day)
+	book("Bea", "70700022", "10:15").AssertRedirect("/salon/agenda?date=" + day)
+
+	booked, err := model.Query[models.SalonAppointment]().OrderBy("id").Get(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(booked) != 2 || booked[0].StylistID == booked[1].StylistID {
+		t.Fatalf("las dos citas debían repartirse entre las especialistas: %+v", booked)
+	}
+	for _, appointment := range booked {
+		if appointment.StylistID != rosa.ID && appointment.StylistID != lia.ID {
+			t.Fatalf("la cita quedó con una especialista desconocida: %d", appointment.StylistID)
+		}
+	}
+
+	// Con las dos ocupadas, no hay a quién darle la hora.
+	book("Cata", "70700023", "10:30").AssertInvalidMessage("start", "Ninguna especialista está libre de 10:30 a 11:30. Elige otra hora.")
 }
 
 func TestSalonReturningClientIsTaggedAsRegular(t *testing.T) {

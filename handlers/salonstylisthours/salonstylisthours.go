@@ -1,4 +1,4 @@
-// Package salonstylisthours guarda el horario semanal de una estilista: a qué
+// Package salonstylisthours guarda el horario semanal de una especialista: a qué
 // hora entra y sale cada día, y cuándo almuerza.
 package salonstylisthours
 

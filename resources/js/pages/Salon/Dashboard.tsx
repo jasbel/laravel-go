@@ -81,7 +81,8 @@ export default function Dashboard({ today, settings, appointments, reviews, styl
                                             {clock(appointment.start_min)} · {appointment.client_name}
                                         </p>
                                         <p className="mt-0.5 text-sm text-ink-soft">
-                                            {appointment.stylist?.name ?? 'Sin estilista'} · {money(appointment.total)}
+                                            {appointment.stylist?.name ?? 'Sin especialista'} ·{' '}
+                                            {money(appointment.total)}
                                         </p>
                                     </div>
                                     <Badge tone={statusTones[appointment.status]}>
@@ -125,12 +126,12 @@ export default function Dashboard({ today, settings, appointments, reviews, styl
                 <Card className="mt-6">
                     <EmptyState
                         title="Falta cargar el equipo"
-                        hint="Agrega a las estilistas con su horario y los servicios que ofrecen: sin eso la página no puede tomar reservas."
+                        hint="Agrega a las especialistas con su horario y los servicios que ofrecen: sin eso la página no puede tomar reservas."
                     >
                         <div className="mt-3 flex flex-wrap gap-2">
                             <Button href="/salon/stylists" variant="primary">
                                 <Scissors className="size-4" aria-hidden />
-                                Cargar estilistas
+                                Cargar especialistas
                             </Button>
                             <Button href="/salon/services">Cargar servicios</Button>
                         </div>

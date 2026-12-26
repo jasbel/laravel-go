@@ -14,12 +14,12 @@ type Props = {
     settings: SalonSettings;
     discountReasons: string[];
     methods: string[];
+    today: string;
 };
 
 const COLLECTABLE = ['pending_deposit', 'pending', 'confirmed', 'in_progress'];
 
-export default function Show({ appointment, stylists, services, settings, discountReasons, methods }: Props) {
-    const items = appointment.items ?? [];
+export default function Show({ appointment, stylists, services, settings, discountReasons, methods, today }: Props) {
     const payments = appointment.payments ?? [];
     const deposit = payments.find((payment) => payment.is_deposit && payment.status === 'review');
     const chat = whatsapp(
@@ -27,6 +27,10 @@ export default function Show({ appointment, stylists, services, settings, discou
         `Hola ${appointment.client_name}, te escribimos de ${settings.name} por tu cita ${appointment.code}.`,
     );
     const collectable = COLLECTABLE.includes(appointment.status);
+    // Antes del día de la cita solo se recibe plata a cuenta: la atención se cobra
+    // el día que se hace, que es cuando entra a las ventas.
+    const upcoming = collectable && appointment.appointment_date > today;
+    const balance = Math.max(Number(appointment.total) - Number(appointment.paid_amount), 0);
 
     return (
         <AppLayout title={`Cita ${appointment.code}`}>
@@ -51,16 +55,13 @@ export default function Show({ appointment, stylists, services, settings, discou
             <div className="mb-6 grid grid-cols-2 gap-4 md:grid-cols-4">
                 <Stat label="Total" value={money(appointment.total)} />
                 <Stat label="Cobrado" value={money(appointment.paid_amount)} />
-                <Stat
-                    label="Saldo"
-                    value={money(Math.max(Number(appointment.total) - Number(appointment.paid_amount), 0))}
-                />
+                <Stat label="Saldo" value={money(balance)} />
                 <Stat label="Seña pedida" value={money(appointment.deposit_required)} />
             </div>
 
             <div className="grid items-start gap-6 lg:grid-cols-3">
                 <div className="space-y-6 lg:col-span-2">
-                    {collectable ? (
+                    {collectable && !upcoming ? (
                         <CheckoutCard
                             appointment={appointment}
                             stylists={stylists}
@@ -70,40 +71,10 @@ export default function Show({ appointment, stylists, services, settings, discou
                             methods={methods}
                         />
                     ) : (
-                        <Card title="Servicios de la atención">
-                            <ul className="divide-y divide-ink/10">
-                                {items.map((item) => (
-                                    <li key={item.id} className="flex items-start justify-between gap-3 py-3">
-                                        <div className="min-w-0">
-                                            <p className="font-semibold">{item.service_name}</p>
-                                            <p className="mt-0.5 text-sm text-ink-soft">
-                                                {item.stylist?.name ?? 'Sin estilista'} ·{' '}
-                                                {duration(item.duration_minutes)}
-                                            </p>
-                                        </div>
-                                        <div className="shrink-0 text-right">
-                                            <p className="font-display text-lg font-bold tabular-nums">
-                                                {money(item.net_price)}
-                                            </p>
-                                            {Number(item.commission_amount) > 0 && (
-                                                <p className="text-xs text-ink-soft">
-                                                    Comisión {money(item.commission_amount)} (
-                                                    {Number(item.commission_rate)} %)
-                                                </p>
-                                            )}
-                                        </div>
-                                    </li>
-                                ))}
-                            </ul>
-
-                            {Number(appointment.discount_amount) > 0 && (
-                                <p className="mt-4 border-t border-ink/15 pt-3 text-sm text-ink-soft">
-                                    Descuento de {money(appointment.discount_amount)} —{' '}
-                                    {appointment.discount_reason ?? 'sin motivo anotado'}
-                                </p>
-                            )}
-                        </Card>
+                        <ItemsCard appointment={appointment} />
                     )}
+
+                    {upcoming && <AdvanceCard appointmentId={appointment.id} balance={balance} methods={methods} />}
 
                     {deposit && <DepositReview paymentId={deposit.id} amount={deposit.amount} />}
 
@@ -158,7 +129,7 @@ export default function Show({ appointment, stylists, services, settings, discou
                             <Row label="Estado">
                                 <Badge tone={statusTones[appointment.status]}>{statusLabels[appointment.status]}</Badge>
                             </Row>
-                            <Row label="Estilista">{appointment.stylist?.name ?? '—'}</Row>
+                            <Row label="Especialista">{appointment.stylist?.name ?? '—'}</Row>
                             <Row label="Cómo llegó">{sourceLabels[appointment.source]}</Row>
                             {appointment.campaign && <Row label="Campaña">{appointment.campaign}</Row>}
                             <Row label="WhatsApp">{appointment.client_phone}</Row>
@@ -194,6 +165,96 @@ export default function Show({ appointment, stylists, services, settings, discou
                 </div>
             </div>
         </AppLayout>
+    );
+}
+
+function ItemsCard({ appointment }: { appointment: SalonAppointment }) {
+    const items = appointment.items ?? [];
+
+    return (
+        <Card title="Servicios de la atención">
+            <ul className="divide-y divide-ink/10">
+                {items.map((item) => (
+                    <li key={item.id} className="flex items-start justify-between gap-3 py-3">
+                        <div className="min-w-0">
+                            <p className="font-semibold">{item.service_name}</p>
+                            <p className="mt-0.5 text-sm text-ink-soft">
+                                {item.stylist?.name ?? 'Sin especialista'} · {duration(item.duration_minutes)}
+                            </p>
+                        </div>
+                        <div className="shrink-0 text-right">
+                            <p className="font-display text-lg font-bold tabular-nums">{money(item.net_price)}</p>
+                            {Number(item.commission_amount) > 0 && (
+                                <p className="text-xs text-ink-soft">
+                                    Comisión {money(item.commission_amount)} ({Number(item.commission_rate)} %)
+                                </p>
+                            )}
+                        </div>
+                    </li>
+                ))}
+            </ul>
+
+            {Number(appointment.discount_amount) > 0 && (
+                <p className="mt-4 border-t border-ink/15 pt-3 text-sm text-ink-soft">
+                    Descuento de {money(appointment.discount_amount)} —{' '}
+                    {appointment.discount_reason ?? 'sin motivo anotado'}
+                </p>
+            )}
+        </Card>
+    );
+}
+
+function AdvanceCard({
+    appointmentId,
+    balance,
+    methods,
+}: {
+    appointmentId: number;
+    balance: number;
+    methods: string[];
+}) {
+    return (
+        <Card title="Pago a cuenta">
+            <p className="mb-4 text-sm text-ink-soft">
+                La atención se cobra el día de la cita. Si la clienta adelanta plata —la seña, una parte o el total—
+                regístrala aquí: entra a la caja de hoy y el día de la cita solo se cobra lo que falte.
+            </p>
+
+            {balance <= 0 ? (
+                <Badge tone="moss">Ya pagó todo: el día de la cita solo se marca como atendida.</Badge>
+            ) : (
+                <Form action={`/salon/appointments/${appointmentId}/payments`} method="post" resetOnSuccess>
+                    {({ errors, processing }) => (
+                        <div className="grid items-end gap-4 sm:grid-cols-[1fr_1fr_auto]">
+                            <Field label="Monto (Bs)" error={errors.amount}>
+                                <Input
+                                    name="amount"
+                                    type="number"
+                                    inputMode="decimal"
+                                    min="0.01"
+                                    max={balance.toFixed(2)}
+                                    step="0.01"
+                                    required
+                                    defaultValue={balance.toFixed(2)}
+                                />
+                            </Field>
+                            <Field label="Cómo pagó" error={errors.method}>
+                                <Select name="method" defaultValue="cash" required>
+                                    {methods.map((method) => (
+                                        <option key={method} value={method}>
+                                            {methodLabels[method as keyof typeof methodLabels] ?? method}
+                                        </option>
+                                    ))}
+                                </Select>
+                            </Field>
+                            <Button type="submit" variant="primary" disabled={processing}>
+                                {processing ? 'Guardando…' : 'Registrar pago'}
+                            </Button>
+                        </div>
+                    )}
+                </Form>
+            )}
+        </Card>
     );
 }
 
@@ -290,7 +351,7 @@ function CheckoutCard({
         return Number(stylistById.get(line.stylistId)?.commission_rate ?? 0);
     }
 
-    // La comisión se congela al cobrar: esto es lo que verá la estilista.
+    // La comisión se congela al cobrar: esto es lo que verá la especialista.
     const commissions = new Map<number, { name: string; amount: number }>();
     for (const line of lines) {
         const stylist = stylistById.get(line.stylistId);
@@ -315,7 +376,7 @@ function CheckoutCard({
     return (
         <Card title="Cobrar la atención">
             <p className="mb-4 text-sm text-ink-soft">
-                Confirmá los servicios que se hicieron, cambiá a la estilista que los hizo y anotá con qué pagó la
+                Confirmá los servicios que se hicieron, cambiá a la especialista que los hizo y anotá con qué pagó la
                 clienta. Al cobrar, la comisión de cada una queda congelada.
             </p>
 
@@ -351,7 +412,7 @@ function CheckoutCard({
                                                 ))}
                                             </Select>
                                         </Field>
-                                        <Field label="Estilista">
+                                        <Field label="Especialista">
                                             <Select
                                                 value={String(line.stylistId)}
                                                 onChange={(event) =>
@@ -541,7 +602,7 @@ function CheckoutCard({
 
                             <div className="border-t border-ink/15 pt-4">
                                 <p className="mb-2 text-xs font-semibold tracking-wider text-ink-soft uppercase">
-                                    Lo que gana cada estilista
+                                    Lo que gana cada especialista
                                 </p>
                                 <ul className="space-y-1 text-sm">
                                     {[...commissions.values()].map((commission) => (

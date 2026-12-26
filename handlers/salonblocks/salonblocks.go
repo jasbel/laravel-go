@@ -1,5 +1,5 @@
 // Package salonblocks guarda los ratos en que no se atiende: el día libre de
-// una estilista, una capacitación o el cierre de todo el salón.
+// una especialista, una capacitación o el cierre de todo el salón.
 package salonblocks
 
 import (
@@ -29,7 +29,7 @@ type BlockForm struct {
 func (f *BlockForm) Rules() validation.Rules {
 	return validation.For(f,
 		rule.Field(&f.BlockDate, rules.Required, rules.MaxChars(10)).Label("la fecha"),
-		rule.Field(&f.StylistID, model.Exists[models.SalonStylist]()).Label("la estilista"),
+		rule.Field(&f.StylistID, model.Exists[models.SalonStylist]()).Label("la especialista"),
 		rule.Field(&f.Reason, rules.MaxChars(200)).Label("el motivo"),
 	)
 }

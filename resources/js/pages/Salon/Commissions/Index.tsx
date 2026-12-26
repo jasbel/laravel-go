@@ -31,7 +31,7 @@ export default function Index({ from, to, commissions, payouts, methods }: Props
         <AppLayout title="Comisiones">
             <PageHeader
                 title="Comisiones"
-                description="Lo que ganó cada estilista y lo que el salón le debe. El saldo es de siempre: un adelanto de la semana pasada sigue descontando."
+                description="Lo que ganó cada especialista y lo que el salón le debe. El saldo es de siempre: un adelanto de la semana pasada sigue descontando."
             />
 
             <Card title="Período" className="mb-6">
@@ -49,7 +49,7 @@ export default function Index({ from, to, commissions, payouts, methods }: Props
             {commissions.length === 0 ? (
                 <Card>
                     <EmptyState
-                        title="Todavía no hay estilistas"
+                        title="Todavía no hay especialistas"
                         hint="Cárgalas con su porcentaje de comisión y acá aparece el estado de cuenta."
                     />
                 </Card>
@@ -79,7 +79,7 @@ export default function Index({ from, to, commissions, payouts, methods }: Props
 
 const commissionColumns: Column<SalonCommissionRow>[] = [
     {
-        label: 'Estilista',
+        label: 'Especialista',
         slot: 'title',
         cell: (row) => (
             <span className="flex items-center gap-2 font-semibold">
@@ -141,7 +141,7 @@ const payoutColumns: Column<SalonPayout>[] = [
         cell: (payout) => <span className="font-semibold">{salonDay(payout.payout_date)}</span>,
     },
     {
-        label: 'Estilista',
+        label: 'Especialista',
         slot: 'meta',
         cell: (payout) => payout.stylist?.name ?? '—',
     },
@@ -172,7 +172,7 @@ const payoutColumns: Column<SalonPayout>[] = [
 
 function PayoutForm({ commissions, methods }: { commissions: SalonCommissionRow[]; methods: string[] }) {
     return (
-        <Card title="Pagarle a una estilista">
+        <Card title="Pagarle a una especialista">
             <p className="mb-4 text-sm text-ink-soft">
                 Una liquidación paga comisiones ya ganadas; un adelanto se descuenta de las que vengan.
             </p>
@@ -181,7 +181,7 @@ function PayoutForm({ commissions, methods }: { commissions: SalonCommissionRow[
                 {({ errors, processing }) => (
                     <div className="space-y-4">
                         <div className="grid gap-4 sm:grid-cols-2">
-                            <Field label="Estilista" error={errors.stylist_id}>
+                            <Field label="Especialista" error={errors.stylist_id}>
                                 <Select name="stylist_id" required defaultValue="">
                                     <option value="" disabled>
                                         Elige a quién

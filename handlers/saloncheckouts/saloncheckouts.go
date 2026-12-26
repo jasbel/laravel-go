@@ -21,7 +21,7 @@ type Line struct {
 	ServiceID int64 `json:"service_id"`
 	StylistID int64 `json:"stylist_id"`
 	// Price y CommissionRate vacíos usan el precio de lista y el porcentaje que
-	// corresponda al servicio o a la estilista.
+	// corresponda al servicio o a la especialista.
 	Price          *numeric.Decimal `json:"price"`
 	CommissionRate *numeric.Decimal `json:"commission_rate"`
 }

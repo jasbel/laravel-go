@@ -142,6 +142,22 @@ export default function Index({ settings, qrUrl }: Props) {
                                 </Field>
 
                                 <Field
+                                    label="Anticipo mínimo (Bs)"
+                                    error={errors.min_deposit}
+                                    hint="Toda cita se agenda con anticipo: la seña del servicio, nunca menos que esto."
+                                >
+                                    <Input
+                                        name="min_deposit"
+                                        type="number"
+                                        inputMode="decimal"
+                                        min="0"
+                                        step="0.01"
+                                        defaultValue={settings.min_deposit}
+                                        required
+                                    />
+                                </Field>
+
+                                <Field
                                     label="La comisión se calcula sobre"
                                     error={errors.commission_base}
                                     hint="Sobre lo cobrado, la rebaja la comparten; sobre el precio de lista, la paga el salón."

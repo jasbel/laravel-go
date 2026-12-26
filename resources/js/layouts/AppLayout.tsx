@@ -89,7 +89,7 @@ const salonSetup: Destination[] = [
     { href: '/salon/commissions', label: 'Comisiones', icon: HandCoins },
     { href: '/salon/clients', label: 'Clientas', icon: Users },
     { href: '/salon/services', label: 'Servicios', icon: Scissors },
-    { href: '/salon/stylists', label: 'Estilistas', icon: Users },
+    { href: '/salon/stylists', label: 'Especialistas', icon: Users },
     { href: '/salon/settings', label: 'Ajustes', icon: SlidersHorizontal },
 ];
 

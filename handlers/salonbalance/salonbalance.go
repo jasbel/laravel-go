@@ -67,13 +67,23 @@ func Show(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
+	// La lista de clientas con sus montos y comisiones es de la dueña.
+	attendances := []actions.SalonAttendance{}
+	if !cashier {
+		attendances, err = actions.SalonAttendances(r, from, to)
+		if err != nil {
+			return web.Fail(err)
+		}
+	}
+
 	return inertia.Render("Salon/Balance/Index", inertia.Props{
-		"from":     from,
-		"to":       to,
-		"report":   report,
-		"closure":  closure,
-		"settings": settings,
-		"cashier":  cashier,
+		"attendances": attendances,
+		"from":        from,
+		"to":          to,
+		"report":      report,
+		"closure":     closure,
+		"settings":    settings,
+		"cashier":     cashier,
 	})
 }
 

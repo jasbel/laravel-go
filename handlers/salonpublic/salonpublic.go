@@ -51,6 +51,7 @@ func Config(r *web.Request) *web.Response {
 		WhatsApp:        models.WhatsAppLink(settings.WhatsApp),
 		SlotStepMinutes: settings.SlotStep(),
 		BookingDays:     bookingDays,
+		MinDeposit:      settings.MinDeposit,
 		Services:        make([]storefront.SalonServiceCard, 0, len(services)),
 		Stylists:        make([]storefront.SalonStylistCard, 0, len(stylists)),
 	}

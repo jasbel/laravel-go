@@ -2,7 +2,9 @@ package actions
 
 import (
 	"context"
+	"fmt"
 	"sort"
+	"strings"
 
 	"go.laravel.com/date"
 	"go.laravel.com/db"
@@ -18,7 +20,7 @@ import (
 const bookingLeadMinutes = 15
 
 // SalonSlot es un horario libre: a qué hora empieza, a qué hora termina y qué
-// estilista lo atendería.
+// especialista lo atendería.
 type SalonSlot struct {
 	StartMin  int64  `json:"start_min"`
 	EndMin    int64  `json:"end_min"`
@@ -56,7 +58,7 @@ type interval struct {
 }
 
 // SalonAvailableSlots arma los horarios libres de un día para los servicios
-// pedidos. Cuando no se eligió estilista, cada horario viene con la que lo
+// pedidos. Cuando no se eligió especialista, cada horario viene con la que lo
 // atendería: la que tiene menos citas ese día, para repartir la carga parejo.
 func SalonAvailableSlots(ctx context.Context, req SalonSlotRequest) (SalonAvailability, error) {
 	if !models.IsSalonDate(req.Date) {
@@ -72,15 +74,14 @@ func SalonAvailableSlots(ctx context.Context, req SalonSlotRequest) (SalonAvaila
 	for _, service := range services {
 		availability.TotalDuration += service.DurationMinutes
 		availability.Subtotal = availability.Subtotal.Add(service.Price)
-		availability.DepositRequired = availability.DepositRequired.Add(service.DepositAmount)
 	}
 	availability.Subtotal = models.Bolivianos(availability.Subtotal)
-	availability.DepositRequired = models.Bolivianos(availability.DepositRequired)
 
 	settings, err := models.LoadSalonSettings(ctx)
 	if err != nil {
 		return SalonAvailability{}, err
 	}
+	availability.DepositRequired = settings.Deposit(services)
 
 	stylists, err := salonCandidates(ctx, req.StylistID)
 	if err != nil {
@@ -117,7 +118,7 @@ func SalonAvailableSlots(ctx context.Context, req SalonSlotRequest) (SalonAvaila
 		earliest = models.SalonMinuteOfDay(date.Now(ctx)) + bookingLeadMinutes
 	}
 
-	// Al ofrecer «cualquiera disponible», la estilista con menos citas ese día va
+	// Al ofrecer «cualquiera disponible», la especialista con menos citas ese día va
 	// primero, así su horario es el que se toma cuando dos están libres.
 	sort.SliceStable(stylists, func(i, j int) bool {
 		return len(booked[stylists[i].ID]) < len(booked[stylists[j].ID])
@@ -161,54 +162,91 @@ func SalonAvailableSlots(ctx context.Context, req SalonSlotRequest) (SalonAvaila
 	return availability, nil
 }
 
-// SalonSlotIsFree reporta si el rato sigue libre para esa estilista. Es la
-// comprobación que corre dentro de la transacción al agendar, porque entre que
-// la clienta eligió el horario y tocó confirmar pudo tomarlo otra.
+// SalonSlotIsFree reporta si el rato sigue libre para esa especialista. Es la
+// comprobación que se repite dentro de la transacción al agendar.
 func SalonSlotIsFree(ctx context.Context, stylistID int64, day string, start, end, exclude int64) (bool, error) {
+	problem, err := SalonSlotProblem(ctx, stylistID, day, start, end, exclude)
+
+	return problem == "", err
+}
+
+// SalonSlotProblem dice por qué una especialista no puede tomar ese rato, como se
+// lo explica la cajera a la clienta, o vacío si está libre.
+func SalonSlotProblem(ctx context.Context, stylistID int64, day string, start, end, exclude int64) (string, error) {
+	stylist, err := model.Find[models.SalonStylist](ctx, stylistID)
+	if err != nil {
+		return "", err
+	}
+
+	weekday := models.SalonWeekday(day)
 	shift, err := model.Query[models.SalonStylistHours]().
 		WhereEq("stylist_id", stylistID).
-		WhereEq("weekday", models.SalonWeekday(day)).
+		WhereEq("weekday", weekday).
 		WhereEq("active", true).
 		First(ctx)
 	if db.IsNotFound(err) {
-		return false, nil
+		return fmt.Sprintf("%s no atiende los %s.", stylist.Name, strings.ToLower(salonWeekdayName(weekday))), nil
 	}
 	if err != nil {
-		return false, err
+		return "", err
 	}
 	if start < shift.StartMin || end > shift.EndMin {
-		return false, nil
+		return fmt.Sprintf("La cita va de %s a %s y %s atiende de %s a %s.",
+			models.SalonClock(start), models.SalonClock(end), stylist.Name,
+			models.SalonClock(shift.StartMin), models.SalonClock(shift.EndMin)), nil
 	}
 	for _, rest := range salonBreaks(shift) {
 		if start < rest.end && rest.start < end {
-			return false, nil
+			return fmt.Sprintf("%s almuerza de %s a %s.", stylist.Name, models.SalonClock(rest.start), models.SalonClock(rest.end)), nil
 		}
 	}
 
 	blocks, err := salonBlocks(ctx, day)
 	if err != nil {
-		return false, err
+		return "", err
 	}
 	for _, block := range blocks {
 		if block.StylistID != nil && *block.StylistID != stylistID {
 			continue
 		}
 		if block.Covers(start, end) {
-			return false, nil
+			reason := "ese rato está bloqueado en la agenda"
+			if block.Reason != nil && *block.Reason != "" {
+				reason = "ese rato está bloqueado: " + *block.Reason
+			}
+
+			return strings.ToUpper(reason[:1]) + reason[1:] + ".", nil
 		}
 	}
 
-	booked, err := salonBookedIntervals(ctx, day, exclude)
+	query := model.Query[models.SalonAppointment]().
+		Scope(models.SalonBusy).
+		WhereEq("appointment_date", day).
+		WhereEq("stylist_id", stylistID).
+		WhereLt("start_min", end).
+		WhereGt("end_min", start).
+		OrderBy("start_min")
+	if exclude > 0 {
+		query = query.WhereNe("id", exclude)
+	}
+	clash, err := query.First(ctx)
+	if db.IsNotFound(err) {
+		return "", nil
+	}
 	if err != nil {
-		return false, err
-	}
-	for _, taken := range booked[stylistID] {
-		if start < taken.end && taken.start < end {
-			return false, nil
-		}
+		return "", err
 	}
 
-	return true, nil
+	return fmt.Sprintf("%s ya tiene a %s de %s a %s. Elige otra hora u otra especialista.",
+		stylist.Name, clash.ClientName, clash.StartsAt(), clash.EndsAt()), nil
+}
+
+func salonWeekdayName(weekday int64) string {
+	if weekday < 0 || int(weekday) >= len(models.SalonWeekdayNames) {
+		return "ese día"
+	}
+
+	return models.SalonWeekdayNames[weekday]
 }
 
 // salonServices lee los servicios pedidos en el orden en que llegaron, sin
@@ -248,7 +286,7 @@ func salonServices(ctx context.Context, ids []int64) ([]models.SalonService, err
 	return services, nil
 }
 
-// salonCandidates son las estilistas que pueden atender: la elegida, o todas las
+// salonCandidates son las especialistas que pueden atender: la elegida, o todas las
 // que aceptan reservas por internet.
 func salonCandidates(ctx context.Context, stylistID int64) ([]models.SalonStylist, error) {
 	query := model.Query[models.SalonStylist]().WhereEq("active", true)
@@ -283,7 +321,7 @@ func salonBlocks(ctx context.Context, day string) ([]models.SalonBlock, error) {
 }
 
 // salonBookedIntervals son los ratos que las citas vivas ya tienen tomados ese
-// día, por estilista.
+// día, por especialista.
 func salonBookedIntervals(ctx context.Context, day string, exclude int64) (map[int64][]interval, error) {
 	query := model.Query[models.SalonAppointment]().
 		Scope(models.SalonBusy).

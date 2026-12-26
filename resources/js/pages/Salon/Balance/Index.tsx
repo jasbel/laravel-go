@@ -1,22 +1,24 @@
 import { useState } from 'react';
-import { Form, router } from '@inertiajs/react';
-import { Copy, Check, Wallet } from 'lucide-react';
+import { Form, Link, router } from '@inertiajs/react';
+import { Copy, Check, Download, Wallet } from 'lucide-react';
 import AppLayout from '@/layouts/AppLayout';
-import { Badge, Button, Card, EmptyState, Field, Input, PageHeader, Stat, Textarea } from '@/components/ui';
+import { Badge, Button, Card, EmptyState, Field, Input, List, PageHeader, Stat, Textarea } from '@/components/ui';
+import type { Column } from '@/components/ui';
 import { money } from '@/lib/format';
 import { addDays, monthStart, salonDay, salonToday } from '@/lib/salon';
-import type { SalonCashClosure, SalonReport, SalonSettings } from '@/types';
+import type { SalonAttendance, SalonCashClosure, SalonReport, SalonSettings } from '@/types';
 
 type Props = {
     from: string;
     to: string;
     report: SalonReport;
+    attendances: SalonAttendance[];
     closure: SalonCashClosure | null;
     settings: SalonSettings;
     cashier: boolean;
 };
 
-export default function Index({ from, to, report, closure, settings, cashier }: Props) {
+export default function Index({ from, to, report, attendances, closure, settings, cashier }: Props) {
     const [copied, setCopied] = useState(false);
     const singleDay = from === to;
 
@@ -95,7 +97,7 @@ export default function Index({ from, to, report, closure, settings, cashier }: 
                             <Money label="Salió en efectivo" value={report.cash_out} negate />
                             <Money label="Salió del banco" value={report.bank_out} negate sub />
                             <Money label="Gastos del salón" value={report.operating_expenses} negate />
-                            <Money label="Pagado a estilistas" value={report.stylist_payouts} negate />
+                            <Money label="Pagado a especialistas" value={report.stylist_payouts} negate />
                             {!cashier && (
                                 <Money label="Comisiones devengadas" value={report.commissions_generated} negate />
                             )}
@@ -112,7 +114,7 @@ export default function Index({ from, to, report, closure, settings, cashier }: 
                         <Card title="Comisiones del período">
                             {report.commissions_by_stylist.length === 0 ? (
                                 <p className="text-sm text-ink-soft">
-                                    Ninguna estilista ganó comisiones en el período.
+                                    Ninguna especialista ganó comisiones en el período.
                                 </p>
                             ) : (
                                 <ul className="divide-y divide-ink/10">
@@ -201,12 +203,91 @@ export default function Index({ from, to, report, closure, settings, cashier }: 
                 </div>
             </div>
 
+            {!cashier && (
+                <Card
+                    title={`Clientas atendidas · ${attendances.length}`}
+                    className="mt-6"
+                    actions={
+                        <Button
+                            size="sm"
+                            disabled={attendances.length === 0}
+                            onClick={() => window.location.assign(`/salon/balance/export?from=${from}&to=${to}`)}
+                        >
+                            <Download className="size-4" aria-hidden />
+                            Descargar CSV
+                        </Button>
+                    }
+                >
+                    {attendances.length === 0 ? (
+                        <p className="text-sm text-ink-soft">Nadie fue atendida y cobrada en el período.</p>
+                    ) : (
+                        <List items={attendances} columns={attendanceColumns} itemKey={(row) => row.id} />
+                    )}
+                </Card>
+            )}
+
             {singleDay && (
                 <ArqueoCard day={from} report={report} closure={closure} cashier={cashier} className="mt-6" />
             )}
         </AppLayout>
     );
 }
+
+const attendanceColumns: Column<SalonAttendance>[] = [
+    {
+        label: 'Clienta',
+        slot: 'title',
+        cell: (row) => (
+            <Link href={`/salon/appointments/${row.id}`} className="font-semibold hover:underline">
+                {row.client_name}
+            </Link>
+        ),
+    },
+    {
+        label: 'Día',
+        cell: (row) => `${salonDay(row.date)} · ${row.time}`,
+        className: 'whitespace-nowrap',
+    },
+    {
+        label: 'Servicios',
+        cell: (row) => (
+            <div className="min-w-0">
+                <p>{row.services}</p>
+                <p className="text-xs text-ink-soft">{row.specialists}</p>
+            </div>
+        ),
+    },
+    {
+        label: 'Descuento',
+        labelled: true,
+        cell: (row) =>
+            Number(row.discount) > 0
+                ? `${money(row.discount)}${row.discount_reason ? ` · ${row.discount_reason}` : ''}`
+                : '—',
+    },
+    { label: 'Pagos', cell: (row) => row.payments || '—' },
+    {
+        label: 'Comisión',
+        labelled: true,
+        cell: (row) => money(row.commission),
+        className: 'tabular-nums',
+    },
+    {
+        label: 'Origen',
+        cell: (row) => (row.campaign ? `${row.source} · ${row.campaign}` : row.source),
+    },
+    {
+        label: 'Total',
+        slot: 'amount',
+        cell: (row) => money(row.total),
+        className: 'text-right font-semibold tabular-nums whitespace-nowrap',
+    },
+    {
+        label: 'Saldo',
+        slot: 'badge',
+        cell: (row) => (Number(row.balance) > 0 ? <Badge tone="thread">Debe {money(row.balance)}</Badge> : null),
+    },
+];
 
 function ArqueoCard({
     day,
