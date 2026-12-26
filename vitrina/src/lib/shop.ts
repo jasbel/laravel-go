@@ -54,3 +54,24 @@ export function inShop(path: string, shop: Shop | null): string {
 
 /** Las secciones que una tienda de marca no tiene: son de la tienda general. */
 export const generalOnly = ['/juguetes', '/bazar', '/perfumes', '/salon'];
+
+/**
+ * La perfumería vive en su propio dominio (perfumes.asbel.dev), servida por esta
+ * misma vitrina. En desarrollo se entra por perfumes.localhost.
+ */
+export function isPerfumesSite(url: URL): boolean {
+    return shopDomain(url).startsWith('perfumes.');
+}
+
+/**
+ * Adónde se mudó la perfumería. Vacío, la tienda general la sigue mostrando ella
+ * misma, que es lo cómodo en desarrollo.
+ */
+export const perfumesUrl = (import.meta.env.PUBLIC_PERFUMES_URL ?? '').replace(/\/$/, '');
+
+/** Lo único que atiende el dominio de la perfumería: sus páginas, la compra y la cuenta. */
+export const perfumesPaths = ['/perfumes', '/carrito', '/checkout', '/pago', '/pedidos', '/cuenta', '/404', '/503'];
+
+export function within(pathname: string, paths: string[]): boolean {
+    return paths.some((path) => pathname === path || pathname.startsWith(`${path}/`));
+}

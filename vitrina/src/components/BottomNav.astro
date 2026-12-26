@@ -4,7 +4,10 @@ import CartBadge from './react/CartBadge';
 
 const path = Astro.url.pathname;
 
-const isHome = path === '/';
+const onPerfumesSite = Astro.locals.perfumes;
+const isPerfumes = path === '/perfumes' || path.startsWith('/perfumes/');
+// En la perfumería «Inicio» es el catálogo, así que no hay pestaña «Tienda».
+const isHome = path === '/' || (onPerfumesSite && isPerfumes);
 // Juguetes y Bazar USA son parte de la tienda: comparten carrito, checkout y pedidos.
 const isShop =
     path === '/productos' ||
@@ -22,7 +25,7 @@ const isAccount = path === '/cuenta' || path.startsWith('/cuenta/');
     aria-label="Navegación principal"
     class="fixed inset-x-0 bottom-0 z-40 border-t border-ink/15 bg-paper/95 backdrop-blur pb-[env(safe-area-inset-bottom)] md:hidden"
 >
-    <div class="mx-auto grid max-w-lg grid-cols-5">
+    <div class="mx-auto grid max-w-lg" class:list={onPerfumesSite ? 'grid-cols-4' : 'grid-cols-5'}>
         <a
             href="/"
             aria-current={isHome ? 'page' : undefined}
@@ -39,20 +42,22 @@ const isAccount = path === '/cuenta' || path.startsWith('/cuenta/');
             <span>Inicio</span>
         </a>
 
-        <a
-            href="/productos"
-            aria-current={isShop ? 'page' : undefined}
-            class:list={[
-                'relative flex min-h-14 flex-col items-center justify-center gap-1 px-1 text-xs font-semibold transition-colors',
-                isShop ? 'text-thread-dark' : 'text-ink-soft hover:text-ink',
-            ]}
-        >
-            {isShop && <span class="absolute inset-x-3 top-0 h-0.5 bg-thread" aria-hidden="true" />}
-            <svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M20.38 3.46 16 2a4 4 0 0 1-8 0L3.62 3.46a2 2 0 0 0-1.34 2.23l.58 3.47a1 1 0 0 0 .99.84H6v10c0 1.1.9 2 2 2h8a2 2 0 0 0 2-2V10h2.15a1 1 0 0 0 .99-.84l.58-3.47a2 2 0 0 0-1.34-2.23z"></path>
-            </svg>
-            <span>Tienda</span>
-        </a>
+        {!onPerfumesSite && (
+            <a
+                href="/productos"
+                aria-current={isShop ? 'page' : undefined}
+                class:list={[
+                    'relative flex min-h-14 flex-col items-center justify-center gap-1 px-1 text-xs font-semibold transition-colors',
+                    isShop ? 'text-thread-dark' : 'text-ink-soft hover:text-ink',
+                ]}
+            >
+                {isShop && <span class="absolute inset-x-3 top-0 h-0.5 bg-thread" aria-hidden="true" />}
+                <svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M20.38 3.46 16 2a4 4 0 0 1-8 0L3.62 3.46a2 2 0 0 0-1.34 2.23l.58 3.47a1 1 0 0 0 .99.84H6v10c0 1.1.9 2 2 2h8a2 2 0 0 0 2-2V10h2.15a1 1 0 0 0 .99-.84l.58-3.47a2 2 0 0 0-1.34-2.23z"></path>
+                </svg>
+                <span>Tienda</span>
+            </a>
+        )}
 
         <a
             href="/carrito"

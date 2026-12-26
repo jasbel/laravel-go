@@ -4,13 +4,19 @@ import '../styles/global.css';
 import BottomNav from '../components/BottomNav.astro';
 import Header from '../components/Header.astro';
 import { socialLinks, whatsappLink } from '../lib/format';
+import { perfumesUrl } from '../lib/shop';
 import type { Category } from '../lib/types';
 
 type Props = { title: string; description?: string; categories?: Category[] };
 
 const shop = Astro.locals.shop;
-const { title, description = shop?.tagline ?? 'Camisas y poleras hechas para durar. Pagas con QR desde la app de tu banco.', categories } = Astro.props;
-const storeName = shop?.name ?? import.meta.env.PUBLIC_STORE_NAME ?? 'Hilo';
+const onPerfumesSite = Astro.locals.perfumes;
+const tagline = onPerfumesSite
+    ? 'Perfumes originales de Yanbal y otras marcas, con entrega personal en Cochabamba.'
+    : (shop?.tagline ?? 'Camisas y poleras hechas para durar. Pagas con QR desde la app de tu banco.');
+const { title, description = tagline, categories } = Astro.props;
+const baseName = shop?.name ?? import.meta.env.PUBLIC_STORE_NAME ?? 'Hilo';
+const storeName = onPerfumesSite ? `${baseName} Perfumes` : baseName;
 // Una marca se viste con sus dos colores: el de acento reemplaza al hilo rojo y
 // el oscuro al denim. Los tonos más oscuros salen de mezclarlos con negro.
 const palette = [
@@ -50,7 +56,7 @@ const socials = socialLinks();
             <div class="mx-auto grid max-w-7xl grid-cols-1 gap-10 px-6 py-12 md:grid-cols-3">
                 <div>
                     <p class="font-display text-3xl font-extrabold tracking-tight">{storeName}<span class="text-thread">.</span></p>
-                    <p class="mt-2 max-w-xs text-sm text-ink-soft">Camisas y poleras de tela buena, cortadas para durar más que una temporada.</p>
+                    <p class="mt-2 max-w-xs text-sm text-ink-soft">{onPerfumesSite ? tagline : 'Camisas y poleras de tela buena, cortadas para durar más que una temporada.'}</p>
                     {
                         socials.length > 0 && (
                             <div class="mt-4 flex flex-wrap gap-2">
@@ -72,12 +78,16 @@ const socials = socialLinks();
                 <div>
                     <p class="tag text-ink-soft">La tienda</p>
                     <ul class="mt-3 flex flex-col text-sm font-semibold">
-                        <li><a class="inline-flex min-h-11 items-center underline-offset-4 hover:underline" href="/productos">Todos los productos</a></li>
-                        <li><a class="inline-flex min-h-11 items-center underline-offset-4 hover:underline" href="/juguetes">Juguetes diminutos</a></li>
-                        <li><a class="inline-flex min-h-11 items-center underline-offset-4 hover:underline" href="/bazar">Bazar USA (variados nuevos y usados)</a></li>
-                        <li><a class="inline-flex min-h-11 items-center underline-offset-4 hover:underline" href="/perfumes">Perfumería (Yanbal y más · Cbba)</a></li>
-                        <li><a class="inline-flex min-h-11 items-center underline-offset-4 hover:underline" href="/nosotros">Sobre nosotros</a></li>
-                        <li><a class="inline-flex min-h-11 items-center underline-offset-4 hover:underline" href="/entregas">Cómo recibes tu pedido</a></li>
+                        {onPerfumesSite ? (
+                            <li><a class="inline-flex min-h-11 items-center underline-offset-4 hover:underline" href="/">Perfumes</a></li>
+                        ) : (<>
+                            <li><a class="inline-flex min-h-11 items-center underline-offset-4 hover:underline" href="/productos">Todos los productos</a></li>
+                            <li><a class="inline-flex min-h-11 items-center underline-offset-4 hover:underline" href="/juguetes">Juguetes diminutos</a></li>
+                            <li><a class="inline-flex min-h-11 items-center underline-offset-4 hover:underline" href="/bazar">Bazar USA (variados nuevos y usados)</a></li>
+                            <li><a class="inline-flex min-h-11 items-center underline-offset-4 hover:underline" href={perfumesUrl || '/perfumes'}>Perfumería (Yanbal y más · Cbba)</a></li>
+                            <li><a class="inline-flex min-h-11 items-center underline-offset-4 hover:underline" href="/nosotros">Sobre nosotros</a></li>
+                            <li><a class="inline-flex min-h-11 items-center underline-offset-4 hover:underline" href="/entregas">Cómo recibes tu pedido</a></li>
+                        </>)}
                         <li><a class="inline-flex min-h-11 items-center underline-offset-4 hover:underline" href="/pedidos">Mis pedidos</a></li>
                         <li><a class="inline-flex min-h-11 items-center underline-offset-4 hover:underline" href="/pedidos/buscar">Buscar mi pedido</a></li>
                     </ul>
@@ -98,7 +108,7 @@ const socials = socialLinks();
                 </div>
             </div>
             <p class="border-t border-ink/10 px-6 py-4 text-center text-xs text-ink-soft">
-                {storeName} · Camisas y poleras, con entregas en Cochabamba, La Paz, Potosí y envíos a todo el país.
+                {storeName} · {onPerfumesSite ? 'Entrega personal en Cochabamba.' : 'Camisas y poleras, con entregas en Cochabamba, La Paz, Potosí y envíos a todo el país.'}
             </p>
         </footer>
         <BottomNav />

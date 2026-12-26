@@ -65,6 +65,7 @@ comodín, pero el que falta se va a Vercel y contesta un 404 ajeno.
 | `mariel.asbel.dev` | `A` → la misma IP | gris primero, naranja después | El panel del salón (mismo proceso Go) |
 | `tienda.asbel.dev` | lo crea Cloudflare al añadir el dominio al Worker | naranja | La vitrina de Astro |
 | `nasdix.asbel.dev` | lo crea Cloudflare al añadir el dominio al Worker | naranja | La misma vitrina vestida de Nasdix |
+| `perfumes.asbel.dev` | lo crea Cloudflare al añadir el dominio al Worker | naranja | La misma vitrina, solo perfumería |
 
 Los nombres del servidor arrancan en **gris (DNS-only)** a propósito: Caddy
 pide el certificado por el desafío HTTP-01, y con el proxy de Cloudflare
@@ -172,7 +173,7 @@ SALON_HOST=mariel.asbel.dev
 # Con la lista puesta la API permite credenciales, que es lo que deja viajar la
 # cookie de la sesión del cliente entre los subdominios. Cada vitrina de marca
 # suma su origen a la lista: la API no lo deduce del dominio.
-CORS_ALLOWED_ORIGINS=https://tienda.asbel.dev,https://nasdix.asbel.dev
+CORS_ALLOWED_ORIGINS=https://tienda.asbel.dev,https://nasdix.asbel.dev,https://perfumes.asbel.dev
 
 R2_ENDPOINT=...
 R2_PUBLIC_BUCKET=...
@@ -328,6 +329,7 @@ compilación del proyecto si lo conectas a Git:
 PUBLIC_API_BASE_URL=https://api-tienda.asbel.dev
 PUBLIC_STORE_NAME=Hilo
 PUBLIC_STORE_WHATSAPP=59170000000
+PUBLIC_PERFUMES_URL=https://perfumes.asbel.dev
 ```
 
 Ese `vitrina/.env` no está en git, y `astro build` corre en tu máquina. Si algún
@@ -347,7 +349,7 @@ Los dominios también se pueden attachar con wrangler, inyectando `routes` en el
 
 ```sh
 node -e 'const fs=require("fs"),p="dist/server/wrangler.json",c=JSON.parse(fs.readFileSync(p,"utf8"));
-c.routes=[{pattern:"tienda.asbel.dev",custom_domain:true},{pattern:"nasdix.asbel.dev",custom_domain:true}];
+c.routes=[{pattern:"tienda.asbel.dev",custom_domain:true},{pattern:"nasdix.asbel.dev",custom_domain:true},{pattern:"perfumes.asbel.dev",custom_domain:true}];
 fs.writeFileSync(p,JSON.stringify(c,null,2))'
 npx wrangler triggers deploy -c dist/server/wrangler.json
 ```

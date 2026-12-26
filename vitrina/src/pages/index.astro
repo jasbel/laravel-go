@@ -8,6 +8,7 @@ import { inShop } from '../lib/shop';
 import { ApiError } from '../lib/errors';
 import { asset, money, productPath, whatsappLink } from '../lib/format';
 import type { Catalog, PerfumeCatalog } from '../lib/types';
+import { perfumesUrl } from '../lib/shop';
 
 const shop = Astro.locals.shop;
 let catalog: Catalog;
@@ -34,7 +35,7 @@ const [toysRes, bazarRes, perfumesRes] = shop
     : await Promise.allSettled([
           api<Catalog>('/api/catalog?section=toys'),
           api<Catalog>('/api/catalog?section=bazar'),
-          api<PerfumeCatalog>('/api/perfumes'),
+          perfumesUrl ? Promise.reject() : api<PerfumeCatalog>('/api/perfumes'),
       ]);
 toys = toysRes.status === 'fulfilled' ? toysRes.value : null;
 bazar = bazarRes.status === 'fulfilled' ? bazarRes.value : null;
@@ -181,33 +182,37 @@ const steps = [
         </div>
     </section>
 
-    <section class="border-b border-ink/15 bg-paper">
-        <div class="mx-auto max-w-7xl px-5 py-8 sm:px-10">
-            <div class="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
-                <div>
-                    <p class="tag text-thread-dark">Nueva sección · Solo Cochabamba</p>
-                    <h2 class="mt-1 font-display text-3xl font-extrabold tracking-tight sm:text-4xl">
-                        Perfumes Yanbal y otras marcas
-                    </h2>
-                    <p class="mt-1 max-w-2xl text-sm text-ink-soft sm:text-base">
-                        Fragancias originales con entrega personal en Cochabamba, opción de pago contra entrega y precios acordables.
-                    </p>
-                </div>
-                <a href="/perfumes" class="btn btn-primary w-full shrink-0 sm:w-auto">
-                    Ver perfumería →
-                </a>
-            </div>
-            {
-                featuredPerfumes.length > 0 && (
-                    <div class="mt-6 grid gap-x-6 gap-y-8 sm:grid-cols-2 lg:grid-cols-4">
-                        {featuredPerfumes.map((product, index) => (
-                            <PerfumeCard product={product} index={index} />
-                        ))}
+    {
+        !perfumesUrl && (
+            <section class="border-b border-ink/15 bg-paper">
+                <div class="mx-auto max-w-7xl px-5 py-8 sm:px-10">
+                    <div class="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
+                        <div>
+                            <p class="tag text-thread-dark">Nueva sección · Solo Cochabamba</p>
+                            <h2 class="mt-1 font-display text-3xl font-extrabold tracking-tight sm:text-4xl">
+                                Perfumes Yanbal y otras marcas
+                            </h2>
+                            <p class="mt-1 max-w-2xl text-sm text-ink-soft sm:text-base">
+                                Fragancias originales con entrega personal en Cochabamba, opción de pago contra entrega y precios acordables.
+                            </p>
+                        </div>
+                        <a href="/perfumes" class="btn btn-primary w-full shrink-0 sm:w-auto">
+                            Ver perfumería →
+                        </a>
                     </div>
-                )
-            }
-        </div>
-    </section>
+                    {
+                        featuredPerfumes.length > 0 && (
+                            <div class="mt-6 grid gap-x-6 gap-y-8 sm:grid-cols-2 lg:grid-cols-4">
+                                {featuredPerfumes.map((product, index) => (
+                                    <PerfumeCard product={product} index={index} />
+                                ))}
+                            </div>
+                        )
+                    }
+                </div>
+            </section>
+        )
+    }
 
     {
         /* La sección de juguetes solo se anuncia cuando ya tiene algo que mostrar. */

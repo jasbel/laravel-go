@@ -1,5 +1,5 @@
 import { defineMiddleware } from 'astro:middleware';
-import { generalOnly, resolveShop } from './lib/shop';
+import { generalOnly, isPerfumesSite, perfumesPaths, perfumesUrl, resolveShop, within } from './lib/shop';
 
 export const onRequest = defineMiddleware(async (context, next) => {
     // Los archivos de la vitrina no necesitan saber de qué marca son.
@@ -7,15 +7,40 @@ export const onRequest = defineMiddleware(async (context, next) => {
         return next();
     }
 
+    const { pathname, search, searchParams } = context.url;
+
+    if (isPerfumesSite(context.url)) {
+        context.locals.shop = null;
+        context.locals.perfumes = true;
+
+        if (pathname === '/') {
+            return next(`/perfumes${search}`);
+        }
+        // El buscador y los enlaces viejos a «Todo» caen en el catálogo de perfumes.
+        if (pathname === '/productos') {
+            return context.redirect(`/perfumes${search}`, 302);
+        }
+        if (pathname === '/checkout' && searchParams.get('seccion') !== 'perfumes') {
+            searchParams.set('seccion', 'perfumes');
+
+            return context.redirect(`/checkout?${searchParams}`, 302);
+        }
+
+        return within(pathname, perfumesPaths) ? next() : context.redirect('/', 302);
+    }
+
     const shop = await resolveShop(context.url);
     context.locals.shop = shop;
+    context.locals.perfumes = false;
 
     // Juguetes, Bazar, perfumes y el salón son de la tienda general.
-    if (
-        shop &&
-        generalOnly.some((path) => context.url.pathname === path || context.url.pathname.startsWith(`${path}/`))
-    ) {
+    if (shop && within(pathname, generalOnly)) {
         return context.redirect('/', 302);
+    }
+
+    // Los enlaces ya repartidos (acuerdos, fichas) siguen sirviendo desde el dominio nuevo.
+    if (perfumesUrl && within(pathname, ['/perfumes'])) {
+        return context.redirect(`${perfumesUrl}${pathname}${search}`, 302);
     }
 
     return next();

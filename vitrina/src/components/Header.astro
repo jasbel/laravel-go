@@ -1,6 +1,6 @@
 ---
 import { api } from '../lib/api';
-import { inShop } from '../lib/shop';
+import { inShop, perfumesUrl } from '../lib/shop';
 import { whatsappLink } from '../lib/format';
 import type { Category } from '../lib/types';
 import AccountBadge from './react/AccountBadge';
@@ -10,14 +10,19 @@ type Props = { categories?: Category[] };
 
 const path = Astro.url.pathname;
 const shop = Astro.locals.shop;
-const storeName = shop?.name ?? import.meta.env.PUBLIC_STORE_NAME ?? 'Hilo';
+const onPerfumesSite = Astro.locals.perfumes;
+const baseName = shop?.name ?? import.meta.env.PUBLIC_STORE_NAME ?? 'Hilo';
+const storeName = onPerfumesSite ? `${baseName} Perfumes` : baseName;
+const searchAction = onPerfumesSite ? '/perfumes' : '/productos';
+// La tienda general deja de anunciar la perfumería cuando ya tiene dominio propio.
+const listsPerfumes = !shop && !perfumesUrl;
 const query = Astro.url.searchParams.get('q') ?? '';
 const activeCategory = Astro.url.searchParams.get('categoria');
 const help = whatsappLink('Hola, tengo una consulta sobre la tienda.');
 
 let categories: Category[] = Astro.props.categories ?? [];
 
-if (!Astro.props.categories) {
+if (!Astro.props.categories && !onPerfumesSite) {
     try {
         categories = (await api<{ categories: Category[] }>(inShop('/api/catalog', shop))).categories;
     } catch {
@@ -73,6 +78,15 @@ const showCategoryStrip = path === '/' && categories.length > 0;
         </a>
 
         <nav class="hidden items-center gap-1 text-sm font-semibold md:flex" aria-label="Navegación">
+            {onPerfumesSite ? (
+                <a
+                    href="/"
+                    aria-current={isPerfumes ? 'page' : undefined}
+                    class:list={['px-2.5 py-1.5 transition-colors hover:text-thread-dark', isPerfumes && 'text-thread-dark underline decoration-thread underline-offset-8']}
+                >
+                    Perfumes
+                </a>
+            ) : (<>
             <a
                 href="/productos"
                 aria-current={isAllProducts ? 'page' : undefined}
@@ -115,6 +129,7 @@ const showCategoryStrip = path === '/' && categories.length > 0;
             >
                 Bazar USA
             </a>
+            {listsPerfumes && (
             <a
                 href="/perfumes"
                 aria-current={isPerfumes ? 'page' : undefined}
@@ -125,6 +140,7 @@ const showCategoryStrip = path === '/' && categories.length > 0;
             >
                 Perfumes
             </a>
+            )}
             </>)}
             <a
                 href="/nosotros"
@@ -140,9 +156,10 @@ const showCategoryStrip = path === '/' && categories.length > 0;
             >
                 Entregas
             </a>
+            </>)}
         </nav>
 
-        <form action="/productos" method="get" role="search" class="relative ml-auto hidden w-56 md:block lg:w-64">
+        <form action={searchAction} method="get" role="search" class="relative ml-auto hidden w-56 md:block lg:w-64">
             <svg class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-ink-soft" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                 <circle cx="11" cy="11" r="7"></circle>
                 <path d="m20 20-3.5-3.5"></path>
@@ -197,7 +214,7 @@ const showCategoryStrip = path === '/' && categories.length > 0;
 
     <form
         id="mobile-header-search"
-        action="/productos"
+        action={searchAction}
         method="get"
         role="search"
         hidden
@@ -210,7 +227,7 @@ const showCategoryStrip = path === '/' && categories.length > 0;
                 type="search"
                 name="q"
                 value={query}
-                placeholder="Buscar camisas, perfumes…"
+                placeholder={onPerfumesSite ? 'Buscar perfumes…' : listsPerfumes ? 'Buscar camisas, perfumes…' : 'Buscar camisas…'}
                 aria-label="Buscar productos"
             />
             <button type="submit" class="btn btn-denim px-4">Buscar</button>
@@ -266,6 +283,7 @@ const showCategoryStrip = path === '/' && categories.length > 0;
             >
                 Bazar USA
             </a>
+            {listsPerfumes && (
             <a
                 href="/perfumes"
                 aria-current={isPerfumes ? 'page' : undefined}
@@ -276,6 +294,7 @@ const showCategoryStrip = path === '/' && categories.length > 0;
             >
                 Perfumes
             </a>
+            )}
             <a
                 href="/entregas"
                 class="inline-flex min-h-11 shrink-0 items-center border border-ink/15 bg-linen/60 px-3.5 text-sm font-semibold text-ink transition-colors hover:bg-linen"

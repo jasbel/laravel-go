@@ -2,7 +2,7 @@
 import Base from '../../layouts/Base.astro';
 import ProductCard from '../../components/ProductCard.astro';
 import { api, perfumeConfig } from '../../lib/api';
-import { inShop } from '../../lib/shop';
+import { inShop, perfumesUrl } from '../../lib/shop';
 import { ApiError } from '../../lib/errors';
 import { whatsappLink } from '../../lib/format';
 import type { Catalog } from '../../lib/types';
@@ -15,7 +15,12 @@ const rawSort = Astro.url.searchParams.get('orden') ?? '';
 const sort = rawSort === 'price_asc' || rawSort === 'price_desc' ? rawSort : '';
 const page = Number.parseInt(Astro.url.searchParams.get('page') ?? '1', 10);
 
+// Con la perfumería en su dominio, «Todo» es solo ropa. La tienda de una marca no cambia.
+const listsPerfumes = !Astro.locals.shop && !perfumesUrl;
 const apiParams = new URLSearchParams();
+if (!Astro.locals.shop && perfumesUrl) {
+    apiParams.set('section', 'apparel');
+}
 if (category) {
     apiParams.set('category', category);
 }
@@ -131,7 +136,7 @@ const filterHref = (change: FilterChange) => {
                             type="search"
                             name="q"
                             value={query}
-                            placeholder="Prendas, perfumes…"
+                            placeholder={listsPerfumes ? 'Prendas, perfumes…' : 'Prendas…'}
                             aria-label="Buscar en el catálogo"
                         />
                         {
@@ -185,12 +190,14 @@ const filterHref = (change: FilterChange) => {
                         </a>
                     ))
                 }
-                <a
-                    href="/perfumes"
-                    class="inline-flex min-h-11 shrink-0 items-center border border-thread/40 bg-thread/8 px-4 text-sm font-semibold text-thread-dark transition-colors hover:bg-thread/15"
-                >
-                    Perfumes
-                </a>
+                {listsPerfumes && (
+                    <a
+                        href="/perfumes"
+                        class="inline-flex min-h-11 shrink-0 items-center border border-thread/40 bg-thread/8 px-4 text-sm font-semibold text-thread-dark transition-colors hover:bg-thread/15"
+                    >
+                        Perfumes
+                    </a>
+                )}
             </nav>
 
             <nav class="no-scrollbar flex items-center gap-2 overflow-x-auto sm:flex-wrap sm:overflow-visible" aria-label="Disponibilidad">

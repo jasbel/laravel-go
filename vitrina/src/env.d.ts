@@ -23,11 +23,15 @@ interface ImportMetaEnv {
      * (nasdix.asbel.dev). En producción la marca sale del dominio de la visita.
      */
     readonly PUBLIC_SHOP_DOMAIN?: string;
+    /** Dominio propio de la perfumería (https://perfumes.asbel.dev). Vacío, la muestra la tienda general. */
+    readonly PUBLIC_PERFUMES_URL?: string;
 }
 
 declare namespace App {
     interface Locals {
         /** La marca del dominio de la visita; null es la tienda general. */
         shop: import('./lib/shop').Shop | null;
+        /** La visita entró por el dominio de la perfumería. */
+        perfumes: boolean;
     }
 }

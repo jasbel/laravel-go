@@ -4,5 +4,5 @@ import Cart from '../components/react/Cart';
 ---
 
 <Base title="Tu carrito">
-    <Cart client:load />
+    <Cart perfumesOnly={Astro.locals.perfumes} client:load />
 </Base>
