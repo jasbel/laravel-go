@@ -200,19 +200,29 @@ function AppointmentRow({ appointment, settings }: { appointment: SalonAppointme
                     </Button>
                 )}
 
-                {(appointment.status === 'pending' || appointment.status === 'pending_deposit') && (
-                    <Form action={`/salon/appointments/${appointment.id}`} method="patch">
-                        {({ processing }) => (
-                            <>
-                                <input type="hidden" name="status" value="confirmed" />
-                                <Button type="submit" size="sm" disabled={processing}>
-                                    <Check className="size-4" aria-hidden />
-                                    Confirmar
-                                </Button>
-                            </>
-                        )}
-                    </Form>
-                )}
+                {(appointment.status === 'pending' || appointment.status === 'pending_deposit') &&
+                    Number(appointment.paid_amount) < Number(appointment.deposit_required) && (
+                        <Button size="sm" href={`/salon/appointments/${appointment.id}`}>
+                            <Wallet className="size-4" aria-hidden />
+                            Cobrar anticipo{' '}
+                            {money(Number(appointment.deposit_required) - Number(appointment.paid_amount))}
+                        </Button>
+                    )}
+
+                {(appointment.status === 'pending' || appointment.status === 'pending_deposit') &&
+                    Number(appointment.paid_amount) >= Number(appointment.deposit_required) && (
+                        <Form action={`/salon/appointments/${appointment.id}`} method="patch">
+                            {({ processing }) => (
+                                <>
+                                    <input type="hidden" name="status" value="confirmed" />
+                                    <Button type="submit" size="sm" disabled={processing}>
+                                        <Check className="size-4" aria-hidden />
+                                        Confirmar
+                                    </Button>
+                                </>
+                            )}
+                        </Form>
+                    )}
 
                 {appointment.status !== 'completed' &&
                     appointment.status !== 'cancelled' &&

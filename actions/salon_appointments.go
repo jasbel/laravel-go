@@ -400,11 +400,22 @@ func MarkSalonNoShow(ctx context.Context, appointment *models.SalonAppointment) 
 	})
 }
 
-// ConfirmSalonAppointment es el visto bueno del salón a una cita que no pidió
-// seña, después de hablar con la clienta por WhatsApp.
+// ConfirmSalonAppointment es el visto bueno del salón a una cita que ya tiene su
+// anticipo, después de hablar con la clienta por WhatsApp.
 func ConfirmSalonAppointment(ctx context.Context, appointment *models.SalonAppointment) error {
 	if appointment.Status != models.SalonPending && appointment.Status != models.SalonPendingDeposit {
 		return web.Errorf(http.StatusConflict, "La cita %s ya estaba confirmada.", appointment.Code)
+	}
+
+	// Toda cita se confirma con su anticipo pagado: el botón no puede saltarse
+	// la seña que la vitrina o el mostrador pidieron.
+	paid, err := salonPaidAmount(ctx, appointment.ID)
+	if err != nil {
+		return err
+	}
+	if paid.Cmp(appointment.DepositRequired) < 0 {
+		return rules.Fail("status", fmt.Sprintf("Falta el anticipo de %s Bs: regístralo en la ficha de la cita %s y se confirma sola.",
+			models.Bolivianos(appointment.DepositRequired.Sub(paid)).String(), appointment.Code))
 	}
 
 	return model.Update(ctx, appointment, db.Values{

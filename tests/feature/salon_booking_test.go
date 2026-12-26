@@ -572,3 +572,37 @@ func storedAppointmentByID(t *testing.T, client *laraveltest.Client, id int64) m
 
 	return appointment
 }
+
+func TestConfirmingNeedsTheDepositPaid(t *testing.T) {
+	client := tests.New(t)
+	cashier := salonCashier(client)
+	cut := salonService(client, "Corte", 60, "80.00", "0")
+	salonStylist(client, "Rosa", 9*60, 18*60)
+
+	placed := bookSalon(client, map[string]any{
+		"services": []int64{cut.ID},
+		"date":     salonTomorrow(client),
+		"start":    "10:00",
+		"name":     "Lucía",
+		"phone":    "70700031",
+		"source":   "tiktok",
+	}).AssertCreated().JSON[bookedAppointment]()
+	appointment := storedAppointment(t, client, placed.Appointment.Code)
+	path := fmt.Sprintf("/salon/appointments/%d", appointment.ID)
+
+	// El botón no se salta la seña.
+	client.ActingAs(&cashier).From("/salon/agenda").Patch(path, url.Values{"status": {"confirmed"}}).
+		AssertInvalidMessage("status", "Falta el anticipo de 50.00 Bs: regístralo en la ficha de la cita "+appointment.Code+" y se confirma sola.")
+	if storedAppointmentByID(t, client, appointment.ID).Status != models.SalonPendingDeposit {
+		t.Fatal("la cita no debía confirmarse sin anticipo")
+	}
+
+	// Cobrada la seña en el mostrador, la cita se confirma sola.
+	client.ActingAs(&cashier).From(path).Post(path+"/payments", url.Values{
+		"amount": {"50.00"},
+		"method": {models.SalonCash},
+	}).AssertRedirectBack()
+	if storedAppointmentByID(t, client, appointment.ID).Status != models.SalonConfirmed {
+		t.Fatal("el anticipo cobrado debía confirmar la cita")
+	}
+}
