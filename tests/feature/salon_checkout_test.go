@@ -285,8 +285,34 @@ func TestSalonCommissionsTrackAdvancesAndSettlements(t *testing.T) {
 	owner := salonAdmin(client)
 
 	// Rosa hace dos atenciones: el corte de 32 y una ampolla de 18, para ver
-	// cómo la liquidación va marcando las líneas que cubre.
-	first, cut, rosa := readySalonAppointment(t, client)
+	// cómo la liquidación va marcando las líneas que cubre. Las dos se reservan
+	// antes de adelantar el reloj: un turno de hoy ya no se ofrece cuando su
+	// hora pasó, y el segundo caería en ese caso por las tardes.
+	cut := salonService(client, "Corte", 60, "80.00", "0")
+	rosa := salonStylist(client, "Rosa", 9*60, 18*60)
+	placed := bookSalon(client, map[string]any{
+		"services": []int64{cut.ID},
+		"date":     salonTomorrow(client),
+		"start":    "09:00",
+		"name":     "Ana Pérez",
+		"phone":    "70711234",
+		"source":   "whatsapp",
+	}).AssertCreated().JSON[bookedAppointment]()
+
+	ampolla := salonService(client, "Ampolla", 30, "30.00", "0")
+	second := bookSalon(client, map[string]any{
+		"services": []int64{ampolla.ID},
+		"date":     placed.Appointment.Date,
+		"start":    "11:00",
+		"name":     "Lucía",
+		"phone":    "70711235",
+		"source":   "whatsapp",
+	}).AssertCreated().JSON[bookedAppointment]()
+
+	// La atención se cobra el día de la cita, así que el reloj avanza hasta ahí.
+	client.Travel(24 * time.Hour)
+
+	first := storedAppointment(t, client, placed.Appointment.Code)
 	err := actions.CheckoutSalonAppointment(client.Context(), &first, actions.SalonCheckout{
 		Items: []actions.SalonCheckoutItem{{ServiceID: cut.ID, StylistID: rosa.ID}},
 		Payments: []actions.SalonCheckoutPayment{
@@ -297,15 +323,6 @@ func TestSalonCommissionsTrackAdvancesAndSettlements(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	ampolla := salonService(client, "Ampolla", 30, "30.00", "0")
-	second := bookSalon(client, map[string]any{
-		"services": []int64{ampolla.ID},
-		"date":     first.AppointmentDate,
-		"start":    "11:00",
-		"name":     "Lucía",
-		"phone":    "70711235",
-		"source":   "whatsapp",
-	}).AssertCreated().JSON[bookedAppointment]()
 	charged := storedAppointment(t, client, second.Appointment.Code)
 	err = actions.CheckoutSalonAppointment(client.Context(), &charged, actions.SalonCheckout{
 		Items: []actions.SalonCheckoutItem{{ServiceID: ampolla.ID, StylistID: rosa.ID}},

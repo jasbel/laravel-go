@@ -6,7 +6,7 @@
 # inventario, porque el backoffice no tiene por qué contestar en el host que el
 # navegador de un comprador visita.
 #
-# Cambia los dos nombres por los tuyos antes de copiarlo a /etc/caddy/Caddyfile.
+# Cambia los nombres por los tuyos antes de copiarlo a /etc/caddy/Caddyfile.
 
 # Lo que la vitrina consume: la API que lee el navegador, el aviso del banco, el
 # chequeo de salud, y los dos puentes que enlazan los correos (el reseteo de
@@ -40,5 +40,16 @@ admin-tienda.asbel.dev {
 
 	log {
 		output file /var/log/caddy/admin.log
+	}
+}
+
+# El panel del salón: el mismo backoffice con su propio nombre. La aplicación
+# deja ahí a la dueña, a la cajera y a las especialistas (SALON_HOST).
+mariel.asbel.dev {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:8000
+
+	log {
+		output file /var/log/caddy/salon.log
 	}
 }

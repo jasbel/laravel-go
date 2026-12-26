@@ -37,6 +37,10 @@ type Services struct {
 	// AssetBase es el origen de las fotos del catálogo: /storage mientras el disco
 	// público es una carpeta del servidor, o el dominio de R2 en producción.
 	AssetBase string
+	// SalonHost es el dominio propio del salón, como mariel.asbel.dev: la dueña,
+	// la cajera y las especialistas entran solo por ahí. Vacío en desarrollo,
+	// donde todos usan el mismo panel.
+	SalonHost string
 }
 
 func New(env *config.Env, app *laravel.App) Services {
@@ -47,6 +51,7 @@ func New(env *config.Env, app *laravel.App) Services {
 		AdminEmail:    env.String("ADMIN_EMAIL", ""),
 		StorefrontURL: env.String("STOREFRONT_URL", env.String("APP_URL", "http://localhost:8000")),
 		AssetBase:     strings.TrimSuffix(env.String("R2_PUBLIC_URL", "/storage"), "/"),
+		SalonHost:     strings.ToLower(strings.TrimSpace(env.String("SALON_HOST", ""))),
 	}
 
 	switch env.String("QR_PROVIDER", "sandbox") {

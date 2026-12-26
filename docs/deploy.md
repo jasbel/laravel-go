@@ -48,10 +48,11 @@ Al crearla:
    encendida). La IPv4 que trae la instancia al crearse es dinámica: cambia en
    cada reinicio y se lleva el DNS por delante.
 3. En el cortafuegos de Lightsail dejar abiertos **solo 22, 80 y 443**.
-4. Apuntar `api-tienda.asbel.dev` y `admin-tienda.asbel.dev` a la IP estática.
+4. Apuntar `api-tienda.asbel.dev`, `admin-tienda.asbel.dev` y `mariel.asbel.dev`
+   a la IP estática.
    `tienda.asbel.dev` no apunta acá: lo sirve Cloudflare.
 
-## Los tres nombres en Cloudflare
+## Los nombres en Cloudflare
 
 La zona `asbel.dev` tiene un comodín `*.asbel.dev` apuntando a Vercel, así que
 cada nombre de la tienda necesita su propio registro: el que existe gana al
@@ -61,9 +62,10 @@ comodín, pero el que falta se va a Vercel y contesta un 404 ajeno.
 | --- | --- | --- | --- |
 | `api-tienda.asbel.dev` | `A` → `18.191.112.167` | gris primero, naranja después | La API que lee la vitrina |
 | `admin-tienda.asbel.dev` | `A` → la misma IP | gris primero, naranja después | El backoffice (mismo proceso Go) |
+| `mariel.asbel.dev` | `A` → la misma IP | gris primero, naranja después | El panel del salón (mismo proceso Go) |
 | `tienda.asbel.dev` | lo crea Cloudflare al añadir el dominio al Worker | naranja | La vitrina de Astro |
 
-Los dos nombres del servidor arrancan en **gris (DNS-only)** a propósito: Caddy
+Los nombres del servidor arrancan en **gris (DNS-only)** a propósito: Caddy
 pide el certificado por el desafío HTTP-01, y con el proxy de Cloudflare
 encendido antes de tenerlo el origen todavía no habla TLS y la emisión se muerde
 la cola. Una vez que `https://api-tienda.asbel.dev/up` contesta, se pasan a
@@ -156,10 +158,14 @@ SERVER_PORT=8000
 # de /api/orders y de las puertas de la cuenta se vuelven límites globales.
 TRUSTED_PROXIES=127.0.0.1,::1
 
-# Los dos nombres del mismo proceso. Vacío solo confía en el host de APP_URL y
+# Los tres nombres del mismo proceso. Vacío solo confía en el host de APP_URL y
 # sus subdominios, y admin-tienda no es subdominio de api-tienda: el backoffice
 # entero contestaría 400 Bad Request.
-TRUSTED_HOSTS=api-tienda.asbel.dev,admin-tienda.asbel.dev
+TRUSTED_HOSTS=api-tienda.asbel.dev,admin-tienda.asbel.dev,mariel.asbel.dev
+
+# El dominio propio del salón: la dueña, la cajera y las especialistas solo
+# entran por ahí, y quien no es del salón no entra por ahí.
+SALON_HOST=mariel.asbel.dev
 
 # La vitrina corre en Cloudflare, en otro host, así que su origen va nombrado.
 # Con la lista puesta la API permite credenciales, que es lo que deja viajar la
@@ -209,13 +215,18 @@ cambian, ese archivo va a mano y después `sudo systemctl restart litestream`.
 
 ### 2. `/etc/caddy/Caddyfile`
 
-Toma `/etc/caddy/Caddyfile.hilo`, cambia los dos nombres de dominio por los
-tuyos y muévelo:
+Toma `/etc/caddy/Caddyfile.hilo`, cambia los nombres de dominio por los tuyos
+y muévelo:
 
 ```sh
 sudo mv /etc/caddy/Caddyfile.hilo /etc/caddy/Caddyfile
 sudo systemctl reload caddy
 ```
+
+En un servidor ya armado `provision.sh` no vuelve a copiarlo: un nombre nuevo,
+como `mariel.asbel.dev`, se suma a mano copiando su bloque de
+`deploy/Caddyfile` al final de `/etc/caddy/Caddyfile`, y después
+`sudo caddy validate --config /etc/caddy/Caddyfile && sudo systemctl reload caddy`.
 
 ### 3. `/etc/default/litestream`
 
@@ -246,6 +257,19 @@ La primera vez, antes del primer despliegue, arranca los servicios:
 sudo systemctl enable --now hilo-api hilo-worker hilo-scheduler
 ```
 
+### Entrar al servidor
+
+```sh
+npm run server                          # una terminal en el servidor
+npm run server -- migrate:status        # un comando de la aplicación, como hilo
+npm run server -- user:create -scope=salon_cashier
+```
+
+Es `./deploy/server.sh ubuntu@TU_IP`. Con argumentos los pasa a
+`/srv/hilo/app` como el usuario `hilo` y desde `/srv/hilo`, que es como hay que
+correrlos para que lean el `.env` y la base correctos. Abre con `-t`, así los
+comandos que preguntan (la contraseña de `user:create`) leen del teclado.
+
 ### Quien administra la tienda
 
 El seeder `admin` deja un usuario de desarrollo (`admin@hilo.test` / `password`) y
@@ -267,7 +291,8 @@ La contraseña va en un archivo y no en una bandera porque los argumentos de un
 proceso los lee cualquiera con un `ps`. Bórralo después (`shred -u`).
 
 Las cuentas de una sola sección se crean igual, añadiendo el alcance:
-`-scope=perfumes` para perfumería y `-scope=bazar` para Bazar USA. Con `bazar` se
+`-scope=perfumes` para perfumería, `-scope=bazar` para Bazar USA, `-scope=salon`
+para la administradora del salón y `-scope=salon_cashier` para la cajera. Con `bazar` se
 administran solo los productos, las categorías y el catálogo de esa sección;
 pedidos, pagos, deudas y ajustes siguen siendo pantallas compartidas de toda la
 tienda. Las contraseñas de producción se definen en el servidor y no se guardan en

@@ -139,10 +139,12 @@ export default function AppLayout({ title, children }: { title: string; children
     const [menu, setMenu] = useState(false);
 
     const scope = user?.admin_scope ?? 'all';
-    const canSwitch = scope === 'all';
+    // Por el dominio propio del salón no se ofrece el resto del panel.
+    const salonHost = props.salonHost ?? false;
+    const canSwitch = scope === 'all' && !salonHost;
     const inPerfumes = scope === 'perfumes' || path === '/perfumes' || path.startsWith('/perfumes/');
     const cashier = scope === 'salon_cashier';
-    const inSalon = scope === 'salon' || cashier || path === '/salon' || path.startsWith('/salon/');
+    const inSalon = salonHost || scope === 'salon' || cashier || path === '/salon' || path.startsWith('/salon/');
     const bazarOnly = scope === 'bazar';
     const toysOnly = scope === 'toys';
 

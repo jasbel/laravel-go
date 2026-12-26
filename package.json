@@ -19,7 +19,8 @@
         "dev:shop": "npm --prefix vitrina run dev",
         "deploy:shop": "npm --prefix vitrina run deploy",
         "deploy": "./deploy/deploy.sh ubuntu@18.191.112.167",
-        "deploy:env": "./deploy/env.sh ubuntu@18.191.112.167"
+        "deploy:env": "./deploy/env.sh ubuntu@18.191.112.167",
+        "server": "./deploy/server.sh ubuntu@18.191.112.167"
     },
     "dependencies": {
         "@fontsource-variable/bricolage-grotesque": "^5.3.0",

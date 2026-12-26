@@ -10,6 +10,7 @@ import (
 	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
 
+	"app/backoffice"
 	"app/models"
 	"app/rules"
 )
@@ -63,6 +64,14 @@ func Store(r *web.Request) *web.Response {
 	// quedarían atrapadas en una pantalla de permiso denegado.
 	if !user.IsAdmin {
 		return web.Invalid("email", "Esta cuenta es de cliente y no tiene acceso al panel.")
+	}
+
+	// La sesión vale solo para el dominio donde se abrió: entrar por el
+	// equivocado dejaría a la cuenta en una puerta que no le corresponde.
+	if message := backoffice.WrongHost(r, user); message != "" {
+		_ = rate.Hit(r, key, limit)
+
+		return web.Invalid("email", message)
 	}
 
 	// The session itself lasts five days and renews on every request, so no

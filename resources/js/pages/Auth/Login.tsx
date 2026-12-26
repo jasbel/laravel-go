@@ -1,12 +1,18 @@
-import { Form } from '@inertiajs/react';
+import { Form, usePage } from '@inertiajs/react';
 import AuthLayout from '@/layouts/AuthLayout';
 import { Button, Field, Input } from '@/components/ui';
 
 export default function Login() {
+    const salon = usePage().props.salonHost ?? false;
+
     return (
         <AuthLayout>
             <h1 className="font-display text-2xl font-bold">Entrar al panel</h1>
-            <p className="mt-1 mb-6 text-sm text-ink-soft">Catálogo, pedidos y verificación de pagos de la tienda.</p>
+            <p className="mt-1 mb-6 text-sm text-ink-soft">
+                {salon
+                    ? 'Agenda, caja e inventario del salón.'
+                    : 'Catálogo, pedidos y verificación de pagos de la tienda.'}
+            </p>
 
             <Form action="/login" method="post">
                 {({ errors, processing }) => (

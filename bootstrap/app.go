@@ -12,6 +12,7 @@ import (
 	"go.laravel.com/middleware"
 	"go.laravel.com/web"
 
+	"app/backoffice"
 	"app/commands"
 	"app/customerauth"
 	"app/database/migrations"
@@ -41,10 +42,10 @@ func Options() laravel.Options {
 	// como un solo visitante.
 	var trustedProxies []string
 
-	// TRUSTED_HOSTS nombra los dos hosts del mismo proceso: el de la API y el del
-	// backoffice. Sin la lista, TrustHosts solo confía en el host de APP_URL y en
-	// sus subdominios, y admin-tienda.asbel.dev no es subdominio de
-	// api-tienda.asbel.dev: el backoffice entero contestaría 400.
+	// TRUSTED_HOSTS nombra los hosts del mismo proceso: el de la API, el del
+	// backoffice y el del salón. Sin la lista, TrustHosts solo confía en el host
+	// de APP_URL y en sus subdominios, y admin-tienda.asbel.dev no es subdominio
+	// de api-tienda.asbel.dev: el backoffice entero contestaría 400.
 	var trustedHosts []string
 
 	return laravel.Options{
@@ -81,7 +82,7 @@ func Options() laravel.Options {
 			// esperarla cifrada.
 			m.Replace(middleware.EncryptCookies{Except: []string{customerauth.CookieName}})
 
-			m.Web.Append(auth.Session[models.User]{})
+			m.Web.Append(auth.Session[models.User]{}, backoffice.SalonHost{})
 
 			m.Web.Append(inertia.Middleware{
 				Share:          share,
@@ -181,5 +182,7 @@ func share(r *web.Request) (inertia.Props, error) {
 		// El dominio de la vitrina, para los mensajes de WhatsApp que la tienda
 		// le escribe al cliente: su pedido lo abre allá, no en el backoffice.
 		"storefront": services.From(r).StorefrontURL,
+		// Por el dominio del salón el menú no ofrece las otras secciones.
+		"salonHost": backoffice.OnSalonHost(r),
 	}, nil
 }

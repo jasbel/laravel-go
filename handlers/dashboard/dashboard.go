@@ -7,10 +7,15 @@ import (
 	"go.laravel.com/web"
 
 	"app/actions"
+	"app/backoffice"
 	"app/models"
 )
 
 func Show(r *web.Request) *web.Response {
+	if backoffice.OnSalonHost(r) {
+		return web.RedirectRoute("salon.dashboard")
+	}
+
 	if user := models.CurrentUser(r); user != nil {
 		if user.IsPerfumesOnly() {
 			return web.RedirectRoute("perfumes.dashboard")
