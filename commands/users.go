@@ -1,6 +1,7 @@
 package commands
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"flag"
@@ -9,8 +10,10 @@ import (
 	"slices"
 	"strings"
 
+	"go.laravel.com/config"
 	"go.laravel.com/console"
 	"go.laravel.com/date"
+	"go.laravel.com/db"
 	"go.laravel.com/hash"
 	"go.laravel.com/model"
 
@@ -59,7 +62,7 @@ func (u *CreateUser) Run(ctx context.Context, c *console.Console) error {
 		return err
 	}
 
-	password, err := u.choosePassword(ctx, c)
+	password, err := choosePassword(ctx, c, u.passwordFile)
 	if err != nil {
 		return err
 	}
@@ -156,9 +159,9 @@ func unusable(ctx context.Context, email string) (string, error) {
 	return "", nil
 }
 
-func (u *CreateUser) choosePassword(ctx context.Context, c *console.Console) (string, error) {
-	if u.passwordFile != "" {
-		return u.readPassword()
+func choosePassword(ctx context.Context, c *console.Console, file string) (string, error) {
+	if file != "" {
+		return readPassword(file)
 	}
 
 	for {
@@ -188,16 +191,77 @@ func (u *CreateUser) choosePassword(ctx context.Context, c *console.Console) (st
 
 // readPassword toma la primera línea del archivo, para que un editor que deja un
 // salto de línea al final no cambie la contraseña sin que nadie se dé cuenta.
-func (u *CreateUser) readPassword() (string, error) {
-	contents, err := os.ReadFile(u.passwordFile)
+func readPassword(file string) (string, error) {
+	contents, err := os.ReadFile(file)
 	if err != nil {
 		return "", err
 	}
 
 	password, _, _ := strings.Cut(strings.TrimRight(string(contents), "\r\n"), "\n")
 	if len(password) < minPassword {
-		return "", fmt.Errorf("la contraseña de %s debe tener al menos %d caracteres", u.passwordFile, minPassword)
+		return "", fmt.Errorf("la contraseña de %s debe tener al menos %d caracteres", file, minPassword)
 	}
 
 	return password, nil
+}
+
+// ChangePassword le pone una contraseña nueva a una cuenta que ya existe, porque
+// el backoffice no tiene pantalla para cambiarla. Cierra las sesiones que esa
+// cuenta tenía abiertas: si la anterior se filtró, quien la usó queda afuera.
+type ChangePassword struct {
+	email        string
+	passwordFile string
+}
+
+func (*ChangePassword) Name() string        { return "user:password" }
+func (*ChangePassword) Description() string { return "Set a new password for an existing user" }
+
+func (p *ChangePassword) Flags(flags *flag.FlagSet) {
+	flags.StringVar(&p.email, "email", "", "The `email` of the user, instead of asking")
+	flags.StringVar(&p.passwordFile, "password-file", "", "Read the password from this `file`, instead of asking")
+}
+
+func (p *ChangePassword) Run(ctx context.Context, c *console.Console) error {
+	email := p.email
+	if email == "" {
+		answer, err := c.Ask(ctx, "¿Correo de la cuenta?", console.Required())
+		if err != nil {
+			return err
+		}
+		email = answer
+	}
+	email = strings.ToLower(strings.TrimSpace(email))
+
+	user, err := model.Query[models.User]().WhereEq("email", email).First(ctx)
+	if err != nil {
+		if db.IsNotFound(err) {
+			return fmt.Errorf("no hay nadie con %s", email)
+		}
+
+		return err
+	}
+
+	password, err := choosePassword(ctx, c, p.passwordFile)
+	if err != nil {
+		return err
+	}
+
+	hashed, err := hash.Make(ctx, password)
+	if err != nil {
+		return err
+	}
+	user.Password = hashed
+	if err := model.Save(ctx, &user); err != nil {
+		return err
+	}
+
+	if session := config.From(ctx).Session; session.Driver == "database" {
+		if _, err := db.Table(cmp.Or(session.Table, "sessions")).WhereEq("user_id", user.ID).Delete(ctx); err != nil {
+			return err
+		}
+	}
+
+	c.Successf("%s ya entra con la contraseña nueva.", user.Email)
+
+	return nil
 }

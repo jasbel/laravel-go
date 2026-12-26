@@ -8,4 +8,5 @@ var All = []laravel.Command{
 	&BackupDB{},
 	&DBInfo{},
 	&CreateUser{},
+	&ChangePassword{},
 }

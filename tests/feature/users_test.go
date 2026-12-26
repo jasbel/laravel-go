@@ -82,3 +82,32 @@ func TestAUserWhoDoesNotAdministerTheStore(t *testing.T) {
 		t.Error("el usuario administra la tienda aunque se pidió lo contrario")
 	}
 }
+
+func TestChangingAPasswordFromTheServer(t *testing.T) {
+	client := tests.New(t)
+	cashier := salonCashier(client)
+
+	client.Command("user:password",
+		laraveltest.Answer("¿Correo de la cuenta?", cashier.Email),
+		laraveltest.Answer("Contraseña", "clave-nueva-larga"),
+		laraveltest.Answer("Otra vez, para confirmar", "clave-nueva-larga"),
+	).AssertSuccessful()
+
+	user := storedUser(t, client, cashier.Email)
+	if !hash.Check("clave-nueva-larga", user.Password) {
+		t.Error("la contraseña nueva no quedó guardada")
+	}
+}
+
+func TestChangingThePasswordOfNobody(t *testing.T) {
+	client := tests.New(t)
+
+	file := filepath.Join(t.TempDir(), "clave")
+	if err := os.WriteFile(file, []byte("una-clave-larga"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	client.Command("user:password -email=nadie@tienda.bo -password-file=" + file).
+		AssertFailed().
+		AssertErrorOutputContains("no hay nadie con nadie@tienda.bo")
+}

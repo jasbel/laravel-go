@@ -263,6 +263,7 @@ sudo systemctl enable --now hilo-api hilo-worker hilo-scheduler
 npm run server                          # una terminal en el servidor
 npm run server -- migrate:status        # un comando de la aplicación, como hilo
 npm run server -- user:create -scope=salon_cashier
+npm run server -- user:password -email=cajera@ejemplo.com   # contraseña nueva
 ```
 
 Es `./deploy/server.sh ubuntu@TU_IP`. Con argumentos los pasa a

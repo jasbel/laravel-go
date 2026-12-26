@@ -19,7 +19,11 @@ rsh="ssh ${ssh_opts[*]}"
 # espera a que el puerto 22 conteste antes del primer ssh, y si nunca contesta
 # se dice que es la red y no se muestra la pista de la llave.
 wait_for_server() {
-	local host=${1#*@} intento
+	local host intento
+	# nc no conoce ~/.ssh/config: con un alias como hilo no resuelve nada. El
+	# hostname real sale de ssh -G, que sí pasa por la configuración.
+	host="$(ssh -G "$1" 2>/dev/null | sed -n 's/^hostname //p' | tail -1)"
+	host="${host:-${1#*@}}"
 	for intento in {1..15}; do
 		nc -z -G 3 "$host" 22 2>/dev/null && return 0
 		((intento == 1)) && echo "    Esperando a que la red llegue a $host..." >&2
