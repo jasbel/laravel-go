@@ -70,6 +70,7 @@ type banecoQR struct {
 }
 
 type banecoStatus struct {
+	Code     int            `json:"responseCode"`
 	Status   int            `json:"statusQrCode"`
 	Payments []banecoPaidQR `json:"payment"`
 	Message  string         `json:"message"`
@@ -154,6 +155,12 @@ func (b *Baneco) Status(ctx context.Context, reference string) (ChargeStatus, er
 		}
 
 		return ChargeStatus{}, fmt.Errorf("baneco: preguntando por el cobro %s: %w", reference, err)
+	}
+
+	// El banco informa sus errores dentro de un 200, donde statusQrCode queda
+	// en cero y pasaría por pendiente.
+	if asked.Code != 0 {
+		return ChargeStatus{}, fmt.Errorf("baneco: preguntando por el cobro %s: %s", reference, said(asked.Message))
 	}
 
 	switch asked.Status {

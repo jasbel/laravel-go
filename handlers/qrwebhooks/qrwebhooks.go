@@ -13,12 +13,22 @@ import (
 	"app/services"
 )
 
-// Notification es el aviso del adquirente sobre un cobro. El sandbox y
-// nuestras pruebas mandan {"reference": ...}; el Banco Económico nombra el QR
-// que generó, {"qrId": ...} — sirve cualquiera de los dos nombres.
+// Notification es el aviso del adquirente sobre un cobro. El sandbox manda
+// {"reference": ...}; el Banco Económico nombra el QR que generó dentro del
+// pago, {"payment": {"qrId": ...}}.
 type Notification struct {
 	Reference string `json:"reference"`
-	QRID      string `json:"qrId"`
+	Payment   struct {
+		QRID string `json:"qrId"`
+	} `json:"payment"`
+}
+
+// Answer lleva responseCode y message porque así espera el Banco Económico que
+// le confirmen el aviso.
+type Answer struct {
+	Status       models.PaymentStatus `json:"status"`
+	ResponseCode int                  `json:"responseCode"`
+	Message      string               `json:"message"`
 }
 
 func (n *Notification) reference() string {
@@ -26,7 +36,7 @@ func (n *Notification) reference() string {
 		return n.Reference
 	}
 
-	return n.QRID
+	return n.Payment.QRID
 }
 
 // Store recibe el aviso del adquirente sobre un cobro. El aviso no prueba
@@ -60,7 +70,7 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	return web.JSON(map[string]string{"status": string(payment.Status)})
+	return web.JSON(Answer{Status: payment.Status})
 }
 
 // identified acepta el secreto en una cabecera, que es lo que manda un

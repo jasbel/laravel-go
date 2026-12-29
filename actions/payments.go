@@ -359,12 +359,22 @@ func OpenPayment(ctx context.Context, order *models.Order) (*models.Payment, err
 	return &payment, nil
 }
 
+// El banco deja pagable un QR hasta que termina su día de vencimiento; pasado
+// este margen ya no puede entrar dinero y no hace falta seguir preguntando.
+const latePaymentWindow = 72 * time.Hour
+
 // Sweep asks the acquirer about the charges a customer may have paid after they
 // stopped waiting, then cancels the orders nobody paid in time.
 func Sweep(ctx context.Context) error {
 	if services.From(ctx).QR != nil {
+		cutoff := date.Now(ctx).Add(-latePaymentWindow)
 		payments, err := model.Query[models.Payment]().
-			WhereIn("status", []models.PaymentStatus{models.PaymentPending, models.PaymentExpired}).
+			WhereGroup(func(q *model.Builder[models.Payment]) *model.Builder[models.Payment] {
+				return q.WhereEq("status", models.PaymentPending).
+					OrWhereGroup(func(q *model.Builder[models.Payment]) *model.Builder[models.Payment] {
+						return q.WhereEq("status", models.PaymentExpired).Where("expires_at", ">=", cutoff)
+					})
+			}).
 			Get(ctx)
 		if err != nil {
 			return err

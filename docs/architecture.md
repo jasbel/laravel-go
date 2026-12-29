@@ -381,8 +381,8 @@ abandono). Ambos finales.
 ## Trabajo programado
 
 `commands/schedule.go`: `payments-sweep` (`actions.Sweep`) cada minuto, sin
-solaparse hasta 5 minutos. Reconcilia pagos pendientes/vencidos y cancela pedidos
-abandonados. Y a diario: `products:prune-drafts`, que borra los borradores que nadie
+solaparse hasta 5 minutos. Reconcilia los pagos pendientes y los vencidos hace
+menos de 72 h, y cancela pedidos abandonados. Y a diario: `products:prune-drafts`, que borra los borradores que nadie
 terminó (por defecto, sin tocar desde hace 72 h) junto con sus fotos, y
 `accounts:prune-tokens`, que saca de `access_tokens` las sesiones vencidas (que ya no
 autenticaban a nadie) para que la tabla no crezca sin fin.
@@ -474,7 +474,8 @@ en una cabecera que la página pueda poner):
 | `POST /api/account/verification` | cookie | `200 {message}` / `204` si ya está verificada |
 
 **Webhook** (Bare, sin prefijo): `POST /webhooks/qr` o `POST /webhooks/qr/{secret}`
-con `{reference}` o `{qrId}` → reconcilia y responde `{status}`. El secreto va en la
+con `{reference}` (sandbox) o `{payment: {qrId}}` (Banco Económico) → reconcilia y
+responde `{status, responseCode: 0, message: ""}`. El secreto va en la
 cabecera `X-QR-Webhook-Secret` o en la URL, porque el Banco Económico publica en la
 dirección que la tienda registró y no manda cabeceras nuestras. El webhook solo
 **nombra** el cobro; la app pregunta al adquirente antes de cambiar algo.

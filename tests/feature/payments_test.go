@@ -336,6 +336,29 @@ func TestSweepAsksTheBankAboutChargesTheCustomerLeftBehind(t *testing.T) {
 	}
 }
 
+// Un QR vencido hace días ya no lo puede pagar nadie: seguir preguntando por él
+// cada minuto solo acumula llamadas al banco.
+func TestSweepStopsAskingAboutLongExpiredCharges(t *testing.T) {
+	client := tests.New(t)
+	order := orderedShirt(t, client)
+	qr := requestQR(client, order)
+
+	client.Travel(16 * time.Minute)
+	if err := actions.Sweep(client.Context()); err != nil {
+		t.Fatal(err)
+	}
+
+	client.Travel(73 * time.Hour)
+	payCharge(t, client, latestPayment(t, client, order.Order.ID), qr.Amount)
+	if err := actions.Sweep(client.Context()); err != nil {
+		t.Fatal(err)
+	}
+
+	if payment := latestPayment(t, client, order.Order.ID); payment.Status != models.PaymentExpired {
+		t.Errorf("the sweep asked about an old charge and left it %s", payment.Status)
+	}
+}
+
 func TestALatePaymentForACancelledOrderWaitsForAPerson(t *testing.T) {
 	client := tests.New(t, laraveltest.Env(map[string]string{"ORDER_ABANDON_MINUTES": "30"}))
 	order := orderedShirt(t, client)

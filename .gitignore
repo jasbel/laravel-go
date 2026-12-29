@@ -27,3 +27,5 @@
 # Claves privadas. La del servidor vive en ~/.ssh, nunca acá.
 *.pem
 secret.md
+*.bak
+.secret

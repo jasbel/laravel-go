@@ -34,6 +34,12 @@ type fakeBaneco struct {
 	*httpclienttest.Fake
 	code      int
 	collected string
+	failure   string
+}
+
+// fails es el banco que contesta 200 pero con un error dentro.
+func (b *fakeBaneco) fails(message string) {
+	b.failure = message
 }
 
 func (b *fakeBaneco) collects(amount string) {
@@ -53,7 +59,11 @@ func (b *fakeBaneco) annuls() {
 }
 
 func (b *fakeBaneco) reported() map[string]any {
-	reported := map[string]any{"statusQrCode": b.code}
+	if b.failure != "" {
+		return map[string]any{"responseCode": 1, "message": b.failure}
+	}
+
+	reported := map[string]any{"statusQrCode": b.code, "responseCode": 0, "message": ""}
 	if b.collected != "" {
 		reported["payment"] = []map[string]any{{
 			"amount":      b.collected,
@@ -156,10 +166,21 @@ func decrypted(t *testing.T, value string) string {
 	return string(plain[:len(plain)-padding])
 }
 
-// notify avisa del cobro como lo hace el banco: nombra el QR y lleva el
-// secreto en la URL, porque no manda ninguna cabecera nuestra.
+// bankNotice es el aviso tal como lo publica el banco: el cobro va dentro de
+// "payment".
+func bankNotice() map[string]any {
+	return map[string]any{"payment": map[string]any{
+		"qrId":          banecoQRID,
+		"transactionId": "3161056",
+		"currency":      "BOB",
+		"amount":        200,
+	}}
+}
+
+// notify avisa del cobro como lo hace el banco: lleva el secreto en la URL,
+// porque no manda ninguna cabecera nuestra.
 func notify(client *laraveltest.Client, path string) *webtest.Response {
-	return client.PostJSON(path, map[string]any{"qrId": banecoQRID})
+	return client.PostJSON(path, bankNotice())
 }
 
 func TestBanecoGeneratesTheQRTheCustomerScans(t *testing.T) {
@@ -331,5 +352,29 @@ func TestBanecoWebhookNeedsTheSecret(t *testing.T) {
 	notify(client, "/webhooks/qr/otro-secreto").AssertForbidden()
 	notify(client, "/webhooks/qr/"+banecoSecret).AssertOK()
 	client.WithHeader("X-QR-Webhook-Secret", banecoSecret).
-		PostJSON("/webhooks/qr", map[string]any{"qrId": banecoQRID}).AssertOK()
+		PostJSON("/webhooks/qr", bankNotice()).AssertOK()
+}
+
+// El banco reintenta el aviso hasta que le contestan en su formato.
+func TestBanecoWebhookAnswersInTheBanksFormat(t *testing.T) {
+	client, _ := banecoStore(t)
+	order := orderedShirt(t, client)
+	requestQR(client, order)
+
+	notify(client, "/webhooks/qr/"+banecoSecret).
+		AssertOK().
+		AssertJSONPath("responseCode", 0).
+		AssertJSONPath("message", "")
+}
+
+// Un error del banco no es un cobro pendiente: el aviso falla y el banco vuelve
+// a mandarlo.
+func TestBanecoStatusErrorIsNotAPendingPayment(t *testing.T) {
+	client, bank := banecoStore(t)
+	order := orderedShirt(t, client)
+	requestQR(client, order)
+
+	bank.fails("servicio no disponible")
+
+	notify(client, "/webhooks/qr/"+banecoSecret).AssertInternalServerError()
 }
