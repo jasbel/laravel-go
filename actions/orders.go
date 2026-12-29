@@ -194,7 +194,13 @@ func CancelOrder(ctx context.Context, order *models.Order) error {
 		order.Status = models.OrderCancelled
 		order.CancelledAt = &now
 
-		return model.Save(ctx, order)
+		if err := model.Save(ctx, order); err != nil {
+			return err
+		}
+
+		return db.AfterCommit(ctx, func(ctx context.Context) error {
+			return annulQRs(ctx, order.ID)
+		})
 	})
 }
 

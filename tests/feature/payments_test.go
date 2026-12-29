@@ -359,10 +359,10 @@ func TestSweepStopsAskingAboutLongExpiredCharges(t *testing.T) {
 	}
 }
 
-func TestALatePaymentForACancelledOrderWaitsForAPerson(t *testing.T) {
+func TestCancellingAnOrderAnnulsItsQR(t *testing.T) {
 	client := tests.New(t, laraveltest.Env(map[string]string{"ORDER_ABANDON_MINUTES": "30"}))
 	order := orderedShirt(t, client)
-	qr := requestQR(client, order)
+	requestQR(client, order)
 
 	client.Travel(31 * time.Minute)
 	if err := actions.Sweep(client.Context()); err != nil {
@@ -372,13 +372,11 @@ func TestALatePaymentForACancelledOrderWaitsForAPerson(t *testing.T) {
 		t.Fatalf("the order is %s", stored.Status)
 	}
 
-	payCharge(t, client, latestPayment(t, client, order.Order.ID), qr.Amount)
-	if err := actions.Sweep(client.Context()); err != nil {
-		t.Fatal(err)
-	}
-
 	payment := latestPayment(t, client, order.Order.ID)
-	if payment.Status != models.PaymentReview || payment.ReviewReason == nil {
-		t.Errorf("money for a cancelled order should wait for a person, got %+v", payment)
+	if payment.QRCancelledAt == nil {
+		t.Fatal("the QR of a cancelled order can still be paid")
+	}
+	if err := services.From(client.Context()).Sandbox.Pay(*payment.QRReference, payment.Amount); err == nil {
+		t.Error("the bank accepted money for an annulled QR")
 	}
 }

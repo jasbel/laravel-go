@@ -3,6 +3,8 @@ import { Form, Head, Link, usePage } from '@inertiajs/react';
 import {
     BadgePercent,
     BadgeCheck,
+    Banknote,
+    Landmark,
     BookOpen,
     CalendarDays,
     ClipboardList,
@@ -177,6 +179,8 @@ export default function AppLayout({ title, children }: { title: string; children
                 ...(storeCash ? [cashHub] : []),
                 ...(canSwitch
                     ? [
+                          { href: '/bank/payments', label: 'QR cobrados', icon: Banknote },
+                          { href: '/bank/movements', label: 'Movimientos', icon: Landmark },
                           { href: '/shops', label: 'Marcas', icon: BadgeCheck },
                           { href: '/cashregisters', label: 'Módulos de caja', icon: ToggleRight },
                       ]

@@ -4,14 +4,17 @@ import (
 	"crypto/aes"
 	"crypto/cipher"
 	"encoding/base64"
+	"net/http"
 	"strings"
 	"testing"
 
 	"go.laravel.com/httpclienttest"
 	"go.laravel.com/laraveltest"
+	"go.laravel.com/model"
 	"go.laravel.com/numeric"
 	"go.laravel.com/webtest"
 
+	"app/actions"
 	"app/models"
 	"app/tests"
 )
@@ -35,6 +38,9 @@ type fakeBaneco struct {
 	code      int
 	collected string
 	failure   string
+	// paid es la lista de QR cobrados del día, y refusesCancel el banco que no anula.
+	paid          []map[string]any
+	refusesCancel bool
 }
 
 // fails es el banco que contesta 200 pero con un error dentro.
@@ -106,6 +112,28 @@ func banecoStore(t *testing.T) (*laraveltest.Client, *fakeBaneco) {
 				return httpclienttest.JSON(bank.reported())
 			},
 		)).
+		Respond("gateway.baneco.test/api/qrsimple/cancelQR", httpclienttest.AnswerFunc(
+			func(*httpclienttest.Request) httpclienttest.Answer {
+				if bank.refusesCancel {
+					return httpclienttest.JSON(map[string]any{"responseCode": 1, "message": "QR pagado"})
+				}
+
+				return httpclienttest.JSON(map[string]any{"responseCode": 0, "message": ""})
+			},
+		)).
+		Respond("gateway.baneco.test/api/qrsimple/v2/paidQR/*", httpclienttest.AnswerFunc(
+			func(*httpclienttest.Request) httpclienttest.Answer {
+				return httpclienttest.JSON(map[string]any{"paymentList": bank.paid, "responseCode": 0})
+			},
+		)).
+		Respond("gateway.baneco.test/api/accounts/queryMovements", httpclienttest.JSON(map[string]any{
+			"responseCode":  0,
+			"accountHeader": map[string]any{"currency": "BOB", "balance": 203.56, "balanceAvailable": 203.56},
+			"accountDetailList": []map[string]any{{
+				"transactionId": 1017849241, "date": "2026-10-01", "time": "22:03:53",
+				"amount": 3.2, "description": "CREDITO ACH QR", "clienteNote": "VENTA CS000005",
+			}},
+		})).
 		PreventStrayRequests()
 
 	return client, bank
@@ -377,4 +405,85 @@ func TestBanecoStatusErrorIsNotAPendingPayment(t *testing.T) {
 	bank.fails("servicio no disponible")
 
 	notify(client, "/webhooks/qr/"+banecoSecret).AssertInternalServerError()
+}
+
+func (b *fakeBaneco) lists(amount string) {
+	b.paid = []map[string]any{{
+		"qrId": banecoQRID, "amount": amount, "currency": "BOB",
+		"paymentDate": "2026-12-10T00:00:00", "paymentTime": "10:30:00", "senderName": "PEDRO PEREZ",
+	}}
+}
+
+func TestBanecoAnnulsTheQRWhenTheOrderIsCancelled(t *testing.T) {
+	client, bank := banecoStore(t)
+	order := orderedShirt(t, client)
+	requestQR(client, order)
+
+	stored := storedOrder(t, client, order.Order.ID)
+	if err := actions.CancelOrder(client.Context(), &stored); err != nil {
+		t.Fatal(err)
+	}
+
+	sent := askedFor(t, bank, "/api/qrsimple/cancelQR")
+	if sent.Method != http.MethodDelete || sent.Data()["qrId"] != banecoQRID {
+		t.Errorf("se anuló con %s %v", sent.Method, sent.Data())
+	}
+}
+
+func TestBanecoMoneyForACancelledOrderWaitsForAPerson(t *testing.T) {
+	client, bank := banecoStore(t)
+	order := orderedShirt(t, client)
+	requestQR(client, order)
+	bank.refusesCancel = true
+
+	stored := storedOrder(t, client, order.Order.ID)
+	if err := actions.CancelOrder(client.Context(), &stored); err != nil {
+		t.Fatal(err)
+	}
+	bank.collects("200.00")
+	bank.lists("200.00")
+	if err := actions.ReconcileBank(client.Context()); err != nil {
+		t.Fatal(err)
+	}
+
+	if payment := latestPayment(t, client, order.Order.ID); payment.Status != models.PaymentReview {
+		t.Errorf("el pago quedó %s", payment.Status)
+	}
+}
+
+func TestBanecoPaidListCreditsAVoucherTheBankCollected(t *testing.T) {
+	client, bank := banecoStore(t)
+	order := orderedShirt(t, client)
+	requestQR(client, order)
+	bank.refusesCancel = true
+	uploadVoucher(client, order, "123")
+
+	bank.lists(latestPayment(t, client, order.Order.ID).Amount.String())
+	if err := actions.ReconcileBank(client.Context()); err != nil {
+		t.Fatal(err)
+	}
+
+	if stored := storedOrder(t, client, order.Order.ID); stored.Status != models.OrderPaid {
+		t.Errorf("el pedido quedó %s", stored.Status)
+	}
+}
+
+func TestOnlyTheOwnerSeesTheBankAccount(t *testing.T) {
+	client, bank := banecoStore(t)
+	bank.lists("200.00")
+
+	boss := admin(client)
+	owner := client.ActingAs(&boss)
+	owner.Get("/bank/payments?date=2026-12-10").AssertOK()
+	owner.Get("/bank/movements").AssertOK()
+
+	for _, scope := range []string{models.AdminScopeApparel, models.AdminScopeSalon} {
+		limited := admin(client)
+		limited.AdminScope = &scope
+		if err := model.Save(client.Context(), &limited); err != nil {
+			t.Fatal(err)
+		}
+		client.ActingAs(&limited).Get("/bank/movements").AssertForbidden()
+		client.ActingAs(&limited).Get("/bank/payments").AssertForbidden()
+	}
 }

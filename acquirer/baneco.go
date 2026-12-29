@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
@@ -69,6 +70,33 @@ type banecoQR struct {
 	Message string `json:"message"`
 }
 
+type banecoAnswer struct {
+	Code    int    `json:"responseCode"`
+	Message string `json:"message"`
+}
+
+type banecoPaidList struct {
+	banecoAnswer
+	Payments []banecoPaidQR `json:"paymentList"`
+}
+
+type banecoStatement struct {
+	banecoAnswer
+	Header struct {
+		Currency  string          `json:"currency"`
+		Balance   numeric.Decimal `json:"balance"`
+		Available numeric.Decimal `json:"balanceAvailable"`
+	} `json:"accountHeader"`
+	Details []struct {
+		ID          int64           `json:"transactionId"`
+		Date        string          `json:"date"`
+		Time        string          `json:"time"`
+		Amount      numeric.Decimal `json:"amount"`
+		Description string          `json:"description"`
+		Note        string          `json:"clienteNote"`
+	} `json:"accountDetailList"`
+}
+
 type banecoStatus struct {
 	Code     int            `json:"responseCode"`
 	Status   int            `json:"statusQrCode"`
@@ -77,10 +105,15 @@ type banecoStatus struct {
 }
 
 type banecoPaidQR struct {
-	Amount   numeric.Decimal `json:"amount"`
-	Currency string          `json:"currency"`
-	Date     string          `json:"paymentDate"`
-	Time     string          `json:"paymentTime"`
+	QRID          string          `json:"qrId"`
+	TransactionID string          `json:"transactionId"`
+	Amount        numeric.Decimal `json:"amount"`
+	Currency      string          `json:"currency"`
+	Date          string          `json:"paymentDate"`
+	Time          string          `json:"paymentTime"`
+	Sender        string          `json:"senderName"`
+	SenderAccount string          `json:"senderAccount"`
+	Description   string          `json:"description"`
 }
 
 // Create le pide al banco un QR que el cliente pueda escanear. La referencia
@@ -171,6 +204,117 @@ func (b *Baneco) Status(ctx context.Context, reference string) (ChargeStatus, er
 	default:
 		return ChargeStatus{State: Pending}, nil
 	}
+}
+
+// Cancel anula el QR en el banco.
+func (b *Baneco) Cancel(ctx context.Context, reference string) error {
+	if err := b.configured(); err != nil {
+		return err
+	}
+
+	token, err := b.accessToken(ctx)
+	if err != nil {
+		return err
+	}
+
+	answer, err := b.Client.
+		Token(token).
+		JSON(map[string]string{"qrId": reference}).
+		DeleteJSON[banecoAnswer](ctx, "/api/qrsimple/cancelQR")
+	if err != nil {
+		return fmt.Errorf("baneco: anulando el QR %s: %w", reference, err)
+	}
+	if answer.Code != 0 {
+		return fmt.Errorf("baneco: anulando el QR %s: %s", reference, said(answer.Message))
+	}
+
+	return nil
+}
+
+// PaidOn lista los QR que el banco cobró en un día.
+func (b *Baneco) PaidOn(ctx context.Context, day time.Time) ([]Receipt, error) {
+	if err := b.configured(); err != nil {
+		return nil, err
+	}
+
+	token, err := b.accessToken(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	listed, err := b.Client.
+		Token(token).
+		URLParameters("day", day.Format("20060102")).
+		GetJSON[banecoPaidList](ctx, "/api/qrsimple/v2/paidQR/{day}")
+	if err != nil {
+		return nil, fmt.Errorf("baneco: listando los QR pagados: %w", err)
+	}
+	if listed.Code != 0 {
+		return nil, fmt.Errorf("baneco: listando los QR pagados: %s", said(listed.Message))
+	}
+
+	receipts := make([]Receipt, 0, len(listed.Payments))
+	for _, paid := range listed.Payments {
+		// El banco manda la fecha con una hora en cero; la hora real va aparte.
+		date, _, _ := strings.Cut(paid.Date, "T")
+		receipts = append(receipts, Receipt{
+			Reference:     paid.QRID,
+			TransactionID: paid.TransactionID,
+			Date:          date,
+			Time:          paid.Time,
+			Currency:      paid.Currency,
+			Amount:        paid.Amount,
+			Sender:        paid.Sender,
+			SenderAccount: paid.SenderAccount,
+			Description:   paid.Description,
+		})
+	}
+
+	return receipts, nil
+}
+
+// Movements pide el extracto de la cuenta que recibe los cobros.
+func (b *Baneco) Movements(ctx context.Context, from, to time.Time) (Account, error) {
+	if err := b.configured(); err != nil {
+		return Account{}, err
+	}
+
+	token, err := b.accessToken(ctx)
+	if err != nil {
+		return Account{}, err
+	}
+
+	account, err := b.encrypt(b.Account)
+	if err != nil {
+		return Account{}, err
+	}
+
+	statement, err := b.Client.
+		Token(token).
+		JSON(map[string]string{
+			"accountCode": account,
+			"startDate":   from.Format(time.DateOnly),
+			"endDate":     to.Format(time.DateOnly),
+		}).
+		PostJSON[banecoStatement](ctx, "/api/accounts/queryMovements")
+	if err != nil {
+		return Account{}, fmt.Errorf("baneco: consultando movimientos: %w", err)
+	}
+	if statement.Code != 0 {
+		return Account{}, fmt.Errorf("baneco: consultando movimientos: %s", said(statement.Message))
+	}
+
+	movements := make([]Movement, 0, len(statement.Details))
+	for _, detail := range statement.Details {
+		movements = append(movements, Movement(detail))
+	}
+
+	return Account{
+		Currency:  statement.Header.Currency,
+		Balance:   statement.Header.Balance,
+		Available: statement.Header.Available,
+		Movements: movements,
+	}, nil
 }
 
 // collected suma lo que el banco dice haber recibido. Un QR cobrado sin ningún

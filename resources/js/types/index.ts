@@ -149,6 +149,7 @@ export type Payment = {
     status: PaymentStatus;
     kind: PaymentKind;
     qr_payload: string | null;
+    qr_cancelled_at: string | null;
     expires_at: string | null;
     voucher_note: string | null;
     review_reason: string | null;

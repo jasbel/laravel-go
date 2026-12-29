@@ -1,0 +1,134 @@
+package actions
+
+import (
+	"context"
+	"log/slog"
+	"time"
+
+	"go.laravel.com/date"
+	"go.laravel.com/db"
+	"go.laravel.com/model"
+
+	"app/acquirer"
+	"app/models"
+)
+
+// BankReceipt es un cobro que el banco da por recibido junto al pago de la
+// tienda al que corresponde, si lo hay.
+type BankReceipt struct {
+	acquirer.Receipt
+	Payment *models.Payment `json:"payment"`
+}
+
+// ReconcileDay cruza los QR que el banco cobró en un día con los pagos de la
+// tienda, y acredita los que ni el aviso ni el barrido alcanzaron a ver.
+func ReconcileDay(ctx context.Context, day time.Time) ([]BankReceipt, error) {
+	provider, err := acquirerOf(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	receipts, err := provider.PaidOn(ctx, day)
+	if err != nil {
+		return nil, err
+	}
+
+	matched := make([]BankReceipt, 0, len(receipts))
+	for _, receipt := range receipts {
+		row := BankReceipt{Receipt: receipt}
+
+		payment, err := model.Query[models.Payment]().WhereEq("qr_reference", receipt.Reference).Latest("id").First(ctx)
+		if db.IsNotFound(err) {
+			slog.WarnContext(ctx, "El banco cobró un QR que la tienda no conoce.", "qr", receipt.Reference)
+			matched = append(matched, row)
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+
+		if err := credit(ctx, &payment, receipt); err != nil {
+			slog.ErrorContext(ctx, "Conciliando un cobro del banco.", "payment_id", payment.ID, "error", err)
+		}
+		row.Payment = &payment
+		matched = append(matched, row)
+	}
+
+	return matched, nil
+}
+
+// ReconcileBank repasa ayer y hoy, para que un cobro de medianoche no se pierda.
+func ReconcileBank(ctx context.Context) error {
+	if _, err := acquirerOf(ctx); err != nil {
+		return nil
+	}
+
+	today := date.Now(ctx).In(models.SalonLocation())
+	for _, day := range []time.Time{today.AddDate(0, 0, -1), today} {
+		if _, err := ReconcileDay(ctx, day); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+// credit acredita lo que Reconcile no mira: un comprobante subido sobre un QR
+// que el banco sí cobró, y un pago rechazado cuyo dinero llegó igual.
+func credit(ctx context.Context, payment *models.Payment, receipt acquirer.Receipt) error {
+	switch {
+	case payment.Status == models.PaymentPending || payment.Status == models.PaymentExpired:
+		return Reconcile(ctx, payment)
+	case payment.Status == models.PaymentRejected:
+		return sendToReview(ctx, payment, "El banco cobró el QR de un pago rechazado.")
+	case payment.Status == models.PaymentReview && payment.Kind == models.PaymentVoucher && receipt.Amount.Equal(payment.Amount):
+		order, err := model.Find[models.Order](ctx, payment.OrderID)
+		if err != nil || !order.HasDebt() {
+			return err
+		}
+
+		return applyPayment(ctx, payment, nil)
+	}
+
+	return nil
+}
+
+// annulQRs anula en el banco los QR del pedido que todavía se podrían pagar.
+// Si el banco se niega (porque ya lo cobró, por ejemplo) el pago queda como
+// estaba, y la conciliación se ocupa del dinero.
+func annulQRs(ctx context.Context, orderID int64) error {
+	provider, err := acquirerOf(ctx)
+	if err != nil {
+		return nil
+	}
+
+	now := date.Now(ctx)
+	payments, err := model.Query[models.Payment]().
+		WhereEq("order_id", orderID).
+		Where("status", "!=", models.PaymentPaid).
+		WhereNotNull("qr_reference").
+		WhereNull("qr_cancelled_at").
+		Where("expires_at", ">=", now.Add(-latePaymentWindow)).
+		Get(ctx)
+	if err != nil {
+		return err
+	}
+
+	for i := range payments {
+		if err := provider.Cancel(ctx, *payments[i].QRReference); err != nil {
+			slog.WarnContext(ctx, "No se pudo anular un QR.", "payment_id", payments[i].ID, "error", err)
+			continue
+		}
+
+		payments[i].QRCancelledAt = &now
+		// Pendiente y anulado, el barrido lo daría por rechazado y avisaría al cliente.
+		if payments[i].Status == models.PaymentPending {
+			payments[i].Status = models.PaymentExpired
+		}
+		if err := model.Save(ctx, &payments[i]); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}

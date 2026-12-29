@@ -9,6 +9,8 @@ import (
 	"go.laravel.com/web"
 
 	"app/backoffice"
+	"app/handlers/bankmovements"
+	"app/handlers/bankpayments"
 	"app/handlers/cashbalances"
 	"app/handlers/cashclosures"
 	"app/handlers/cashmovements"
@@ -346,6 +348,11 @@ func Web(route *routing.Router, cfg *config.Config) {
 		Update:  shops.Update,
 		Destroy: shops.Destroy,
 	})
+
+	// La cuenta del banco es de la tienda entera: solo la ve el administrador general.
+	bank := staff.Prefix("/bank").Name("bank.").Middleware(backoffice.Owner{})
+	bank.Get("/payments", bankpayments.Index).Name("payments.index")
+	bank.Get("/movements", bankmovements.Index).Name("movements.index")
 
 	staff.Get("/cash", cashbalances.Index).Name("cash.index")
 

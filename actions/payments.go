@@ -46,6 +46,11 @@ func CreateQR(ctx context.Context, order *models.Order, amount *numeric.Decimal)
 		return models.Payment{}, false, err
 	}
 
+	// Los QR anteriores del pedido dejan de servir antes de entregar uno nuevo.
+	if err := annulQRs(ctx, order.ID); err != nil {
+		return models.Payment{}, false, err
+	}
+
 	expiresAt := date.Now(ctx).Add(services.From(ctx).QRExpiresIn)
 	charge, err := provider.Create(ctx, acquirer.Charge{
 		Amount:    installment,
@@ -241,6 +246,10 @@ func AttachVoucher(ctx context.Context, order *models.Order, amount *numeric.Dec
 	if err := model.Save(ctx, open); err != nil {
 		storage.From(ctx).Delete(ctx, path)
 
+		return models.Payment{}, err
+	}
+	// Quien ya mandó su comprobante no debe poder pagar otra vez con el mismo QR.
+	if err := annulQRs(ctx, order.ID); err != nil {
 		return models.Payment{}, err
 	}
 	notifyPaymentReview(ctx, open, reason)
@@ -490,7 +499,10 @@ func applyPayment(ctx context.Context, payment *models.Payment, reviewer *models
 			notifyPaymentReceived(ctx, &order, payment)
 		}
 
-		return nil
+		// Con el saldo cambiado, un QR abierto cobraría de más.
+		return db.AfterCommit(ctx, func(ctx context.Context) error {
+			return annulQRs(ctx, order.ID)
+		})
 	})
 }
 

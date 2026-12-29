@@ -41,10 +41,49 @@ type ChargeStatus struct {
 	Reason     string
 }
 
+// Receipt es un cobro por QR que el banco da por recibido en un día.
+type Receipt struct {
+	Reference     string          `json:"reference"`
+	TransactionID string          `json:"transaction_id"`
+	Date          string          `json:"date"`
+	Time          string          `json:"time"`
+	Currency      string          `json:"currency"`
+	Amount        numeric.Decimal `json:"amount"`
+	Sender        string          `json:"sender"`
+	SenderAccount string          `json:"sender_account"`
+	Description   string          `json:"description"`
+}
+
+// Statement es el extracto de la cuenta que recibe los cobros. Solo lo ofrece
+// un banco de verdad: el sandbox no tiene cuenta.
+type Statement interface {
+	Movements(ctx context.Context, from, to time.Time) (Account, error)
+}
+
+type Account struct {
+	Currency  string          `json:"currency"`
+	Balance   numeric.Decimal `json:"balance"`
+	Available numeric.Decimal `json:"available"`
+	Movements []Movement      `json:"movements"`
+}
+
+// Movement lleva el monto con signo: negativo es un débito.
+type Movement struct {
+	ID          int64           `json:"id"`
+	Date        string          `json:"date"`
+	Time        string          `json:"time"`
+	Amount      numeric.Decimal `json:"amount"`
+	Description string          `json:"description"`
+	Note        string          `json:"note"`
+}
+
 // Provider es lo que todo adquirente (un banco o un agregador) le ofrece a la tienda.
 type Provider interface {
 	Create(ctx context.Context, charge Charge) (Charge, error)
 	Status(ctx context.Context, reference string) (ChargeStatus, error)
+	// Cancel anula un QR para que nadie más pueda pagarlo. Falla si ya se pagó.
+	Cancel(ctx context.Context, reference string) error
+	PaidOn(ctx context.Context, day time.Time) ([]Receipt, error)
 }
 
 // Sandbox es un adquirente que vive en memoria, para desarrollo y pruebas.
@@ -57,6 +96,7 @@ type Sandbox struct {
 type sandboxCharge struct {
 	charge Charge
 	status ChargeStatus
+	paidAt time.Time
 }
 
 func NewSandbox() *Sandbox {
@@ -92,6 +132,32 @@ func (s *Sandbox) Pay(reference string, amount numeric.Decimal) error {
 	return s.update(reference, ChargeStatus{State: Paid, AmountPaid: amount})
 }
 
+func (s *Sandbox) Cancel(_ context.Context, reference string) error {
+	return s.update(reference, ChargeStatus{State: Rejected, Reason: "QR anulado."})
+}
+
+func (s *Sandbox) PaidOn(_ context.Context, day time.Time) ([]Receipt, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	receipts := []Receipt{}
+	for reference, found := range s.charges {
+		paidAt := found.paidAt.In(day.Location())
+		if found.status.State != Paid || paidAt.Format(time.DateOnly) != day.Format(time.DateOnly) {
+			continue
+		}
+		receipts = append(receipts, Receipt{
+			Reference: reference,
+			Date:      paidAt.Format(time.DateOnly),
+			Time:      paidAt.Format(time.TimeOnly),
+			Currency:  found.charge.Currency,
+			Amount:    found.status.AmountPaid,
+		})
+	}
+
+	return receipts, nil
+}
+
 // Reject simula al banco rechazando el cobro.
 func (s *Sandbox) Reject(reference, reason string) error {
 	return s.update(reference, ChargeStatus{State: Rejected, Reason: reason})
@@ -110,6 +176,9 @@ func (s *Sandbox) update(reference string, status ChargeStatus) error {
 	}
 
 	found.status = status
+	if status.State == Paid {
+		found.paidAt = time.Now()
+	}
 
 	return nil
 }

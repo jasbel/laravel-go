@@ -186,4 +186,13 @@ npm --prefix vitrina run check    # tipos de la vitrina
 ```
 
 
-agregar anseble si para futuro nos va bien
+agregar ansible si para futuro nos va bien
+
+---
+
+Qué mandar al banco:
+
+Solicito activar la notificación de pago de QR (notifyPaymentQR).
+Usuario API: <tu usuario del token>
+URL (POST): https://api-tienda.asbel.dev/webhooks/qr/<QR_WEBHOOK_SECRET>
+No requiere Bearer Token ni Basic Auth.
