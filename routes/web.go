@@ -11,6 +11,7 @@ import (
 	"app/backoffice"
 	"app/handlers/bankmovements"
 	"app/handlers/bankpayments"
+	"app/handlers/bankqrs"
 	"app/handlers/cashbalances"
 	"app/handlers/cashclosures"
 	"app/handlers/cashmovements"
@@ -52,6 +53,7 @@ import (
 	"app/handlers/productpublications"
 	"app/handlers/products"
 	"app/handlers/productsuggestions"
+	"app/handlers/qrcancellations"
 	"app/handlers/salonappointmentcorrections"
 	"app/handlers/salonappointmentpayments"
 	"app/handlers/salonappointments"
@@ -353,6 +355,8 @@ func Web(route *routing.Router, cfg *config.Config) {
 	bank := staff.Prefix("/bank").Name("bank.").Middleware(backoffice.Owner{})
 	bank.Get("/payments", bankpayments.Index).Name("payments.index")
 	bank.Get("/movements", bankmovements.Index).Name("movements.index")
+	bank.Get("/qrs", bankqrs.Index).Name("qrs.index")
+	bank.Post("/qrs/{payment}/cancellation", qrcancellations.Store).Name("qrcancellations.store")
 
 	staff.Get("/cash", cashbalances.Index).Name("cash.index")
 

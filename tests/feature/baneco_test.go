@@ -4,6 +4,7 @@ import (
 	"crypto/aes"
 	"crypto/cipher"
 	"encoding/base64"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -485,5 +486,29 @@ func TestOnlyTheOwnerSeesTheBankAccount(t *testing.T) {
 		}
 		client.ActingAs(&limited).Get("/bank/movements").AssertForbidden()
 		client.ActingAs(&limited).Get("/bank/payments").AssertForbidden()
+	}
+}
+
+func TestTheOwnerCancelsAQRFromTheList(t *testing.T) {
+	client, bank := banecoStore(t)
+	order := orderedShirt(t, client)
+	requestQR(client, order)
+	payment := latestPayment(t, client, order.Order.ID)
+
+	boss := admin(client)
+	owner := client.ActingAs(&boss)
+	owner.Get("/bank/qrs").AssertOK()
+
+	path := fmt.Sprintf("/bank/qrs/%d/cancellation", payment.ID)
+	bank.refusesCancel = true
+	owner.PostJSON(path, nil).AssertConflict()
+	if latestPayment(t, client, order.Order.ID).QRCancelledAt != nil {
+		t.Fatal("quedó anulado aunque el banco se negó")
+	}
+
+	bank.refusesCancel = false
+	owner.PostJSON(path, nil)
+	if latestPayment(t, client, order.Order.ID).QRCancelledAt == nil {
+		t.Fatal("el QR no quedó anulado")
 	}
 }

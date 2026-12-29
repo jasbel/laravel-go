@@ -179,6 +179,7 @@ export default function AppLayout({ title, children }: { title: string; children
                 ...(storeCash ? [cashHub] : []),
                 ...(canSwitch
                     ? [
+                          { href: '/bank/qrs', label: 'QR generados', icon: QrCode },
                           { href: '/bank/payments', label: 'QR cobrados', icon: Banknote },
                           { href: '/bank/movements', label: 'Movimientos', icon: Landmark },
                           { href: '/shops', label: 'Marcas', icon: BadgeCheck },
