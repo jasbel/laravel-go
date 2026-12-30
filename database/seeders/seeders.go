@@ -549,9 +549,11 @@ func newSalonStylist(ctx context.Context, name, specialty, phone, rate string) (
 		return models.SalonStylist{}, err
 	}
 
-	// Lunes a sábado de 09:00 a 19:00, con una hora de almuerzo.
-	hours := make([]models.SalonStylistHours, 0, 6)
-	for weekday := int64(1); weekday <= 6; weekday++ {
+	// Toda la semana de 09:00 a 19:00, con una hora de almuerzo. El salón demo
+	// abre también el domingo porque las citas de ejemplo caen hoy, ayer y hace
+	// tres días, sea el día que sea.
+	hours := make([]models.SalonStylistHours, 0, 7)
+	for weekday := int64(0); weekday <= 6; weekday++ {
 		breakStart, breakEnd := int64(13*60), int64(14*60)
 		hours = append(hours, models.SalonStylistHours{
 			StylistID:     stylist.ID,

@@ -17,6 +17,7 @@ import (
 	"go.laravel.com/numeric"
 	"go.laravel.com/webtest"
 
+	"app/acquirer"
 	"app/actions"
 	"app/models"
 	"app/services"
@@ -50,6 +51,8 @@ type fakeBaneco struct {
 	currency  string
 	generated int
 	revoked   int
+	// single manda el pago de statusQR como un objeto y no como una lista.
+	single bool
 }
 
 // fails es el banco que contesta 200 pero con un error dentro.
@@ -80,12 +83,17 @@ func (b *fakeBaneco) reported() map[string]any {
 
 	reported := map[string]any{"statusQrCode": b.code, "responseCode": 0, "message": ""}
 	if b.collected != "" {
-		reported["payment"] = []map[string]any{{
+		payment := map[string]any{
 			"amount":      b.collected,
 			"currency":    b.currency,
 			"paymentDate": "2026-12-10",
 			"paymentTime": "10:30:00",
-		}}
+		}
+		if b.single {
+			reported["payment"] = payment
+		} else {
+			reported["payment"] = []map[string]any{payment}
+		}
 	}
 
 	return reported
@@ -787,5 +795,108 @@ func TestProductionNeverCollectsWithTheSandbox(t *testing.T) {
 
 	if services.New(config.NewEnv(map[string]string{"APP_ENV": "production", "QR_PROVIDER": "baneco"}), nil).QR == nil {
 		t.Error("la tienda no cobra con el banco configurado")
+	}
+}
+
+// El documento del banco describe el pago de statusQR como un objeto.
+func TestBanecoReadsAPaymentSentAsAnObject(t *testing.T) {
+	client, bank := banecoStore(t)
+	order := orderedShirt(t, client)
+	requestQR(client, order)
+
+	bank.single = true
+	bank.collects("200.00")
+	notify(client, "/webhooks/qr/"+banecoSecret).AssertOK().AssertJSONPath("status", "paid")
+}
+
+// Sin sucursal configurada no viaja un branchCode vacío.
+func TestBanecoLeavesOutAMissingBranch(t *testing.T) {
+	client, bank := banecoStore(t)
+	services.From(client.Context()).QR.(*acquirer.Baneco).Branch = ""
+	requestQR(client, orderedShirt(t, client))
+
+	if _, sent := askedFor(t, bank, "/api/qrsimple/generateQR").Data()["branchCode"]; sent {
+		t.Error("el banco recibió un branchCode vacío")
+	}
+}
+
+// Quien confirma a mano un QR que el cliente todavía puede pagar lo anula,
+// para que un cobro posterior no entre sin dejar rastro.
+func TestVerifyingByHandAnnulsTheLiveQR(t *testing.T) {
+	client, bank := banecoStore(t)
+	order := orderedShirt(t, client)
+	requestQR(client, order)
+	payment := latestPayment(t, client, order.Order.ID)
+	boss := admin(client)
+
+	if err := actions.VerifyPayment(client.Context(), &payment, &boss, nil); err != nil {
+		t.Fatal(err)
+	}
+
+	if bank.requests("cancelQR") != 1 {
+		t.Error("el QR sigue pagable en el banco")
+	}
+	if stored := latestPayment(t, client, order.Order.ID); stored.Status != models.PaymentPaid || stored.QRCancelledAt == nil {
+		t.Errorf("el pago quedó %s, anulado %v", stored.Status, stored.QRCancelledAt)
+	}
+}
+
+func TestRejectingByHandAnnulsTheLiveQR(t *testing.T) {
+	client, bank := banecoStore(t)
+	order := orderedShirt(t, client)
+	requestQR(client, order)
+	payment := latestPayment(t, client, order.Order.ID)
+	boss := admin(client)
+
+	if err := actions.RejectPayment(client.Context(), &payment, &boss, "No llegó"); err != nil {
+		t.Fatal(err)
+	}
+
+	if stored := latestPayment(t, client, order.Order.ID); stored.Status != models.PaymentRejected || stored.QRCancelledAt == nil {
+		t.Errorf("el pago quedó %s, anulado %v", stored.Status, stored.QRCancelledAt)
+	}
+	if bank.requests("cancelQR") != 1 {
+		t.Error("el QR sigue pagable en el banco")
+	}
+}
+
+// Si el banco no anula el QR, puede que ya esté cobrado: nadie lo decide a ciegas.
+func TestNoDecisionByHandWhileTheBankKeepsTheQR(t *testing.T) {
+	client, bank := banecoStore(t)
+	order := orderedShirt(t, client)
+	requestQR(client, order)
+	payment := latestPayment(t, client, order.Order.ID)
+	boss := admin(client)
+	bank.refusesCancel = true
+
+	if err := actions.VerifyPayment(client.Context(), &payment, &boss, nil); err == nil {
+		t.Fatal("se confirmó un QR que el banco no quiso anular")
+	}
+	if stored := storedOrder(t, client, order.Order.ID); !stored.PaidAmount.IsZero() {
+		t.Errorf("el pedido quedó con %s abonados", stored.PaidAmount)
+	}
+}
+
+// Abrir la lista de cobros no acredita nada; conciliar el día sí.
+func TestTheOwnerReconcilesADayOnPurpose(t *testing.T) {
+	client, bank := banecoStore(t)
+	order := orderedShirt(t, client)
+	requestQR(client, order)
+	bank.refusesCancel = true
+	uploadVoucher(client, order, "123")
+	bank.lists(latestPayment(t, client, order.Order.ID).Amount.String())
+
+	boss := admin(client)
+	owner := client.ActingAs(&boss)
+	owner.Get("/bank/payments?date=2026-12-10").AssertOK().
+		AssertProp("totals.0.currency", "BOB").
+		AssertProp("totals.0.count", 1)
+	if stored := storedOrder(t, client, order.Order.ID); stored.Status != models.OrderPending {
+		t.Fatalf("mirar la lista dejó el pedido %s", stored.Status)
+	}
+
+	owner.PostJSON("/bank/reconciliations", map[string]any{"date": "2026-12-10"}).AssertRedirect("/bank/payments?date=2026-12-10")
+	if stored := storedOrder(t, client, order.Order.ID); stored.Status != models.OrderPaid {
+		t.Errorf("la conciliación dejó el pedido %s", stored.Status)
 	}
 }

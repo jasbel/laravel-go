@@ -17,6 +17,7 @@ type Filters struct {
 }
 
 // Index muestra los QR que el banco cobró en un día, cruzados con los pedidos.
+// Solo mira: acreditar lo que falte es la conciliación, que se pide aparte.
 func Index(r *web.Request) *web.Response {
 	var filters Filters
 	if err := r.QueryInto(&filters); err != nil {
@@ -29,7 +30,7 @@ func Index(r *web.Request) *web.Response {
 	}
 
 	failure := ""
-	receipts, err := actions.ReconcileDay(r, day)
+	receipts, err := actions.BankReceipts(r, day)
 	if err != nil {
 		slog.ErrorContext(r, "Listando los QR pagados.", "error", err)
 		failure, receipts = "El banco no respondió la lista. Intenta de nuevo en un momento.", []actions.BankReceipt{}
@@ -43,6 +44,7 @@ func Index(r *web.Request) *web.Response {
 
 	return inertia.Render("Bank/Payments", inertia.Props{
 		"receipts": receipts,
+		"totals":   actions.BankTotals(receipts),
 		"date":     day.Format(time.DateOnly),
 		"failure":  failure,
 	})

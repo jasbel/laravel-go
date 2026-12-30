@@ -103,8 +103,32 @@ type banecoStatement struct {
 type banecoStatus struct {
 	Code     int            `json:"responseCode"`
 	Status   int            `json:"statusQrCode"`
-	Payments []banecoPaidQR `json:"payment"`
+	Payments banecoPayments `json:"payment"`
 	Message  string         `json:"message"`
+}
+
+// banecoPayments es el «payment» de statusQR, que el documento del banco
+// describe como un objeto y muestra como una lista: se aceptan los dos.
+type banecoPayments []banecoPaidQR
+
+func (p *banecoPayments) UnmarshalJSON(data []byte) error {
+	if trimmed := bytes.TrimSpace(data); len(trimmed) > 0 && trimmed[0] == '{' {
+		var one banecoPaidQR
+		if err := json.Unmarshal(trimmed, &one); err != nil {
+			return err
+		}
+		*p = banecoPayments{one}
+
+		return nil
+	}
+
+	var many []banecoPaidQR
+	if err := json.Unmarshal(data, &many); err != nil {
+		return err
+	}
+	*p = many
+
+	return nil
 }
 
 type banecoPaidQR struct {
@@ -137,20 +161,25 @@ func (b *Baneco) Create(ctx context.Context, charge Charge) (Charge, error) {
 		return Charge{}, err
 	}
 
+	body := map[string]any{
+		"transactionId": charge.Order,
+		"accountCredit": account,
+		"currency":      charge.Currency,
+		"amount":        json.Number(charge.Amount.Round(2).String()),
+		"description":   fmt.Sprintf("Pedido %s", charge.Order),
+		"dueDate":       charge.ExpiresAt.Format(time.DateOnly),
+		"singleUse":     true,
+		"modifyAmount":  false,
+	}
+	// La sucursal es opcional: sin una, no se manda un código vacío.
+	if b.Branch != "" {
+		body["branchCode"] = b.Branch
+	}
+
 	generated, err := b.withToken(ctx, func(token string) (banecoQR, error) {
 		return b.Client.
 			Token(token).
-			JSON(map[string]any{
-				"transactionId": charge.Order,
-				"accountCredit": account,
-				"currency":      charge.Currency,
-				"amount":        json.Number(charge.Amount.Round(2).String()),
-				"description":   fmt.Sprintf("Pedido %s", charge.Order),
-				"dueDate":       charge.ExpiresAt.Format(time.DateOnly),
-				"singleUse":     true,
-				"modifyAmount":  false,
-				"branchCode":    b.Branch,
-			}).
+			JSON(body).
 			PostJSON[banecoQR](ctx, "/api/qrsimple/generateQR")
 	})
 	if err != nil {

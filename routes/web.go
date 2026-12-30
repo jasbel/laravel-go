@@ -12,6 +12,7 @@ import (
 	"app/handlers/bankmovements"
 	"app/handlers/bankpayments"
 	"app/handlers/bankqrs"
+	"app/handlers/bankreconciliations"
 	"app/handlers/cashbalances"
 	"app/handlers/cashclosures"
 	"app/handlers/cashmovements"
@@ -354,6 +355,7 @@ func Web(route *routing.Router, cfg *config.Config) {
 	// La cuenta del banco es de la tienda entera: solo la ve el administrador general.
 	bank := staff.Prefix("/bank").Name("bank.").Middleware(backoffice.Owner{})
 	bank.Get("/payments", bankpayments.Index).Name("payments.index")
+	bank.Post("/reconciliations", bankreconciliations.Store).Name("reconciliations.store")
 	bank.Get("/movements", bankmovements.Index).Name("movements.index")
 	bank.Get("/qrs", bankqrs.Index).Name("qrs.index")
 	bank.Post("/qrs/{payment}/cancellation", qrcancellations.Store).Name("qrcancellations.store")

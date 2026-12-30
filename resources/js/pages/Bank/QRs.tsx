@@ -83,7 +83,8 @@ export default function QRs({ qrs }: { qrs: QR[] }) {
 }
 
 function State({ qr }: { qr: QR }) {
-    if (qr.qr_cancelled_at) {
+    // Un pago pagado o rechazado se lee por su estado: anular su QR fue solo el cierre.
+    if (qr.qr_cancelled_at && (qr.status === 'expired' || qr.status === 'pending')) {
         return <Badge>Anulado</Badge>;
     }
 

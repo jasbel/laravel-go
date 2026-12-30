@@ -1,6 +1,7 @@
 package payments
 
 import (
+	"log/slog"
 	"net/http"
 
 	"go.laravel.com/inertia"
@@ -64,8 +65,9 @@ func Show(r *web.Request) *web.Response {
 	}
 
 	// A payment waiting for the bank may have been paid since the page was last opened.
+	// Si el banco no contesta, la ficha se abre igual con lo que la tienda sabe.
 	if err := actions.Reconcile(r, &payment); err != nil {
-		return web.Fail(err)
+		slog.WarnContext(r, "La ficha del pago no pudo consultar al banco.", "payment_id", payment.ID, "error", err)
 	}
 
 	payment, err = model.Query[models.Payment]().

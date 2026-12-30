@@ -270,7 +270,7 @@ func TestCounterSaleWithoutServiceIsPaidInFull(t *testing.T) {
 	client.ActingAs(&owner).Get("/salon/balance"+query).AssertOK().
 		AssertProp("attendances.0.kind", "sale").
 		AssertProp("attendances.0.products", "130.00")
-	client.ActingAs(&owner).Get("/salon/balance/export"+query).AssertOK().
+	client.ActingAs(&owner).Get("/salon/balance/export" + query).AssertOK().
 		AssertSee(";Venta;VTA-000001;Señora de paso;;").
 		AssertSee("Total;;0 atenciones y 1 ventas;;;;;;130,00;130,00;0,00;;130,00")
 

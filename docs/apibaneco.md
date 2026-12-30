@@ -472,7 +472,7 @@ La fecha debe tener el formato yyyyMMdd Response ejemplo:
 
 > **Ruta en la tienda**
 >
-> * `GET /bank/payments?date=AAAA-MM-DD` (administrador general).
+> * `GET /bank/payments?date=AAAA-MM-DD` (administrador general), y `POST /bank/reconciliations` para conciliar ese día.
 > * Conciliación automática cada hora, de ayer y hoy.
 
 8. # **Consultas de cuentas** {#consultas-de-cuentas}
@@ -699,7 +699,8 @@ El cuerpo es el del banco (`{"payment": {"qrId": "..."}}`). La respuesta lleva `
 | :---- | :---- | :---- |
 | GET | /bank/qrs | Últimos 200 QR generados, con el botón «Anular QR» |
 | POST | /bank/qrs/{payment}/cancellation | Anula un QR (`{payment}` es el id del pago en la tienda, no el `qrId`) |
-| GET | /bank/payments?date=AAAA-MM-DD | QR que el banco cobró en un día, cruzados con los pedidos |
+| GET | /bank/payments?date=AAAA-MM-DD | QR que el banco cobró en un día, cruzados con los pedidos (solo mira, no acredita) |
+| POST | /bank/reconciliations | Botón «Conciliar este día»: acredita los cobros del día (`date`) que el aviso y el barrido no vieron |
 | GET | /bank/movements?from=AAAA-MM-DD&to=AAAA-MM-DD | Saldo y movimientos de la cuenta; por defecto, los últimos 7 días |
 
 ## Qué servicio del banco usa cada cosa

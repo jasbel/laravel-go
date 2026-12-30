@@ -71,7 +71,7 @@ Paquetes de soporte: `storefront/` (formas JSON de la API pública), `services/`
 | `actions/` | Lógica de dominio reutilizable, en funciones: `PlaceOrder`, `CancelOrder`, `MarkDelivered` (pedidos); `CreateQR`, `Sync`, `Reconcile`, `AttachVoucher`, `RecordPayment`, `VerifyPayment`, `RejectPayment`, `OpenPayment`, `Sweep` (pagos); `Debts`, `OrdersWithDebt`, `RecordDebt` (cobranza); `PublishProduct`, `PruneDrafts` (inventario); `Register`, `StartSession`, `EndSession`, `EndSessions`, `VerifyEmail`, `PruneTokens` (cuentas). Transacciones con `db.Transaction`. |
 | `models/` | Structs mapeados a tablas (`model:"has_many"`, `belongs_to`, `count`) + reglas de dominio: estados, token secreto del pedido, slugs auto-generados, `ManageStore()` (habilidad de administrador). |
 | `storefront/` | Formas JSON de la API pública (`ProductCard`, `Product`, `Order`, `Payment`…). Oculta lo interno (p. ej. el hash del token) y decide qué ve la vitrina. |
-| `acquirer/` | Abstracción del proveedor de cobros QR: interfaz `Provider{Create, Status}`, error `ErrNotFound`, `Baneco` (API «QR Simple» del Banco Económico) y `Sandbox` en memoria. Otro adquirente se agrega implementando la interfaz. |
+| `acquirer/` | Abstracción del proveedor de cobros QR: interfaz `Provider{Create, Status, Cancel, PaidOn}` (y `Statement{Movements}` para el extracto, que solo ofrece el banco), error `ErrNotFound`, `Baneco` (API «QR Simple» del Banco Económico) y `Sandbox` en memoria. Otro adquirente se agrega implementando la interfaz. |
 | `vision/` | Abstracción del modelo que lee las fotos: interfaz `Provider{Describe}` e implementación `ZAI` (API de chat compatible con OpenAI). Sin `AI_KEY` no se construye y la pantalla de carga oculta el botón de sugerencia. |
 | `orderaccess/` | Middleware `Token`: para operar sobre un pedido hay que traer su token secreto (`X-Order-Token` o `?token=`), comparado en tiempo constante contra el hash guardado, o ser el cliente cuya cuenta lo hizo. |
 | `customerauth/` | La sesión del cliente en la API: `Keep`/`Forget` ponen y quitan la cookie `HttpOnly`, y `Token(r)`/`User(r)` la resuelven contra `access_tokens` (hash SHA-256). `User` sirve de guard para `auth.Via` y de consulta directa donde la cuenta es opcional; refresca `last_used_at` como mucho una vez por hora. |
@@ -371,9 +371,12 @@ mano para negocios que solo llevan caja (`section` nulo).
 | `expired` | QR vencido | `paid`, `review` (cobro tardío) |
 | `review` | falta decisión de una persona | `paid` (verificación), `rejected` (rechazo) |
 | `paid` | dinero confirmado | terminal |
-| `rejected` | banco o revisor lo rechazó | terminal (se puede emitir otro QR) |
+| `rejected` | banco o revisor lo rechazó | `review` si la conciliación encuentra que el banco sí lo cobró (una sola vez); si no, terminal (se puede emitir otro QR) |
 
 `IsOpen()` = `pending` o `review`: el pago que aún espera resolución.
+
+Confirmar o rechazar a mano un pago `pending` anula antes su QR en el banco; si el
+banco no lo anula (puede que ya esté cobrado), la decisión se rechaza con 409.
 
 **Pedido**: `pending` → `paid` (un pago se confirma) o `cancelled` (manual o por
 abandono). Ambos finales.
@@ -382,7 +385,9 @@ abandono). Ambos finales.
 
 `commands/schedule.go`: `payments-sweep` (`actions.Sweep`) cada minuto, sin
 solaparse hasta 5 minutos. Reconcilia los pagos pendientes y los vencidos hace
-menos de 72 h, y cancela pedidos abandonados. Y a diario: `products:prune-drafts`, que borra los borradores que nadie
+menos de 72 h, y cancela pedidos abandonados. `bank-reconciliation`
+(`actions.ReconcileBank`) cada hora: cruza la lista de QR pagados de ayer y hoy
+con los pagos de la tienda. Y a diario: `products:prune-drafts`, que borra los borradores que nadie
 terminó (por defecto, sin tocar desde hace 72 h) junto con sus fotos, y
 `accounts:prune-tokens`, que saca de `access_tokens` las sesiones vencidas (que ya no
 autenticaban a nadie) para que la tabla no crezca sin fin.

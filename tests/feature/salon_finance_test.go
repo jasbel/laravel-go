@@ -34,7 +34,7 @@ func TestSalonSeederLeavesTheDemoShopReady(t *testing.T) {
 		t.Fatalf("el seeder debía dejar tres especialistas, dejó %d", len(stylists))
 	}
 	for _, stylist := range stylists {
-		if len(stylist.Hours) != 6 {
+		if len(stylist.Hours) != 7 {
 			t.Fatalf("%s quedó sin su horario de la semana: %+v", stylist.Name, stylist.Hours)
 		}
 	}
@@ -380,7 +380,7 @@ func TestSalonBalanceListsAttendancesAndExportsThemToCSV(t *testing.T) {
 
 	client.ActingAs(&owner).Get("/salon/balance/export" + query).AssertOK().
 		AssertDownload("salon-atenciones-" + day + "-al-" + day + ".csv").
-		AssertSee("Atención;"+appointment.Code+";Ana Pérez;70711234;Corte;Rosa;80,00;0,00;10,00;Clienta fija;70,00;70,00;0,00").
+		AssertSee("Atención;" + appointment.Code + ";Ana Pérez;70711234;Corte;Rosa;80,00;0,00;10,00;Clienta fija;70,00;70,00;0,00").
 		AssertSee("Total;;1 atenciones y 0 ventas")
 
 	// La cajera no ve la lista ni la descarga: tiene los montos y comisiones.

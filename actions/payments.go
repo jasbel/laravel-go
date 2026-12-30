@@ -393,7 +393,9 @@ func VerifyPayment(ctx context.Context, payment *models.Payment, reviewer *model
 		return rules.Fail("amount", fmt.Sprintf("Del pedido %s solo falta Bs %s.", order.Code(), balance))
 	}
 
-	return applyPayment(ctx, payment, reviewer)
+	return decideByHand(ctx, payment, func() error {
+		return applyPayment(ctx, payment, reviewer)
+	})
 }
 
 // RejectPayment is the reviewer's word that the money never arrived in full.
@@ -402,7 +404,28 @@ func RejectPayment(ctx context.Context, payment *models.Payment, reviewer *model
 		return errResolved
 	}
 
-	return decline(ctx, payment, reviewer, reason)
+	return decideByHand(ctx, payment, func() error {
+		return decline(ctx, payment, reviewer, reason)
+	})
+}
+
+// decideByHand corre la decisión de una persona sobre un pago después de anular
+// su QR: uno que siguiera vivo cobraría más tarde sin dejar rastro.
+func decideByHand(ctx context.Context, payment *models.Payment, decide func() error) error {
+	closed, err := closeQR(ctx, payment)
+	if err != nil {
+		return err
+	}
+
+	err = decide()
+	if err != nil && closed {
+		// El banco ya lo anuló aunque la decisión no se guardó.
+		if err := markCancelled(ctx, payment); err != nil {
+			slog.ErrorContext(ctx, "No se pudo anotar un QR anulado.", "payment_id", payment.ID, "error", err)
+		}
+	}
+
+	return err
 }
 
 // OpenPayment loads the payment of an order that still waits for the bank or for a review.

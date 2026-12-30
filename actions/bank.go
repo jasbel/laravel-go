@@ -10,6 +10,7 @@ import (
 	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/model"
+	"go.laravel.com/numeric"
 	"go.laravel.com/web"
 
 	"app/acquirer"
@@ -23,9 +24,9 @@ type BankReceipt struct {
 	Payment *models.Payment `json:"payment"`
 }
 
-// ReconcileDay cruza los QR que el banco cobró en un día con los pagos de la
-// tienda, y acredita los que ni el aviso ni el barrido alcanzaron a ver.
-func ReconcileDay(ctx context.Context, day time.Time) ([]BankReceipt, error) {
+// BankReceipts cruza los QR que el banco cobró en un día con los pagos de la
+// tienda, sin cambiar ninguno: es lo que se mira antes de conciliar.
+func BankReceipts(ctx context.Context, day time.Time) ([]BankReceipt, error) {
 	provider, err := acquirerOf(ctx)
 	if err != nil {
 		return nil, err
@@ -50,14 +51,60 @@ func ReconcileDay(ctx context.Context, day time.Time) ([]BankReceipt, error) {
 			return nil, err
 		}
 
-		if err := credit(ctx, &payment, receipt); err != nil && !errors.Is(err, errResolved) {
-			slog.ErrorContext(ctx, "Conciliando un cobro del banco.", "payment_id", payment.ID, "error", err)
-		}
 		row.Payment = &payment
 		matched = append(matched, row)
 	}
 
 	return matched, nil
+}
+
+// ReconcileDay acredita los QR que el banco cobró en un día y que ni el aviso
+// ni el barrido alcanzaron a ver.
+func ReconcileDay(ctx context.Context, day time.Time) ([]BankReceipt, error) {
+	receipts, err := BankReceipts(ctx, day)
+	if err != nil {
+		return nil, err
+	}
+
+	for _, row := range receipts {
+		if row.Payment == nil {
+			continue
+		}
+		if err := credit(ctx, row.Payment, row.Receipt); err != nil && !errors.Is(err, errResolved) {
+			slog.ErrorContext(ctx, "Conciliando un cobro del banco.", "payment_id", row.Payment.ID, "error", err)
+		}
+	}
+
+	return receipts, nil
+}
+
+// BankTotal es lo que el banco cobró en una moneda.
+type BankTotal struct {
+	Currency string          `json:"currency"`
+	Amount   numeric.Decimal `json:"amount"`
+	Count    int             `json:"count"`
+}
+
+// BankTotals suma los cobros por moneda, en el orden en que aparece cada una:
+// bolivianos y dólares no se suman entre sí.
+func BankTotals(receipts []BankReceipt) []BankTotal {
+	totals := []BankTotal{}
+	at := map[string]int{}
+	for _, row := range receipts {
+		i, ok := at[row.Currency]
+		if !ok {
+			i = len(totals)
+			at[row.Currency] = i
+			totals = append(totals, BankTotal{Currency: row.Currency})
+		}
+		totals[i].Amount = totals[i].Amount.Add(row.Amount)
+		totals[i].Count++
+	}
+	for i := range totals {
+		totals[i].Amount = models.Bolivianos(totals[i].Amount)
+	}
+
+	return totals
 }
 
 // ReconcileBank repasa ayer y hoy, para que un cobro de medianoche no se pierda.
@@ -173,6 +220,33 @@ func annulQRs(ctx context.Context, orderID int64) (refused bool, err error) {
 	}
 
 	return refused, nil
+}
+
+// closeQR anula en el banco el QR que un pago pendiente todavía espera. Deja la
+// anulación en payment, sin guardarla, y dice si hubo algo que anular.
+func closeQR(ctx context.Context, payment *models.Payment) (bool, error) {
+	if payment.Status != models.PaymentPending || payment.QRReference == nil || payment.QRCancelledAt != nil {
+		return false, nil
+	}
+	provider, err := acquirerOf(ctx)
+	if err != nil {
+		return false, nil
+	}
+
+	if err := cancelAt(ctx, provider, *payment.QRReference); err != nil {
+		slog.WarnContext(ctx, "No se pudo anular un QR.", "payment_id", payment.ID, "error", err)
+		// Pasado su día de vencimiento el banco ya no lo cobra.
+		if payment.ExpiresAt != nil && models.SalonDate(*payment.ExpiresAt) < models.SalonToday(ctx) {
+			return false, nil
+		}
+
+		return false, web.Errorf(http.StatusConflict, "El banco no anuló el QR de este pago: puede que el cliente ya lo haya pagado. Espera unos minutos y vuelve a abrir el pago.")
+	}
+
+	now := date.Now(ctx)
+	payment.QRCancelledAt = &now
+
+	return true, nil
 }
 
 // cancelAt anula un QR. Uno que el adquirente no conoce tampoco se puede pagar.

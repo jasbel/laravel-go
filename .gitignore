@@ -28,4 +28,6 @@
 *.pem
 secret.md
 *.bak
+# Los worktrees que abre el agente son otros checkouts del mismo repo.
+/.claude/worktrees/
 .secret
