@@ -43,4 +43,5 @@ var All = []db.Migration{
 	{Name: "2026_12_26_140000_create_salon_sales_tables", Run: createSalonSalesTables},
 	{Name: "2026_12_29_120000_add_qr_cancelled_at_to_payments_table", Run: addQRCancelledAtToPaymentsTable},
 	{Name: "2026_12_30_120000_add_qr_collected_at_to_payments_table", Run: addQRCollectedAtToPaymentsTable},
+	{Name: "2026_12_30_130000_add_unique_qr_reference_to_payments_table", Run: addUniqueQRReferenceToPaymentsTable},
 }

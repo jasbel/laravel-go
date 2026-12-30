@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -54,12 +55,14 @@ func New(env *config.Env, app *laravel.App) Services {
 		SalonHost:     strings.ToLower(strings.TrimSpace(env.String("SALON_HOST", ""))),
 	}
 
-	switch env.String("QR_PROVIDER", "sandbox") {
-	case "sandbox":
+	production := env.String("APP_ENV", string(config.Production)) == string(config.Production)
+
+	switch provider := env.String("QR_PROVIDER", "sandbox"); {
+	case provider == "sandbox" && !production:
 		sandbox := acquirer.NewSandbox()
 		services.QR = sandbox
 		services.Sandbox = sandbox
-	case "baneco":
+	case provider == "baneco":
 		services.QR = &acquirer.Baneco{
 			Client: httpclient.BaseURL(env.String("QR_BANECO_BASE_URL", "")).
 				AcceptJSON().
@@ -72,6 +75,10 @@ func New(env *config.Env, app *laravel.App) Services {
 			Branch:        env.String("QR_BANECO_BRANCH", ""),
 			TokenLifetime: time.Duration(env.Int("QR_BANECO_TOKEN_MINUTES", 30)) * time.Minute,
 		}
+	default:
+		// En producción el sandbox entregaría QR que ningún banco puede cobrar. La
+		// tienda arranca igual, sin QR, y sigue vendiendo con los otros pagos.
+		slog.Error("La tienda no puede cobrar por QR: QR_PROVIDER no nombra un banco de verdad.", "provider", provider)
 	}
 
 	if key := env.String("AI_KEY", ""); key != "" {

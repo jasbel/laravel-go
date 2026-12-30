@@ -388,6 +388,10 @@ Esa URL va registrada con el banco. El barrido del planificador es la red de
 seguridad si un aviso se pierde, no el camino principal: si el webhook no está
 bien configurado los pagos igual se confirman, pero con minutos de retraso.
 
+El secreto viaja en esa URL, así que `deploy/Caddyfile` lo tapa en
+`/var/log/caddy/api.log`. En un servidor ya armado ese bloque `log` se copia a
+mano a `/etc/caddy/Caddyfile`, y los logs viejos todavía lo tienen escrito.
+
 ## El correo
 
 Casi ningún cliente de La Paz o Potosí tiene correo, pero el que lo deja recibe

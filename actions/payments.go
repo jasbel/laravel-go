@@ -185,7 +185,7 @@ func Reconcile(ctx context.Context, payment *models.Payment) error {
 
 	switch status.State {
 	case acquirer.Paid:
-		err = settle(ctx, payment, status.AmountPaid)
+		err = settle(ctx, payment, status)
 	case acquirer.Rejected:
 		if payment.Status == models.PaymentExpired {
 			return markCancelled(ctx, payment)
@@ -377,20 +377,20 @@ func VerifyPayment(ctx context.Context, payment *models.Payment, reviewer *model
 	}
 
 	if amount != nil {
-		order, err := model.Find[models.Order](ctx, payment.OrderID)
-		if err != nil {
-			return err
-		}
-
 		corrected := models.Bolivianos(*amount)
 		if corrected.Sign() <= 0 {
 			return rules.Fail("amount", "Escribe el monto que llegó.")
 		}
-		if balance := models.Bolivianos(order.Balance()); corrected.Cmp(balance) > 0 {
-			return rules.Fail("amount", fmt.Sprintf("Del pedido %s solo falta Bs %s.", order.Code(), balance))
-		}
 
 		payment.Amount = corrected
+	}
+
+	order, err := model.Find[models.Order](ctx, payment.OrderID)
+	if err != nil {
+		return err
+	}
+	if balance := models.Bolivianos(order.Balance()); order.HasDebt() && payment.Amount.Cmp(balance) > 0 {
+		return rules.Fail("amount", fmt.Sprintf("Del pedido %s solo falta Bs %s.", order.Code(), balance))
 	}
 
 	return applyPayment(ctx, payment, reviewer)
@@ -497,14 +497,18 @@ func acquirerOf(ctx context.Context) (acquirer.Provider, error) {
 
 // settle records money the acquirer collected. A person decides when the amount
 // disagrees with the charge, or when the order no longer waits for it.
-func settle(ctx context.Context, payment *models.Payment, paid numeric.Decimal) error {
-	if !paid.Equal(payment.Amount) {
-		return sendToReview(ctx, payment, fmt.Sprintf("El banco cobró Bs %s pero el cobro era de Bs %s.", models.Bolivianos(paid), models.Bolivianos(payment.Amount)))
-	}
+func settle(ctx context.Context, payment *models.Payment, status acquirer.ChargeStatus) error {
+	paid := status.AmountPaid
 
 	order, err := model.Find[models.Order](ctx, payment.OrderID)
 	if err != nil {
 		return err
+	}
+	if status.Currency != "" && status.Currency != order.Currency {
+		return sendToReview(ctx, payment, fmt.Sprintf("El banco cobró %s %s pero el pedido %s es en %s.", status.Currency, models.Bolivianos(paid), order.Code(), order.Currency))
+	}
+	if !paid.Equal(payment.Amount) {
+		return sendToReview(ctx, payment, fmt.Sprintf("El banco cobró Bs %s pero el cobro era de Bs %s.", models.Bolivianos(paid), models.Bolivianos(payment.Amount)))
 	}
 	if !order.HasDebt() {
 		return sendToReview(ctx, payment, fmt.Sprintf(

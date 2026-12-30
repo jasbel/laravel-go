@@ -91,7 +91,7 @@ func credit(ctx context.Context, payment *models.Payment, receipt acquirer.Recei
 		return sendToReview(ctx, payment, "El banco cobró el QR de un pago rechazado.")
 	case payment.Status == models.PaymentReview && payment.Kind == models.PaymentVoucher && receipt.Amount.Equal(payment.Amount):
 		order, err := model.Find[models.Order](ctx, payment.OrderID)
-		if err != nil || !order.HasDebt() || payment.Amount.Cmp(models.Bolivianos(order.Balance())) > 0 {
+		if err != nil || !order.HasDebt() || receipt.Currency != order.Currency || payment.Amount.Cmp(models.Bolivianos(order.Balance())) > 0 {
 			return err
 		}
 

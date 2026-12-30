@@ -316,16 +316,36 @@ export default function Show({ order, paymentMethods }: Props) {
                                                     <Form
                                                         action={`/perfumes/payments/${payment.id}/verification`}
                                                         method="post"
+                                                        className="flex flex-wrap items-center gap-1.5"
                                                     >
-                                                        {({ processing }) => (
-                                                            <Button
-                                                                type="submit"
-                                                                size="sm"
-                                                                variant="primary"
-                                                                disabled={processing}
-                                                            >
-                                                                Confirmar pago
-                                                            </Button>
+                                                        {({ errors, processing }) => (
+                                                            <>
+                                                                <Input
+                                                                    type="number"
+                                                                    name="amount"
+                                                                    aria-label="Monto que llegó"
+                                                                    min="0.01"
+                                                                    max={balance}
+                                                                    step="0.01"
+                                                                    inputMode="decimal"
+                                                                    defaultValue={payment.amount}
+                                                                    required
+                                                                    className="w-28 text-xs"
+                                                                />
+                                                                <Button
+                                                                    type="submit"
+                                                                    size="sm"
+                                                                    variant="primary"
+                                                                    disabled={processing}
+                                                                >
+                                                                    Confirmar pago
+                                                                </Button>
+                                                                {errors.amount && (
+                                                                    <p className="w-full text-xs text-thread-dark">
+                                                                        {errors.amount}
+                                                                    </p>
+                                                                )}
+                                                            </>
                                                         )}
                                                     </Form>
                                                     <Form

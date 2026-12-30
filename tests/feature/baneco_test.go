@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"go.laravel.com/config"
 	"go.laravel.com/httpclienttest"
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
@@ -18,6 +19,7 @@ import (
 
 	"app/actions"
 	"app/models"
+	"app/services"
 	"app/tests"
 )
 
@@ -33,8 +35,7 @@ const (
 	banecoImage    = "iVBORw0KGgoAAAANSUhEUg=="
 )
 
-// fakeBaneco es el banco falseado: concede el token, genera siempre el mismo
-// QR, e informa el estado que la prueba le ponga.
+// fakeBaneco es el banco falseado: concede el token, genera los QR, e informa el estado que la prueba le ponga.
 type fakeBaneco struct {
 	*httpclienttest.Fake
 	code      int
@@ -44,6 +45,11 @@ type fakeBaneco struct {
 	paid          []map[string]any
 	refusesCancel bool
 	refusesLogin  bool
+	// currency es la moneda en que pagaron, generated cuántos QR entregó, y
+	// revoked cuántas consultas rechaza por un token que ya no sirve.
+	currency  string
+	generated int
+	revoked   int
 }
 
 // fails es el banco que contesta 200 pero con un error dentro.
@@ -76,7 +82,7 @@ func (b *fakeBaneco) reported() map[string]any {
 	if b.collected != "" {
 		reported["payment"] = []map[string]any{{
 			"amount":      b.collected,
-			"currency":    "BOB",
+			"currency":    b.currency,
 			"paymentDate": "2026-12-10",
 			"paymentTime": "10:30:00",
 		}}
@@ -101,7 +107,7 @@ func banecoStore(t *testing.T) (*laraveltest.Client, *fakeBaneco) {
 		"QR_WEBHOOK_SECRET":  banecoSecret,
 	}))
 
-	bank := &fakeBaneco{}
+	bank := &fakeBaneco{currency: "BOB"}
 	bank.Fake = httpclienttest.New(client).
 		Respond("gateway.baneco.test/api/authentication/authenticate", httpclienttest.AnswerFunc(
 			func(*httpclienttest.Request) httpclienttest.Answer {
@@ -112,12 +118,25 @@ func banecoStore(t *testing.T) (*laraveltest.Client, *fakeBaneco) {
 				return httpclienttest.JSON(map[string]any{"token": "token-del-banco"})
 			},
 		)).
-		Respond("gateway.baneco.test/api/qrsimple/generateQR", httpclienttest.JSON(map[string]any{
-			"qrId":    banecoQRID,
-			"qrImage": banecoImage,
-		})).
+		Respond("gateway.baneco.test/api/qrsimple/generateQR", httpclienttest.AnswerFunc(
+			func(*httpclienttest.Request) httpclienttest.Answer {
+				bank.generated++
+
+				// El primero es banecoQRID.
+				return httpclienttest.JSON(map[string]any{
+					"qrId":    fmt.Sprintf("QR-%07d", bank.generated),
+					"qrImage": banecoImage,
+				})
+			},
+		)).
 		Respond("gateway.baneco.test/api/qrsimple/v2/statusQR/*", httpclienttest.AnswerFunc(
 			func(*httpclienttest.Request) httpclienttest.Answer {
+				if bank.revoked > 0 {
+					bank.revoked--
+
+					return httpclienttest.Status(http.StatusUnauthorized)
+				}
+
 				return httpclienttest.JSON(bank.reported())
 			},
 		)).
@@ -697,5 +716,76 @@ func TestBanecoVoucherAnnulsAnExpiredQR(t *testing.T) {
 
 	if bank.requests("cancelQR") != 1 {
 		t.Error("el QR vencido sigue pagable después del comprobante")
+	}
+}
+
+func TestBanecoRenewsATokenTheBankRevoked(t *testing.T) {
+	client, bank := banecoStore(t)
+	order := orderedShirt(t, client)
+	requestQR(client, order)
+
+	bank.collects("200.00")
+	bank.revoked = 1
+	notify(client, "/webhooks/qr/"+banecoSecret).AssertOK().AssertJSONPath("status", "paid")
+
+	if logins := bank.requests("authenticate"); logins != 2 {
+		t.Errorf("la tienda entró %d veces, se esperaban 2", logins)
+	}
+}
+
+func TestBanecoPaymentInAnotherCurrencyWaitsForAPerson(t *testing.T) {
+	client, bank := banecoStore(t)
+	order := orderedShirt(t, client)
+	requestQR(client, order)
+
+	bank.currency = "USD"
+	bank.collects("200.00")
+	notify(client, "/webhooks/qr/"+banecoSecret).AssertOK().AssertJSONPath("status", "review")
+}
+
+func TestTheQRListLeavesTheImagesOut(t *testing.T) {
+	client, _ := banecoStore(t)
+	requestQR(client, orderedShirt(t, client))
+
+	boss := admin(client)
+	client.ActingAs(&boss).Get("/bank/qrs").AssertOK().AssertSee(banecoQRID).AssertDontSee(banecoImage)
+}
+
+// Confirmar sin corregir el monto tampoco puede acreditar más que el saldo.
+func TestVerifyingCannotCreditMoreThanTheBalance(t *testing.T) {
+	client, bank := banecoStore(t)
+	order := orderedShirt(t, client)
+	requestQR(client, order)
+	bank.refusesCancel = true
+
+	stored := storedOrder(t, client, order.Order.ID)
+	boss := admin(client)
+	if _, err := actions.RecordPayment(client.Context(), &stored, numeric.MustParse("150"), nil, nil, &boss); err != nil {
+		t.Fatal(err)
+	}
+
+	payment, err := model.Query[models.Payment]().WhereEq("qr_reference", banecoQRID).First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := actions.VerifyPayment(client.Context(), &payment, &boss, nil); err == nil {
+		t.Error("se acreditaron 200 sobre un saldo de 50")
+	}
+}
+
+// Sin un banco de verdad, producción arranca pero no entrega QR falsos.
+func TestProductionNeverCollectsWithTheSandbox(t *testing.T) {
+	for _, vars := range []map[string]string{
+		{"APP_ENV": "production"},
+		{"APP_ENV": "production", "QR_PROVIDER": "sandbox"},
+		{"APP_ENV": "production", "QR_PROVIDER": "banecoo"},
+	} {
+		if built := services.New(config.NewEnv(vars), nil); built.QR != nil || built.Sandbox != nil {
+			t.Errorf("con %v la tienda cobraría con %T", vars, built.QR)
+		}
+	}
+
+	if services.New(config.NewEnv(map[string]string{"APP_ENV": "production", "QR_PROVIDER": "baneco"}), nil).QR == nil {
+		t.Error("la tienda no cobra con el banco configurado")
 	}
 }

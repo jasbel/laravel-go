@@ -30,6 +30,14 @@ api-tienda.asbel.dev {
 
 	log {
 		output file /var/log/caddy/api.log
+
+		# El banco manda el secreto del aviso en la URL: que no quede escrito.
+		format filter {
+			wrap json
+			fields {
+				request>uri regexp "^/webhooks/qr/[^/?]+" "/webhooks/qr/REDACTED"
+			}
+		}
 	}
 }
 

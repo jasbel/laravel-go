@@ -28,6 +28,8 @@ func Index(r *web.Request) *web.Response {
 
 	rows := make([]Row, 0, len(payments))
 	for _, payment := range payments {
+		// La imagen de cada QR pesa y la lista no la muestra.
+		payment.QRPayload = nil
 		rows = append(rows, Row{Payment: payment, Cancellable: actions.CanCancelQR(r, payment)})
 	}
 

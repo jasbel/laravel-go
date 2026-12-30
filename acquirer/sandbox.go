@@ -38,7 +38,9 @@ type Charge struct {
 type ChargeStatus struct {
 	State      State
 	AmountPaid numeric.Decimal
-	Reason     string
+	// Currency es la moneda en que pagaron, o vacía si el adquirente no la dice.
+	Currency string
+	Reason   string
 }
 
 // Receipt es un cobro por QR que el banco da por recibido en un día.

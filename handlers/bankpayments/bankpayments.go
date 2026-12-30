@@ -35,6 +35,12 @@ func Index(r *web.Request) *web.Response {
 		failure, receipts = "El banco no respondió la lista. Intenta de nuevo en un momento.", []actions.BankReceipt{}
 	}
 
+	for _, receipt := range receipts {
+		if receipt.Payment != nil {
+			receipt.Payment.QRPayload = nil
+		}
+	}
+
 	return inertia.Render("Bank/Payments", inertia.Props{
 		"receipts": receipts,
 		"date":     day.Format(time.DateOnly),

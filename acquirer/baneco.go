@@ -132,30 +132,27 @@ func (b *Baneco) Create(ctx context.Context, charge Charge) (Charge, error) {
 		return Charge{}, err
 	}
 
-	token, err := b.accessToken(ctx)
-	if err != nil {
-		return Charge{}, err
-	}
-
 	account, err := b.encrypt(b.Account)
 	if err != nil {
 		return Charge{}, err
 	}
 
-	generated, err := b.Client.
-		Token(token).
-		JSON(map[string]any{
-			"transactionId": charge.Order,
-			"accountCredit": account,
-			"currency":      charge.Currency,
-			"amount":        json.Number(charge.Amount.Round(2).String()),
-			"description":   fmt.Sprintf("Pedido %s", charge.Order),
-			"dueDate":       charge.ExpiresAt.Format(time.DateOnly),
-			"singleUse":     true,
-			"modifyAmount":  false,
-			"branchCode":    b.Branch,
-		}).
-		PostJSON[banecoQR](ctx, "/api/qrsimple/generateQR")
+	generated, err := b.withToken(ctx, func(token string) (banecoQR, error) {
+		return b.Client.
+			Token(token).
+			JSON(map[string]any{
+				"transactionId": charge.Order,
+				"accountCredit": account,
+				"currency":      charge.Currency,
+				"amount":        json.Number(charge.Amount.Round(2).String()),
+				"description":   fmt.Sprintf("Pedido %s", charge.Order),
+				"dueDate":       charge.ExpiresAt.Format(time.DateOnly),
+				"singleUse":     true,
+				"modifyAmount":  false,
+				"branchCode":    b.Branch,
+			}).
+			PostJSON[banecoQR](ctx, "/api/qrsimple/generateQR")
+	})
 	if err != nil {
 		return Charge{}, fmt.Errorf("baneco: generando el QR del pedido %s: %w", charge.Order, err)
 	}
@@ -176,15 +173,12 @@ func (b *Baneco) Status(ctx context.Context, reference string) (ChargeStatus, er
 		return ChargeStatus{}, err
 	}
 
-	token, err := b.accessToken(ctx)
-	if err != nil {
-		return ChargeStatus{}, err
-	}
-
-	asked, err := b.Client.
-		Token(token).
-		URLParameters("qr", reference).
-		GetJSON[banecoStatus](ctx, "/api/qrsimple/v2/statusQR/{qr}")
+	asked, err := b.withToken(ctx, func(token string) (banecoStatus, error) {
+		return b.Client.
+			Token(token).
+			URLParameters("qr", reference).
+			GetJSON[banecoStatus](ctx, "/api/qrsimple/v2/statusQR/{qr}")
+	})
 	if err != nil {
 		if failed, ok := errors.AsType[*httpclient.StatusError](err); ok && failed.Response.Status == http.StatusNotFound {
 			return ChargeStatus{}, ErrNotFound
@@ -201,7 +195,7 @@ func (b *Baneco) Status(ctx context.Context, reference string) (ChargeStatus, er
 
 	switch asked.Status {
 	case banecoPaid:
-		return ChargeStatus{State: Paid, AmountPaid: asked.collected()}, nil
+		return ChargeStatus{State: Paid, AmountPaid: asked.collected(), Currency: asked.currency()}, nil
 	case banecoAnnulled:
 		return ChargeStatus{State: Rejected, Reason: asked.Message}, nil
 	default:
@@ -215,15 +209,12 @@ func (b *Baneco) Cancel(ctx context.Context, reference string) error {
 		return err
 	}
 
-	token, err := b.accessToken(ctx)
-	if err != nil {
-		return err
-	}
-
-	answer, err := b.Client.
-		Token(token).
-		JSON(map[string]string{"qrId": reference}).
-		DeleteJSON[banecoAnswer](ctx, "/api/qrsimple/cancelQR")
+	answer, err := b.withToken(ctx, func(token string) (banecoAnswer, error) {
+		return b.Client.
+			Token(token).
+			JSON(map[string]string{"qrId": reference}).
+			DeleteJSON[banecoAnswer](ctx, "/api/qrsimple/cancelQR")
+	})
 	if err != nil {
 		return fmt.Errorf("baneco: anulando el QR %s: %w", reference, err)
 	}
@@ -240,15 +231,12 @@ func (b *Baneco) PaidOn(ctx context.Context, day time.Time) ([]Receipt, error) {
 		return nil, err
 	}
 
-	token, err := b.accessToken(ctx)
-	if err != nil {
-		return nil, err
-	}
-
-	listed, err := b.Client.
-		Token(token).
-		URLParameters("day", day.Format("20060102")).
-		GetJSON[banecoPaidList](ctx, "/api/qrsimple/v2/paidQR/{day}")
+	listed, err := b.withToken(ctx, func(token string) (banecoPaidList, error) {
+		return b.Client.
+			Token(token).
+			URLParameters("day", day.Format("20060102")).
+			GetJSON[banecoPaidList](ctx, "/api/qrsimple/v2/paidQR/{day}")
+	})
 	if err != nil {
 		return nil, fmt.Errorf("baneco: listando los QR pagados: %w", err)
 	}
@@ -282,24 +270,21 @@ func (b *Baneco) Movements(ctx context.Context, from, to time.Time) (Account, er
 		return Account{}, err
 	}
 
-	token, err := b.accessToken(ctx)
-	if err != nil {
-		return Account{}, err
-	}
-
 	account, err := b.encrypt(b.Account)
 	if err != nil {
 		return Account{}, err
 	}
 
-	statement, err := b.Client.
-		Token(token).
-		JSON(map[string]string{
-			"accountCode": account,
-			"startDate":   from.Format(time.DateOnly),
-			"endDate":     to.Format(time.DateOnly),
-		}).
-		PostJSON[banecoStatement](ctx, "/api/accounts/queryMovements")
+	statement, err := b.withToken(ctx, func(token string) (banecoStatement, error) {
+		return b.Client.
+			Token(token).
+			JSON(map[string]string{
+				"accountCode": account,
+				"startDate":   from.Format(time.DateOnly),
+				"endDate":     to.Format(time.DateOnly),
+			}).
+			PostJSON[banecoStatement](ctx, "/api/accounts/queryMovements")
+	})
 	if err != nil {
 		return Account{}, fmt.Errorf("baneco: consultando movimientos: %w", err)
 	}
@@ -330,6 +315,47 @@ func (s banecoStatus) collected() numeric.Decimal {
 	}
 
 	return total.Round(2)
+}
+
+func (s banecoStatus) currency() string {
+	if len(s.Payments) == 0 {
+		return ""
+	}
+
+	return s.Payments[0].Currency
+}
+
+// withToken hace una llamada con el token en caché. Si el banco lo rechaza
+// antes de tiempo, lo descarta y repite una vez con uno nuevo.
+func (b *Baneco) withToken[T any](ctx context.Context, call func(token string) (T, error)) (T, error) {
+	var none T
+
+	token, err := b.accessToken(ctx)
+	if err != nil {
+		return none, err
+	}
+
+	answer, err := call(token)
+	if failed, ok := errors.AsType[*httpclient.StatusError](err); !ok || failed.Response.Status != http.StatusUnauthorized {
+		return answer, err
+	}
+
+	b.discard(token)
+	if token, err = b.accessToken(ctx); err != nil {
+		return none, err
+	}
+
+	return call(token)
+}
+
+// discard olvida un token, salvo que otra llamada ya lo haya renovado.
+func (b *Baneco) discard(token string) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+
+	if b.token == token {
+		b.token = ""
+	}
 }
 
 func (b *Baneco) configured() error {
