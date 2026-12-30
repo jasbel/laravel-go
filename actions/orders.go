@@ -160,13 +160,17 @@ func UndoDelivery(ctx context.Context, order *models.Order) error {
 
 // CancelOrder gives the reserved stock back once an order will never be paid.
 func CancelOrder(ctx context.Context, order *models.Order) error {
-	if !order.IsPending() {
-		return web.Errorf(http.StatusConflict, "El pedido %s ya no espera un pago.", order.Code())
-	}
-
 	now := date.Now(ctx)
 
 	return db.Transaction(ctx, func(ctx context.Context) error {
+		// Un cobro pudo entrar desde que se leyó el pedido.
+		if err := model.Refresh(ctx, order); err != nil {
+			return err
+		}
+		if !order.IsPending() {
+			return web.Errorf(http.StatusConflict, "El pedido %s ya no espera un pago.", order.Code())
+		}
+
 		payments, err := model.Related[models.Payment](order, "payments").WhereEq("status", models.PaymentPending).Get(ctx)
 		if err != nil {
 			return err
@@ -199,7 +203,9 @@ func CancelOrder(ctx context.Context, order *models.Order) error {
 		}
 
 		return db.AfterCommit(ctx, func(ctx context.Context) error {
-			return annulQRs(ctx, order.ID)
+			_, err := annulQRs(ctx, order.ID)
+
+			return err
 		})
 	})
 }

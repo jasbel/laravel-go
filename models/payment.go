@@ -42,6 +42,9 @@ type Payment struct {
 	ExpiresAt   *time.Time      `json:"expires_at"`
 	// QRCancelledAt es cuándo el banco anuló el QR: ya nadie puede pagarlo.
 	QRCancelledAt *time.Time `json:"qr_cancelled_at"`
+	// QRCollectedAt es cuándo la tienda mandó a revisión un cobro del banco:
+	// quien lo resuelva después ya sabe que ese dinero entró.
+	QRCollectedAt *time.Time `json:"qr_collected_at"`
 	VoucherPath   *string    `json:"-"`
 	// VoucherNote es el número de operación que escribió el cliente, y en un
 	// abono cobrado en mano, la nota de la tienda sobre cómo lo recibió.

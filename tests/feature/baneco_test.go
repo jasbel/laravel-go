@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"go.laravel.com/httpclienttest"
 	"go.laravel.com/laraveltest"
@@ -42,6 +43,7 @@ type fakeBaneco struct {
 	// paid es la lista de QR cobrados del día, y refusesCancel el banco que no anula.
 	paid          []map[string]any
 	refusesCancel bool
+	refusesLogin  bool
 }
 
 // fails es el banco que contesta 200 pero con un error dentro.
@@ -101,9 +103,15 @@ func banecoStore(t *testing.T) (*laraveltest.Client, *fakeBaneco) {
 
 	bank := &fakeBaneco{}
 	bank.Fake = httpclienttest.New(client).
-		Respond("gateway.baneco.test/api/authentication/authenticate", httpclienttest.JSON(map[string]any{
-			"token": "token-del-banco",
-		})).
+		Respond("gateway.baneco.test/api/authentication/authenticate", httpclienttest.AnswerFunc(
+			func(*httpclienttest.Request) httpclienttest.Answer {
+				if bank.refusesLogin {
+					return httpclienttest.JSON(map[string]any{"responseCode": 1, "message": "Credenciales de autenticación no valida"})
+				}
+
+				return httpclienttest.JSON(map[string]any{"token": "token-del-banco"})
+			},
+		)).
 		Respond("gateway.baneco.test/api/qrsimple/generateQR", httpclienttest.JSON(map[string]any{
 			"qrId":    banecoQRID,
 			"qrImage": banecoImage,
@@ -243,7 +251,7 @@ func TestBanecoGeneratesTheQRTheCustomerScans(t *testing.T) {
 	if !generated.SingleUse || generated.ModifyAmount {
 		t.Errorf("un cobro de un pedido es de un solo uso y de monto fijo: %+v", generated)
 	}
-	if generated.DueDate != client.Now().Format("2006-01-02") || generated.BranchCode != "001" {
+	if generated.DueDate != models.SalonDate(*qr.ExpiresAt) || generated.BranchCode != "001" {
 		t.Errorf("el banco recibió el vencimiento %q y la sucursal %q", generated.DueDate, generated.BranchCode)
 	}
 }
@@ -510,5 +518,184 @@ func TestTheOwnerCancelsAQRFromTheList(t *testing.T) {
 	owner.PostJSON(path, nil)
 	if latestPayment(t, client, order.Order.ID).QRCancelledAt == nil {
 		t.Fatal("el QR no quedó anulado")
+	}
+}
+
+// requests cuenta las llamadas que el banco recibió en esa ruta.
+func (b *fakeBaneco) requests(path string) int {
+	count := 0
+	for _, sent := range b.Sent() {
+		if strings.Contains(sent.URL, path) {
+			count++
+		}
+	}
+
+	return count
+}
+
+// El aviso, el barrido y la página del cliente leen el pago a la vez.
+func TestBanecoCreditsAnInstallmentOnce(t *testing.T) {
+	client, bank := banecoStore(t)
+	order := orderedShirt(t, client)
+	requestInstallmentQR(client, order, "120")
+	first := latestPayment(t, client, order.Order.ID)
+	second := first
+
+	bank.collects("120.00")
+	for _, payment := range []*models.Payment{&first, &second} {
+		if err := actions.Reconcile(client.Context(), payment); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	stored := storedOrder(t, client, order.Order.ID)
+	if !stored.PaidAmount.Equal(numeric.MustParse("120.00")) || stored.Status != models.OrderPending {
+		t.Errorf("el pedido quedó %s con %s abonados", stored.Status, stored.PaidAmount)
+	}
+}
+
+func TestBanecoPaidPaymentStaysPaidWhenTwoAskAtOnce(t *testing.T) {
+	client, bank := banecoStore(t)
+	order := orderedShirt(t, client)
+	requestQR(client, order)
+	first := latestPayment(t, client, order.Order.ID)
+	second := first
+
+	bank.collects("200.00")
+	for _, payment := range []*models.Payment{&first, &second} {
+		if err := actions.Reconcile(client.Context(), payment); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if payment := latestPayment(t, client, order.Order.ID); payment.Status != models.PaymentPaid || second.Status != models.PaymentPaid {
+		t.Errorf("el pago quedó %s, y el segundo lo leyó %s", payment.Status, second.Status)
+	}
+}
+
+func TestBanecoLatePaymentIsCreditedInsteadOfAnotherQR(t *testing.T) {
+	client, bank := banecoStore(t)
+	order := orderedShirt(t, client)
+	requestQR(client, order)
+	client.Travel(20 * time.Minute)
+	viewOrder(client, order)
+
+	bank.collects("200.00")
+	asCustomer(client, order).PostJSON(orderPath(order, "/qr"), nil).AssertConflict()
+
+	if stored := storedOrder(t, client, order.Order.ID); stored.Status != models.OrderPaid {
+		t.Errorf("el pedido quedó %s", stored.Status)
+	}
+}
+
+func TestBanecoGivesNoNewQRWhileTheOldOneIsPayable(t *testing.T) {
+	client, bank := banecoStore(t)
+	order := orderedShirt(t, client)
+	requestQR(client, order)
+	client.Travel(20 * time.Minute)
+	viewOrder(client, order)
+
+	bank.refusesCancel = true
+	asCustomer(client, order).PostJSON(orderPath(order, "/qr"), nil).AssertConflict()
+	if asked := bank.requests("generateQR"); asked != 1 {
+		t.Errorf("la tienda pidió %d QR", asked)
+	}
+
+	// Al día siguiente el banco ya no cobra el viejo, aunque no lo anule.
+	client.Travel(24 * time.Hour)
+	requestQR(client, order)
+}
+
+func TestBanecoRejectionOfCollectedMoneyIsFinal(t *testing.T) {
+	client, bank := banecoStore(t)
+	order := orderedShirt(t, client)
+	requestQR(client, order)
+	bank.collects("150.00")
+	bank.lists("150.00")
+	notify(client, "/webhooks/qr/"+banecoSecret).AssertJSONPath("status", "review")
+
+	boss := admin(client)
+	payment := latestPayment(t, client, order.Order.ID)
+	if err := actions.RejectPayment(client.Context(), &payment, &boss, "Se devolvió"); err != nil {
+		t.Fatal(err)
+	}
+	if err := actions.ReconcileBank(client.Context()); err != nil {
+		t.Fatal(err)
+	}
+
+	if payment := latestPayment(t, client, order.Order.ID); payment.Status != models.PaymentRejected {
+		t.Errorf("el pago quedó %s", payment.Status)
+	}
+}
+
+// Quien rechazó no sabía que el banco lo iba a cobrar: se le avisa una vez.
+func TestBanecoMoneyAfterARejectionIsReviewedOnce(t *testing.T) {
+	client, bank := banecoStore(t)
+	order := orderedShirt(t, client)
+	requestQR(client, order)
+	bank.lists("200.00")
+	boss := admin(client)
+
+	for _, want := range []models.PaymentStatus{models.PaymentReview, models.PaymentRejected} {
+		payment := latestPayment(t, client, order.Order.ID)
+		if err := actions.RejectPayment(client.Context(), &payment, &boss, "No llegó"); err != nil {
+			t.Fatal(err)
+		}
+		if err := actions.ReconcileBank(client.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if got := latestPayment(t, client, order.Order.ID).Status; got != want {
+			t.Fatalf("el pago quedó %s, se esperaba %s", got, want)
+		}
+	}
+}
+
+func TestBanecoStopsLoggingInAfterARefusal(t *testing.T) {
+	client, bank := banecoStore(t)
+	order := orderedShirt(t, client)
+	bank.refusesLogin = true
+
+	for range 3 {
+		asCustomer(client, order).PostJSON(orderPath(order, "/qr"), nil).AssertInternalServerError()
+	}
+	if logins := bank.requests("authenticate"); logins != 1 {
+		t.Errorf("la tienda intentó entrar %d veces", logins)
+	}
+
+	bank.refusesLogin = false
+	client.Travel(16 * time.Minute)
+	requestQR(client, order)
+}
+
+func TestBanecoOverpaymentWaitsForAPerson(t *testing.T) {
+	client, bank := banecoStore(t)
+	order := orderedShirt(t, client)
+	requestQR(client, order)
+	bank.refusesCancel = true
+
+	stored := storedOrder(t, client, order.Order.ID)
+	boss := admin(client)
+	if _, err := actions.RecordPayment(client.Context(), &stored, numeric.MustParse("150"), nil, nil, &boss); err != nil {
+		t.Fatal(err)
+	}
+	bank.collects("200.00")
+	notify(client, "/webhooks/qr/"+banecoSecret).AssertOK().AssertJSONPath("status", "review")
+
+	if paid := storedOrder(t, client, order.Order.ID).PaidAmount; !paid.Equal(numeric.MustParse("150.00")) {
+		t.Errorf("el pedido quedó con %s abonados", paid)
+	}
+}
+
+func TestBanecoVoucherAnnulsAnExpiredQR(t *testing.T) {
+	client, bank := banecoStore(t)
+	order := orderedShirt(t, client)
+	requestQR(client, order)
+	client.Travel(20 * time.Minute)
+	viewOrder(client, order)
+
+	uploadVoucher(client, order, "123")
+
+	if bank.requests("cancelQR") != 1 {
+		t.Error("el QR vencido sigue pagable después del comprobante")
 	}
 }

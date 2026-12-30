@@ -2,6 +2,7 @@ package actions
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 	"time"
@@ -49,7 +50,7 @@ func ReconcileDay(ctx context.Context, day time.Time) ([]BankReceipt, error) {
 			return nil, err
 		}
 
-		if err := credit(ctx, &payment, receipt); err != nil {
+		if err := credit(ctx, &payment, receipt); err != nil && !errors.Is(err, errResolved) {
 			slog.ErrorContext(ctx, "Conciliando un cobro del banco.", "payment_id", payment.ID, "error", err)
 		}
 		row.Payment = &payment
@@ -82,10 +83,15 @@ func credit(ctx context.Context, payment *models.Payment, receipt acquirer.Recei
 	case payment.Status == models.PaymentPending || payment.Status == models.PaymentExpired:
 		return Reconcile(ctx, payment)
 	case payment.Status == models.PaymentRejected:
+		// Quien lo rechazó ya sabía que el banco lo había cobrado.
+		if payment.QRCollectedAt != nil {
+			return nil
+		}
+
 		return sendToReview(ctx, payment, "El banco cobró el QR de un pago rechazado.")
 	case payment.Status == models.PaymentReview && payment.Kind == models.PaymentVoucher && receipt.Amount.Equal(payment.Amount):
 		order, err := model.Find[models.Order](ctx, payment.OrderID)
-		if err != nil || !order.HasDebt() {
+		if err != nil || !order.HasDebt() || payment.Amount.Cmp(models.Bolivianos(order.Balance())) > 0 {
 			return err
 		}
 
@@ -99,6 +105,7 @@ func credit(ctx context.Context, payment *models.Payment, receipt acquirer.Recei
 func CanCancelQR(ctx context.Context, payment models.Payment) bool {
 	return payment.QRReference != nil &&
 		payment.QRCancelledAt == nil &&
+		payment.QRCollectedAt == nil &&
 		payment.Status != models.PaymentPaid &&
 		payment.ExpiresAt != nil &&
 		!payment.ExpiresAt.Before(date.Now(ctx).Add(-latePaymentWindow))
@@ -118,7 +125,7 @@ func CancelQR(ctx context.Context, payment *models.Payment) error {
 		return web.Errorf(http.StatusConflict, "Este QR ya no se puede anular.")
 	}
 
-	if err := provider.Cancel(ctx, *payment.QRReference); err != nil {
+	if err := cancelAt(ctx, provider, *payment.QRReference); err != nil {
 		slog.WarnContext(ctx, "No se pudo anular un QR.", "payment_id", payment.ID, "error", err)
 
 		return web.Errorf(http.StatusConflict, "El banco no anuló el QR. Puede que ya esté pagado.")
@@ -129,11 +136,12 @@ func CancelQR(ctx context.Context, payment *models.Payment) error {
 
 // annulQRs anula en el banco los QR del pedido que todavía se podrían pagar.
 // Si el banco se niega (porque ya lo cobró, por ejemplo) el pago queda como
-// estaba, y la conciliación se ocupa del dinero.
-func annulQRs(ctx context.Context, orderID int64) error {
+// estaba, la conciliación se ocupa del dinero, y refused avisa que hay un QR
+// que el cliente quizás ya pagó o todavía puede pagar.
+func annulQRs(ctx context.Context, orderID int64) (refused bool, err error) {
 	provider, err := acquirerOf(ctx)
 	if err != nil {
-		return nil
+		return false, nil
 	}
 
 	now := date.Now(ctx)
@@ -142,21 +150,35 @@ func annulQRs(ctx context.Context, orderID int64) error {
 		Where("status", "!=", models.PaymentPaid).
 		WhereNotNull("qr_reference").
 		WhereNull("qr_cancelled_at").
+		WhereNull("qr_collected_at").
 		Where("expires_at", ">=", now.Add(-latePaymentWindow)).
 		Get(ctx)
 	if err != nil {
-		return err
+		return false, err
 	}
 
 	for i := range payments {
-		if err := provider.Cancel(ctx, *payments[i].QRReference); err != nil {
+		if err := cancelAt(ctx, provider, *payments[i].QRReference); err != nil {
 			slog.WarnContext(ctx, "No se pudo anular un QR.", "payment_id", payments[i].ID, "error", err)
+			// Pasado su día de vencimiento el banco ya no lo cobra.
+			if models.SalonDate(*payments[i].ExpiresAt) >= models.SalonToday(ctx) {
+				refused = true
+			}
 			continue
 		}
 
 		if err := markCancelled(ctx, &payments[i]); err != nil {
-			return err
+			return false, err
 		}
+	}
+
+	return refused, nil
+}
+
+// cancelAt anula un QR. Uno que el adquirente no conoce tampoco se puede pagar.
+func cancelAt(ctx context.Context, provider acquirer.Provider, reference string) error {
+	if err := provider.Cancel(ctx, reference); err != nil && !errors.Is(err, acquirer.ErrNotFound) {
+		return err
 	}
 
 	return nil
@@ -164,11 +186,19 @@ func annulQRs(ctx context.Context, orderID int64) error {
 
 func markCancelled(ctx context.Context, payment *models.Payment) error {
 	now := date.Now(ctx)
-	payment.QRCancelledAt = &now
-	// Pendiente y anulado, el barrido lo daría por rechazado y avisaría al cliente.
-	if payment.Status == models.PaymentPending {
-		payment.Status = models.PaymentExpired
-	}
 
-	return model.Save(ctx, payment)
+	return db.Transaction(ctx, func(ctx context.Context) error {
+		// El pago pudo cambiar mientras el banco contestaba.
+		if err := model.Refresh(ctx, payment); err != nil {
+			return err
+		}
+
+		payment.QRCancelledAt = &now
+		// Pendiente y anulado, el barrido lo daría por rechazado y avisaría al cliente.
+		if payment.Status == models.PaymentPending {
+			payment.Status = models.PaymentExpired
+		}
+
+		return model.Save(ctx, payment)
+	})
 }

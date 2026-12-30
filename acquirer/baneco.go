@@ -6,15 +6,18 @@ import (
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strings"
 	"sync"
 	"time"
 
+	"go.laravel.com/cache"
 	"go.laravel.com/date"
 	"go.laravel.com/httpclient"
 	"go.laravel.com/numeric"
@@ -353,6 +356,17 @@ func (b *Baneco) accessToken(ctx context.Context) (string, error) {
 		return b.token, nil
 	}
 
+	// En la caché y no en memoria: la API y el planificador son procesos
+	// distintos que entran con el mismo usuario del banco.
+	refusal := b.refusalKey()
+	refused, err := cache.Has(ctx, refusal)
+	if err != nil {
+		return "", fmt.Errorf("baneco: leyendo si el banco rechazó las credenciales: %w", err)
+	}
+	if refused {
+		return "", errors.New("baneco: el banco rechazó las credenciales hace poco; no se reintenta para no bloquear al usuario")
+	}
+
 	password, err := b.encrypt(b.Password)
 	if err != nil {
 		return "", err
@@ -362,9 +376,15 @@ func (b *Baneco) accessToken(ctx context.Context) (string, error) {
 		JSON(map[string]string{"userName": b.Username, "password": password}).
 		PostJSON[banecoToken](ctx, "/api/authentication/authenticate")
 	if err != nil {
+		if failed, ok := errors.AsType[*httpclient.StatusError](err); ok && failed.Permanent() {
+			rememberRefusal(ctx, refusal)
+		}
+
 		return "", fmt.Errorf("baneco: pidiendo un token al banco: %w", err)
 	}
 	if granted.Token == "" {
+		rememberRefusal(ctx, refusal)
+
 		return "", fmt.Errorf("baneco: el banco no concedió ningún token: %s", said(granted.Message))
 	}
 
@@ -372,6 +392,22 @@ func (b *Baneco) accessToken(ctx context.Context) (string, error) {
 	b.expires = date.Now(ctx).Add(b.lifetime())
 
 	return b.token, nil
+}
+
+// loginPause es cuánto se espera después de que el banco rechaza las credenciales.
+const loginPause = 15 * time.Minute
+
+// refusalKey depende de las credenciales, para que corregirlas valga enseguida.
+func (b *Baneco) refusalKey() string {
+	sum := sha256.Sum256([]byte(b.Username + "\x00" + b.Password + "\x00" + b.AESKey))
+
+	return fmt.Sprintf("baneco:login-refused:%x", sum[:8])
+}
+
+func rememberRefusal(ctx context.Context, key string) {
+	if err := cache.Put(ctx, key, true, loginPause); err != nil {
+		slog.ErrorContext(ctx, "No se pudo anotar que el banco rechazó las credenciales.", "error", err)
+	}
 }
 
 func (b *Baneco) lifetime() time.Duration {

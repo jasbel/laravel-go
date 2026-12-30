@@ -29,7 +29,7 @@ func CreateQR(ctx context.Context, order *models.Order, amount *numeric.Decimal)
 		return models.Payment{}, false, err
 	}
 
-	if err := Sync(ctx, order); err != nil {
+	if err := syncLate(ctx, order); err != nil {
 		return models.Payment{}, false, err
 	}
 
@@ -47,16 +47,21 @@ func CreateQR(ctx context.Context, order *models.Order, amount *numeric.Decimal)
 	}
 
 	// Los QR anteriores del pedido dejan de servir antes de entregar uno nuevo.
-	if err := annulQRs(ctx, order.ID); err != nil {
+	refused, err := annulQRs(ctx, order.ID)
+	if err != nil {
 		return models.Payment{}, false, err
+	}
+	if refused {
+		return models.Payment{}, false, web.Errorf(http.StatusConflict, "El banco no pudo anular tu QR anterior. Si ya lo pagaste, espera unos minutos; si no, vuelve a intentarlo.")
 	}
 
 	expiresAt := date.Now(ctx).Add(services.From(ctx).QRExpiresIn)
 	charge, err := provider.Create(ctx, acquirer.Charge{
-		Amount:    installment,
-		Currency:  order.Currency,
-		Order:     order.Code(),
-		ExpiresAt: expiresAt,
+		Amount:   installment,
+		Currency: order.Currency,
+		Order:    order.Code(),
+		// El banco vence el QR por día, y ese día es el de Bolivia.
+		ExpiresAt: expiresAt.In(models.SalonLocation()),
 	})
 	if err != nil {
 		return models.Payment{}, false, fmt.Errorf("creating the QR charge of order %s: %w", order.Code(), err)
@@ -131,7 +136,17 @@ func installment(ctx context.Context, order *models.Order, amount *numeric.Decim
 // Sync asks the acquirer about the order's payments that may still be waiting for
 // the bank, then reloads the order, since a payment may have just completed it.
 func Sync(ctx context.Context, order *models.Order) error {
-	payments, err := model.Related[models.Payment](order, "payments").WhereEq("status", models.PaymentPending).Get(ctx)
+	return syncPayments(ctx, order, model.Related[models.Payment](order, "payments").WhereEq("status", models.PaymentPending))
+}
+
+// syncLate pregunta también por los QR vencidos, que el banco sigue cobrando
+// hasta que termina el día: sin eso, quien pagó tarde recibiría otro QR.
+func syncLate(ctx context.Context, order *models.Order) error {
+	return syncPayments(ctx, order, collectable(ctx, model.Related[models.Payment](order, "payments")))
+}
+
+func syncPayments(ctx context.Context, order *models.Order, query *model.Builder[models.Payment]) error {
+	payments, err := query.Get(ctx)
 	if err != nil {
 		return err
 	}
@@ -170,22 +185,52 @@ func Reconcile(ctx context.Context, payment *models.Payment) error {
 
 	switch status.State {
 	case acquirer.Paid:
-		return settle(ctx, payment, status.AmountPaid)
+		err = settle(ctx, payment, status.AmountPaid)
 	case acquirer.Rejected:
 		if payment.Status == models.PaymentExpired {
-			return nil
+			return markCancelled(ctx, payment)
 		}
 
-		return decline(ctx, payment, nil, status.Reason)
+		now := date.Now(ctx)
+		payment.QRCancelledAt = &now
+		err = decline(ctx, payment, nil, status.Reason)
 	case acquirer.Pending:
 		if payment.Status == models.PaymentPending && date.Now(ctx).After(*payment.ExpiresAt) {
-			payment.Status = models.PaymentExpired
+			err = unresolved(ctx, payment, func(ctx context.Context) error {
+				payment.Status = models.PaymentExpired
 
-			return model.Save(ctx, payment)
+				return model.Save(ctx, payment)
+			})
 		}
 	}
+	// El aviso, el barrido y la página del cliente preguntan a la vez: el que
+	// llega segundo no tiene nada que hacer.
+	if errors.Is(err, errResolved) {
+		return nil
+	}
 
-	return nil
+	return err
+}
+
+var errResolved = web.Errorf(http.StatusConflict, "Este pago ya fue resuelto.")
+
+// unresolved corre change con el pago bloqueado, y solo si sigue en el estado
+// en que se leyó. Guardar una copia vieja acreditaría dos veces el mismo cobro.
+// Si otro lo movió, deja en payment lo guardado y devuelve errResolved.
+func unresolved(ctx context.Context, payment *models.Payment, change func(ctx context.Context) error) error {
+	return db.Transaction(ctx, func(ctx context.Context) error {
+		stored, err := model.Query[models.Payment]().WhereEq("id", payment.ID).LockForUpdate().First(ctx)
+		if err != nil {
+			return err
+		}
+		if stored.Status != payment.Status {
+			*payment = stored
+
+			return errResolved
+		}
+
+		return change(ctx)
+	})
 }
 
 // AttachVoucher keeps the receipt the customer paid with and queues the payment
@@ -230,26 +275,34 @@ func AttachVoucher(ctx context.Context, order *models.Order, amount *numeric.Dec
 			return models.Payment{}, err
 		}
 		notifyPaymentReview(ctx, &payment, reason)
+		// Un QR vencido todavía se puede pagar hoy.
+		if _, err := annulQRs(ctx, order.ID); err != nil {
+			return models.Payment{}, err
+		}
 
 		return payment, nil
 	}
 
 	// El QR que el cliente dejó esperando se convierte en su comprobante, con
 	// el monto que dice haber pagado.
-	open.Status = models.PaymentReview
-	open.Kind = models.PaymentVoucher
-	open.Amount = installment
-	open.VoucherPath = &path
-	open.VoucherNote = note
-	open.PaymentMethodID = method
-	open.ReviewReason = &reason
-	if err := model.Save(ctx, open); err != nil {
+	err = unresolved(ctx, open, func(ctx context.Context) error {
+		open.Status = models.PaymentReview
+		open.Kind = models.PaymentVoucher
+		open.Amount = installment
+		open.VoucherPath = &path
+		open.VoucherNote = note
+		open.PaymentMethodID = method
+		open.ReviewReason = &reason
+
+		return model.Save(ctx, open)
+	})
+	if err != nil {
 		storage.From(ctx).Delete(ctx, path)
 
 		return models.Payment{}, err
 	}
 	// Quien ya mandó su comprobante no debe poder pagar otra vez con el mismo QR.
-	if err := annulQRs(ctx, order.ID); err != nil {
+	if _, err := annulQRs(ctx, order.ID); err != nil {
 		return models.Payment{}, err
 	}
 	notifyPaymentReview(ctx, open, reason)
@@ -320,7 +373,7 @@ func voucherReason(ctx context.Context, order *models.Order, amount numeric.Deci
 // que el que el cliente declaró; nil deja el declarado.
 func VerifyPayment(ctx context.Context, payment *models.Payment, reviewer *models.User, amount *numeric.Decimal) error {
 	if !payment.IsOpen() {
-		return web.Errorf(http.StatusConflict, "Este pago ya fue resuelto.")
+		return errResolved
 	}
 
 	if amount != nil {
@@ -346,7 +399,7 @@ func VerifyPayment(ctx context.Context, payment *models.Payment, reviewer *model
 // RejectPayment is the reviewer's word that the money never arrived in full.
 func RejectPayment(ctx context.Context, payment *models.Payment, reviewer *models.User, reason string) error {
 	if !payment.IsOpen() {
-		return web.Errorf(http.StatusConflict, "Este pago ya fue resuelto.")
+		return errResolved
 	}
 
 	return decline(ctx, payment, reviewer, reason)
@@ -372,19 +425,25 @@ func OpenPayment(ctx context.Context, order *models.Order) (*models.Payment, err
 // este margen ya no puede entrar dinero y no hace falta seguir preguntando.
 const latePaymentWindow = 72 * time.Hour
 
+// collectable deja los pagos en los que todavía puede entrar dinero del banco.
+func collectable(ctx context.Context, query *model.Builder[models.Payment]) *model.Builder[models.Payment] {
+	cutoff := date.Now(ctx).Add(-latePaymentWindow)
+
+	return query.WhereGroup(func(q *model.Builder[models.Payment]) *model.Builder[models.Payment] {
+		return q.WhereEq("status", models.PaymentPending).
+			OrWhereGroup(func(q *model.Builder[models.Payment]) *model.Builder[models.Payment] {
+				return q.WhereEq("status", models.PaymentExpired).
+					Where("expires_at", ">=", cutoff).
+					WhereNull("qr_cancelled_at")
+			})
+	})
+}
+
 // Sweep asks the acquirer about the charges a customer may have paid after they
 // stopped waiting, then cancels the orders nobody paid in time.
 func Sweep(ctx context.Context) error {
 	if services.From(ctx).QR != nil {
-		cutoff := date.Now(ctx).Add(-latePaymentWindow)
-		payments, err := model.Query[models.Payment]().
-			WhereGroup(func(q *model.Builder[models.Payment]) *model.Builder[models.Payment] {
-				return q.WhereEq("status", models.PaymentPending).
-					OrWhereGroup(func(q *model.Builder[models.Payment]) *model.Builder[models.Payment] {
-						return q.WhereEq("status", models.PaymentExpired).Where("expires_at", ">=", cutoff)
-					})
-			}).
-			Get(ctx)
+		payments, err := collectable(ctx, model.Query[models.Payment]()).Get(ctx)
 		if err != nil {
 			return err
 		}
@@ -453,6 +512,12 @@ func settle(ctx context.Context, payment *models.Payment, paid numeric.Decimal) 
 			order.Code(),
 		))
 	}
+	if balance := models.Bolivianos(order.Balance()); payment.Amount.Cmp(balance) > 0 {
+		return sendToReview(ctx, payment, fmt.Sprintf(
+			"El banco cobró Bs %s pero del pedido %s solo faltaba Bs %s. Revisa si hay que devolver la diferencia.",
+			models.Bolivianos(paid), order.Code(), balance,
+		))
+	}
 
 	return applyPayment(ctx, payment, nil)
 }
@@ -463,7 +528,7 @@ func settle(ctx context.Context, payment *models.Payment, paid numeric.Decimal) 
 func applyPayment(ctx context.Context, payment *models.Payment, reviewer *models.User) error {
 	now := date.Now(ctx)
 
-	return db.Transaction(ctx, func(ctx context.Context) error {
+	return unresolved(ctx, payment, func(ctx context.Context) error {
 		order, err := model.Find[models.Order](ctx, payment.OrderID)
 		if err != nil {
 			return err
@@ -501,7 +566,9 @@ func applyPayment(ctx context.Context, payment *models.Payment, reviewer *models
 
 		// Con el saldo cambiado, un QR abierto cobraría de más.
 		return db.AfterCommit(ctx, func(ctx context.Context) error {
-			return annulQRs(ctx, order.ID)
+			_, err := annulQRs(ctx, order.ID)
+
+			return err
 		})
 	})
 }
@@ -512,11 +579,14 @@ func decline(ctx context.Context, payment *models.Payment, reviewer *models.User
 	}
 
 	now := date.Now(ctx)
-	payment.Status = models.PaymentRejected
-	payment.RejectionReason = &reason
-	recordReview(payment, reviewer, &now)
+	err := unresolved(ctx, payment, func(ctx context.Context) error {
+		payment.Status = models.PaymentRejected
+		payment.RejectionReason = &reason
+		recordReview(payment, reviewer, &now)
 
-	if err := model.Save(ctx, payment); err != nil {
+		return model.Save(ctx, payment)
+	})
+	if err != nil {
 		return err
 	}
 
@@ -525,11 +595,17 @@ func decline(ctx context.Context, payment *models.Payment, reviewer *models.User
 	return nil
 }
 
+// sendToReview deja en manos de una persona un dinero que el banco sí cobró.
 func sendToReview(ctx context.Context, payment *models.Payment, reason string) error {
-	payment.Status = models.PaymentReview
-	payment.ReviewReason = &reason
+	now := date.Now(ctx)
+	err := unresolved(ctx, payment, func(ctx context.Context) error {
+		payment.Status = models.PaymentReview
+		payment.ReviewReason = &reason
+		payment.QRCollectedAt = &now
 
-	if err := model.Save(ctx, payment); err != nil {
+		return model.Save(ctx, payment)
+	})
+	if err != nil {
 		return err
 	}
 

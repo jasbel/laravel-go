@@ -151,6 +151,7 @@ export type Payment = {
     qr_reference: string | null;
     qr_payload: string | null;
     qr_cancelled_at: string | null;
+    qr_collected_at: string | null;
     expires_at: string | null;
     voucher_note: string | null;
     review_reason: string | null;

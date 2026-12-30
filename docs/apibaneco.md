@@ -60,6 +60,8 @@ Contenido
 
 [**Anexo 2 – Preguntas Frecuentes**	15](#anexo-2-–-preguntas-frecuentes)
 
+[**Anexo 3 – Rutas de la integración en la tienda**](#anexo-3-–-rutas-de-la-integración-en-la-tienda)
+
 1. # **Introducción** {#introducción}
 
 El presente documento describe las especificaciones técnicas de las API que el Banco Económico S.A. pone a disposición de sus clientes.
@@ -106,6 +108,10 @@ Request ejemplo: [https\://apimktdesa.bancavive.com.bo/ApiGateway/api/authentica
 
 Response ejemplo: KJAzqjmwjxIOqVo5J3IH0/7fGmNdzuyszrlqexVSeos=
 
+> **Ruta en la tienda**
+>
+> * Ninguna: la tienda cifra con AES localmente y no llama a este servicio.
+
 2. Desencriptar datos
 
 | Descripción | Desencriptación de datos |
@@ -129,6 +135,10 @@ Response ejemplo: KJAzqjmwjxIOqVo5J3IH0/7fGmNdzuyszrlqexVSeos=
    Response ejemplo:
 
    1234
+
+> **Ruta en la tienda**
+>
+> * Ninguna: la tienda cifra con AES localmente y no llama a este servicio.
 
 6. # **API de Autenticación** {#api-de-autenticación}
 
@@ -169,6 +179,10 @@ Response ejemplo:
 "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c3IiOiIyNjU1MTAxMCIsIm5iZiI6MTYyMzQ0NzU1OC wiZXhwIjoxNjIzNDQ5MzU4LCJpYXQiOjE2MjM0NDc1NTgsImlzcyI6ImFwaS5iYW5lY28uY29tLmJvIi wiYXVkIjoiQmFuZWNvQ3VzdG9tZXJzIn0.wvSQgpy4aheJew7QNjVfdgO7wv8uRFVZzXToCykcdC0",  
 "responseCode": 0, "message": ""  
 }
+
+> **Ruta en la tienda**
+>
+> * Sin ruta propia: la tienda pide el token sola antes de cada llamada y lo guarda en caché.
 
 7. # **API de Pagos Simple a través de códigos QR** {#api-de-pagos-simple-a-través-de-códigos-qr}
 
@@ -235,6 +249,10 @@ Response ejemplo:
 
 }
 
+> **Ruta en la tienda**
+>
+> * `POST /api/orders/{order}/qr`: la llama la vitrina para generar el QR del pedido.
+
 3. Anular QR
 
 | Descripción | Anula un QR para futuros pagos. Solo permite anular un QR de uso único (singleUse \= true) si no está pagado o un QR que no es de uso único (singleUse \= false) |
@@ -270,6 +288,11 @@ Response ejemplo:
    "responseCode": 0, "message": ""
 
    }
+
+> **Ruta en la tienda**
+>
+> * `POST /bank/qrs/{payment}/cancellation`: botón «Anular QR» del listado `GET /bank/qrs` (administrador general).
+> * Automático al cancelar un pedido, registrar un abono, subir un comprobante o generar un QR nuevo.
 
    4. Verificar estado de QR
 
@@ -315,6 +338,10 @@ Response ejemplo:
 "responseCode": 0, "message": ""
 
 }
+
+> **Ruta en la tienda**
+>
+> * Sin ruta propia: la tienda consulta el estado al recibir el aviso, al abrir el pedido o el pago, y en un barrido cada minuto.
 
 5. Notificación de pago de QR (Opcional)
 
@@ -368,6 +395,10 @@ Response ejemplo:
 
 "responseCode": 0, "message": ""  
 }
+
+> **Ruta en la tienda**
+>
+> * `POST https://api-tienda.asbel.dev/webhooks/qr/{QR_WEBHOOK_SECRET}`: es la URL que se registra con el banco, en lugar de `/api/qrsimple/notifyPaymentQR`.
 
 6. Lista de QR pagados
 
@@ -438,6 +469,11 @@ La fecha debe tener el formato yyyyMMdd Response ejemplo:
 "responseCode": 0, "message": ""
 
 }
+
+> **Ruta en la tienda**
+>
+> * `GET /bank/payments?date=AAAA-MM-DD` (administrador general).
+> * Conciliación automática cada hora, de ayer y hoy.
 
 8. # **Consultas de cuentas** {#consultas-de-cuentas}
 
@@ -527,6 +563,10 @@ La fecha debe tener el formato yyyyMMdd Response ejemplo:
 "accountWithheldList": \[\]
 
 }
+
+> **Ruta en la tienda**
+>
+> * `GET /bank/movements?from=AAAA-MM-DD&to=AAAA-MM-DD` (administrador general).
 
 # **Anexo 1 – Definiciones de Objetos** {#anexo-1-–-definiciones-de-objetos}
 
@@ -631,5 +671,48 @@ La fecha debe tener el formato yyyyMMdd Response ejemplo:
      10. # **¿Por qué en producción el servicio authenticate me devuelve el mensaje “Usuario no habilitado para uso de Api”?**
 
   Verifique que esté usando el *userName* correcto, también que esté usando la URL del servicio para el ambiente de producción.
+
+# **Anexo 3 – Rutas de la integración en la tienda** {#anexo-3-–-rutas-de-la-integración-en-la-tienda}
+
+Esta sección no es parte del documento del banco: describe las rutas propias de la tienda. En producción cuelgan de `https://api-tienda.asbel.dev`.
+
+## Aviso de pago (la llama el banco)
+
+| Método | Ruta | Uso |
+| :---- | :---- | :---- |
+| POST | /webhooks/qr/{QR_WEBHOOK_SECRET} | La URL que se registra con el ejecutivo del banco para `notifyPaymentQR` |
+| POST | /webhooks/qr | Igual, con el secreto en la cabecera `X-QR-Webhook-Secret` |
+
+El cuerpo es el del banco (`{"payment": {"qrId": "..."}}`). La respuesta lleva `responseCode` 0 y `message` vacío. El aviso no prueba el pago: la tienda consulta `statusQR` antes de acreditarlo. Secreto incorrecto responde 403; en producción sin secreto configurado, 503.
+
+## Vitrina (la llama el cliente)
+
+| Método | Ruta | Uso |
+| :---- | :---- | :---- |
+| POST | /api/orders/{order}/qr | Genera el QR del pedido o devuelve el que sigue vigente. Requiere el token del pedido |
+| POST | /api/orders/{order}/voucher | Sube el comprobante y anula el QR abierto |
+| GET | /api/orders/{order}/voucher | Devuelve el comprobante subido |
+
+## Backoffice (solo el administrador general)
+
+| Método | Ruta | Uso |
+| :---- | :---- | :---- |
+| GET | /bank/qrs | Últimos 200 QR generados, con el botón «Anular QR» |
+| POST | /bank/qrs/{payment}/cancellation | Anula un QR (`{payment}` es el id del pago en la tienda, no el `qrId`) |
+| GET | /bank/payments?date=AAAA-MM-DD | QR que el banco cobró en un día, cruzados con los pedidos |
+| GET | /bank/movements?from=AAAA-MM-DD&to=AAAA-MM-DD | Saldo y movimientos de la cuenta; por defecto, los últimos 7 días |
+
+## Qué servicio del banco usa cada cosa
+
+| Servicio del banco | Quién lo usa en la tienda |
+| :---- | :---- |
+| POST /api/authentication/authenticate | Todas las llamadas; el token se guarda en caché |
+| POST /api/qrsimple/generateQR | `/api/orders/{order}/qr` |
+| GET /api/qrsimple/v2/statusQR/{id} | Aviso de pago, barrido cada minuto y consulta del pedido |
+| DELETE /api/qrsimple/cancelQR | Botón «Anular QR», y automático al cancelar un pedido, registrar un abono, subir un comprobante o generar un QR nuevo |
+| GET /api/qrsimple/v2/paidQR/{fecha} | `/bank/payments` y la conciliación cada hora (ayer y hoy) |
+| POST /api/accounts/queryMovements | `/bank/movements` |
+
+El cifrado AES se hace en la tienda, así que no se usan los servicios `encrypt` y `decrypt` del banco.
 
 [image1]: ./apibaneco/img/image1.png
