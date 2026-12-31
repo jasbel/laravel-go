@@ -9,7 +9,7 @@ export const mockCatalog: BeautyCatalog = {
     salon: {
         name: 'Mariel Beauty House Makeup',
         address: 'Cochabamba, Bolivia',
-        whatsapp: '59170000000',
+        whatsapp: '59168499480',
         instagram: null,
     },
     services: [

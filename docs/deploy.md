@@ -66,7 +66,7 @@ comodín, pero el que falta se va a Vercel y contesta un 404 ajeno.
 | `tienda.asbel.dev` | lo crea Cloudflare al añadir el dominio al Worker | naranja | La vitrina de Astro |
 | `nasdix.asbel.dev` | lo crea Cloudflare al añadir el dominio al Worker | naranja | La misma vitrina vestida de Nasdix |
 | `perfumes.asbel.dev` | lo crea Cloudflare al añadir el dominio al Worker | naranja | La misma vitrina, solo perfumería |
-| `marielbeautyhousemakeup.asbel.dev` | lo crea Cloudflare al añadir el dominio al Worker | naranja | El sitio público del salón: catálogo y reservas por WhatsApp |
+| `marielbeautyhousemakeup.asbel.dev` | attach al Worker + ruta de zona manual, ver abajo | naranja | El sitio público del salón: catálogo y reservas por WhatsApp |
 
 Los nombres del servidor arrancan en **gris (DNS-only)** a propósito: Caddy
 pide el certificado por el desafío HTTP-01, y con el proxy de Cloudflare
@@ -92,6 +92,26 @@ La zona tiene un `CAA` que solo autoriza a `letsencrypt.org`. Caddy usa Let's
 Encrypt por omisión, pero si alguna vez cae a su emisor de respaldo (ZeroSSL) el
 certificado no se emite: el `CAA` lo rechaza antes. Si eso pasa, es el `CAA` lo
 que hay que mirar, no Caddy.
+
+**Los subdominios nuevos de la vitrina pueden quedarse en el portafolio sin
+avisar.** La zona tiene una ruta de Worker comodín (`*.asbel.dev/*` → el
+portafolio) que gana para cualquier subdominio sin registro DNS propio. Al
+attachar `marielbeautyhousemakeup.asbel.dev` con wrangler, Cloudflare registró
+el dominio en la cuenta (`workers/domains`) pero no le creó registro ni ruta en
+la zona, y el sitio seguía mostrando el portafolio. El diagnóstico: `curl
+https://marielbeautyhousemakeup.asbel.dev/` devolvía el HTML del portafolio
+mientras `npx wrangler triggers deploy` decía «custom domain». La cura fue crear
+la ruta específica a mano (la DNS proxieada del comodín ya trae el tráfico al
+borde, y la ruta específica le gana al comodín):
+
+```sh
+curl -sS -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+	-d '{"pattern":"marielbeautyhousemakeup.asbel.dev/*","script":"hilo-vitrina"}' \
+	"https://api.cloudflare.com/client/v4/zones/$ZONE/workers/routes"
+```
+
+Al añadir otro subdominio de la vitrina, comprobar la respuesta del edge y, si
+sirve el portafolio, crearle su ruta igual.
 
 `tienda.asbel.dev` no se crea a mano. Sale de `npm run deploy` en `vitrina/` y
 del dominio que se le añade al Worker después; un registro escrito antes de que
@@ -339,7 +359,7 @@ compilación del proyecto si lo conectas a Git:
 ```sh
 PUBLIC_API_BASE_URL=https://api-tienda.asbel.dev
 PUBLIC_STORE_NAME=Hilo
-PUBLIC_STORE_WHATSAPP=59170000000
+PUBLIC_STORE_WHATSAPP=59168499480
 PUBLIC_PERFUMES_URL=https://perfumes.asbel.dev
 ```
 

@@ -20,7 +20,7 @@ mock aunque la API ya responda. Los tipos TypeScript de referencia están en
   "salon": {
     "name": "Mariel Beauty House Makeup",
     "address": "Cochabamba, Bolivia",
-    "whatsapp": "59170000000",          // dígitos con país, sin «+» ni espacios
+    "whatsapp": "59168499480",          // dígitos con país, sin «+» ni espacios
     "instagram": null                    // usuario sin arroba, o null
   },
   "services": [                          // solo Active y Public

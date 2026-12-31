@@ -490,7 +490,7 @@ export type BeautyCatalog = {
     salon: {
         name: string;
         address: string;
-        /** Número de WhatsApp en dígitos, con país (59170000000). */
+        /** Número de WhatsApp en dígitos, con país (59168499480). */
         whatsapp: string;
         instagram: string | null;
     };
