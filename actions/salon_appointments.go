@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 
 	"go.laravel.com/date"
@@ -38,6 +39,20 @@ type SalonBooking struct {
 	Deposit *SalonCheckoutPayment
 	// NoDeposit es la casilla del panel para agendar sin anticipo.
 	NoDeposit bool
+	// Home marca un servicio a domicilio. Solo se agenda desde el panel.
+	Home *SalonHomeService
+}
+
+// SalonHomeService es lo que cambia cuando el salón va a la clienta.
+type SalonHomeService struct {
+	Address string
+	// Team son las que van; la primera encabeza la cita.
+	Team []int64
+	// TravelMinutes es el viaje de ida; el de vuelta se cuenta igual.
+	TravelMinutes int64
+	// Minutes es cuánto dura la atención con todas trabajando a la vez. En cero es
+	// la suma de los servicios.
+	Minutes int64
 }
 
 // BookSalonAppointment agenda una cita. Comprueba el horario y escribe la cita
@@ -75,6 +90,21 @@ func BookSalonAppointment(ctx context.Context, booking SalonBooking) (models.Sal
 		subtotal = subtotal.Add(service.Price)
 	}
 	subtotal = models.Bolivianos(subtotal)
+
+	var home SalonHomeService
+	if booking.Home != nil && booking.Manual {
+		home = *booking.Home
+		home.Address = strings.TrimSpace(home.Address)
+		home.Team = distinctIDs(home.Team)
+		if len(home.Team) == 0 {
+			return models.SalonAppointment{}, "", rules.Fail("team", "Marca quiénes van.")
+		}
+		if home.Minutes > 0 {
+			duration = home.Minutes
+		}
+		booking.StylistID = home.Team[0]
+	}
+	atHome := len(home.Team) > 0
 	deposit := settings.Deposit(services)
 	if booking.Manual && booking.NoDeposit {
 		deposit = numeric.Decimal{}
@@ -158,21 +188,41 @@ func BookSalonAppointment(ctx context.Context, booking SalonBooking) (models.Sal
 		}
 		appointment.StylistID = stylistID
 
-		if err := checkSalonSkills(ctx, "stylist_id", stylistID, booking.ServiceIDs); err != nil {
-			return err
+		performers := make([]int64, len(services))
+		outing := SalonTeamOuting{
+			Date:    booking.Date,
+			FromMin: appointment.StartMin - home.TravelMinutes,
+			ToMin:   appointment.EndMin + home.TravelMinutes,
+			Address: home.Address,
+			Team:    home.Team,
 		}
+		if atHome {
+			if err := checkSalonTeam(ctx, outing, salonOwner{}); err != nil {
+				return err
+			}
+			if performers, err = salonTeamPerformers(ctx, home.Team, services); err != nil {
+				return err
+			}
+		} else {
+			if err := checkSalonSkills(ctx, "stylist_id", stylistID, booking.ServiceIDs); err != nil {
+				return err
+			}
 
-		problem, err := SalonSlotProblem(ctx, stylistID, booking.Date, appointment.StartMin, appointment.EndMin, 0)
-		if err != nil {
-			return err
-		}
-		// En el mostrador la cajera necesita saber qué choca para ofrecer otra
-		// hora; a la clienta de la vitrina le basta con elegir otro turno.
-		if problem != "" && booking.Manual {
-			return rules.Fail("start", problem)
-		}
-		if problem != "" {
-			return web.Errorf(http.StatusConflict, "Ese horario se acaba de ocupar. Elige otro, por favor.")
+			problem, err := SalonSlotProblem(ctx, stylistID, booking.Date, appointment.StartMin, appointment.EndMin, 0)
+			if err != nil {
+				return err
+			}
+			// En el mostrador la cajera necesita saber qué choca para ofrecer otra
+			// hora; a la clienta de la vitrina le basta con elegir otro turno.
+			if problem != "" && booking.Manual {
+				return rules.Fail("start", problem)
+			}
+			if problem != "" {
+				return web.Errorf(http.StatusConflict, "Ese horario se acaba de ocupar. Elige otro, por favor.")
+			}
+			for i := range performers {
+				performers[i] = stylistID
+			}
 		}
 
 		if err := model.Create(ctx, &appointment); err != nil {
@@ -189,7 +239,7 @@ func BookSalonAppointment(ctx context.Context, booking SalonBooking) (models.Sal
 			items[i] = models.SalonAppointmentItem{
 				AppointmentID:   appointment.ID,
 				ServiceID:       &service.ID,
-				StylistID:       stylistID,
+				StylistID:       performers[i],
 				ServiceName:     service.Name,
 				DurationMinutes: service.DurationMinutes,
 				ListPrice:       service.Price,
@@ -200,6 +250,17 @@ func BookSalonAppointment(ctx context.Context, booking SalonBooking) (models.Sal
 
 		if err := model.InsertMany(ctx, items); err != nil {
 			return err
+		}
+		if atHome {
+			if err := createSalonOuting(ctx, models.SalonOuting{
+				OutingDate:    outing.Date,
+				FromMin:       outing.FromMin,
+				ToMin:         outing.ToMin,
+				Address:       outing.Address,
+				AppointmentID: &appointment.ID,
+			}, outing.Team); err != nil {
+				return err
+			}
 		}
 
 		if paidDeposit.Sign() <= 0 {
@@ -509,6 +570,33 @@ func salonStylistFor(ctx context.Context, booking SalonBooking, start, end int64
 	}
 
 	return 0, web.Errorf(http.StatusConflict, "Ese horario se acaba de ocupar. Elige otro, por favor.")
+}
+
+// salonTeamPerformers reparte los servicios entre las que van: cada uno a la
+// primera del equipo que lo hace.
+func salonTeamPerformers(ctx context.Context, team []int64, services []models.SalonService) ([]int64, error) {
+	stylists, err := model.Query[models.SalonStylist]().WhereIn("id", team).With("services").Get(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	performers := make([]int64, len(services))
+	for i, service := range services {
+		for _, id := range team {
+			if slices.ContainsFunc(stylists, func(stylist models.SalonStylist) bool {
+				return stylist.ID == id && salonDoesAll(stylist, []int64{service.ID})
+			}) {
+				performers[i] = id
+
+				break
+			}
+		}
+		if performers[i] == 0 {
+			return nil, rules.Fail("team", "Ninguna de las que van hace "+service.Name+".")
+		}
+	}
+
+	return performers, nil
 }
 
 // salonFreeStylist elige para el mostrador a la especialista libre en ese rato:

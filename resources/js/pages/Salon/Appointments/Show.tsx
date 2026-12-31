@@ -8,6 +8,7 @@ import {
     clock,
     duration,
     methodLabels,
+    outingTeam,
     productLabel,
     quantity,
     salonDay,
@@ -129,6 +130,16 @@ export default function Show({
 
             <div className="grid items-start gap-6 lg:grid-cols-3">
                 <div className="space-y-6 lg:col-span-2">
+                    {appointment.outing && (
+                        <Card title="A domicilio">
+                            <p className="text-sm font-semibold">{appointment.outing.address}</p>
+                            <p className="text-sm text-ink-soft">
+                                Van {outingTeam(appointment.outing)} · fuera {clock(appointment.outing.from_min)}–
+                                {clock(appointment.outing.to_min)}
+                            </p>
+                        </Card>
+                    )}
+
                     {packageBooking && (
                         <PackageSession
                             appointment={appointment}

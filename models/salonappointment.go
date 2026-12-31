@@ -183,9 +183,11 @@ type SalonAppointment struct {
 	Client  *SalonClient  `json:"client,omitzero" model:"belongs_to"`
 	Stylist *SalonStylist `json:"stylist,omitzero" model:"belongs_to"`
 	// MovedFrom es quien tenía la cita antes de moverla.
-	MovedFrom *SalonStylist          `json:"moved_from,omitzero" model:"belongs_to,foreign_key=moved_from_stylist_id"`
-	Items     []SalonAppointmentItem `json:"items,omitzero" model:"has_many,foreign_key=appointment_id"`
-	Payments  []SalonPayment         `json:"payments,omitzero" model:"has_many,foreign_key=appointment_id"`
+	MovedFrom *SalonStylist `json:"moved_from,omitzero" model:"belongs_to,foreign_key=moved_from_stylist_id"`
+	// Outing existe cuando la cita es a domicilio.
+	Outing   *SalonOuting           `json:"outing,omitzero" model:"has_one,foreign_key=appointment_id"`
+	Items    []SalonAppointmentItem `json:"items,omitzero" model:"has_many,foreign_key=appointment_id"`
+	Payments []SalonPayment         `json:"payments,omitzero" model:"has_many,foreign_key=appointment_id"`
 }
 
 func NewSalonCode(id int64) string {

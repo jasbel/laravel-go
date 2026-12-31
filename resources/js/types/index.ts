@@ -474,7 +474,22 @@ export type SalonAppointmentItem = {
     stylist?: SalonStylist;
 };
 
+export type SalonOuting = {
+    id: number;
+    outing_date: string;
+    from_min: number;
+    to_min: number;
+    address: string;
+    appointment_id: number | null;
+    package_booking_id: number | null;
+    stylists?: { id: number; stylist_id: number; stylist?: SalonStylist }[];
+    appointment?: SalonAppointment;
+    package_booking?: SalonPackageBooking;
+};
+
 export type SalonAppointment = {
+    /** Existe cuando la cita es a domicilio. */
+    outing?: SalonOuting;
     id: number;
     code: string;
     client_id: number | null;

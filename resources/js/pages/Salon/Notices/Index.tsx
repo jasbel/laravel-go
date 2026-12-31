@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import AppLayout from '@/layouts/AppLayout';
 import { Button, Card, EmptyState, PageHeader } from '@/components/ui';
 import { money, whatsapp } from '@/lib/format';
-import { clock, salonDay } from '@/lib/salon';
+import { clock, outingTeam, salonDay } from '@/lib/salon';
 import type { SalonNoticeAppointment, SalonNotices } from '@/types';
 
 type Props = { notices: SalonNotices; salon: string };
@@ -102,16 +102,49 @@ export default function Index({ notices, salon }: Props) {
                             ? `se canceló la cita del ${when(appointment)} (${appointment.client_name}).`
                             : `tienes cita el ${when(appointment)}: ${appointment.client_name}, ${services(appointment)}.`;
 
-                        return (
+                        const outing = appointment.outing;
+                        const away =
+                            outing && !cancelled
+                                ? ` Es a domicilio: ${outing.address}. Salen ${clock(outing.from_min)}, vuelven ${clock(outing.to_min)}. Van ${outingTeam(outing)}.`
+                                : '';
+                        const others = (outing?.stylists ?? []).filter(
+                            (member) => member.stylist_id !== appointment.stylist_id,
+                        );
+
+                        const notice = (
                             <Notice
                                 appointment={appointment}
                                 kind="stylist"
                                 phone={appointment.stylist?.phone}
-                                message={`Hola ${name}, ${text}`}
+                                message={`Hola ${name}, ${text}${away}`}
                                 title={cancelled ? `${name} · cancelada` : name}
                                 detail={`${appointment.client_name} · ${services(appointment)}`}
                                 done="Ya avisé"
                             />
+                        );
+
+                        // Al resto del equipo se le avisa antes de dar el aviso por hecho.
+                        return (
+                            <>
+                                {notice}
+                                {others.length > 0 && (
+                                    <div className="mt-2 flex flex-wrap gap-2">
+                                        {others.map((member) => {
+                                            const link = whatsapp(
+                                                member.stylist?.phone,
+                                                `Hola ${member.stylist?.name}, ${text}${away}`,
+                                            );
+
+                                            return link ? (
+                                                <Button key={member.id} size="sm" href={link}>
+                                                    <MessageCircle className="size-4" aria-hidden />
+                                                    {member.stylist?.name}
+                                                </Button>
+                                            ) : null;
+                                        })}
+                                    </div>
+                                )}
+                            </>
                         );
                     }}
                 </Section>

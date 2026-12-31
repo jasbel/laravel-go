@@ -2,7 +2,9 @@ package actions
 
 import (
 	"context"
+	"errors"
 	"net/http"
+	"slices"
 
 	"go.laravel.com/db"
 	"go.laravel.com/model"
@@ -57,12 +59,22 @@ func RescheduleSalonAppointment(ctx context.Context, appointment *models.SalonAp
 	previous := appointment.StylistID
 
 	return db.Transaction(ctx, func(ctx context.Context) error {
-		problem, err := SalonSlotProblem(ctx, stylistID, move.Date, move.StartMin, end, appointment.ID)
+		moved, err := moveSalonOuting(ctx, appointment, move, stylistID)
 		if err != nil {
 			return err
 		}
-		if problem != "" {
-			return rules.Fail("start", problem)
+		if !moved {
+			own := salonOwner{appointment: appointment.ID}
+			if appointment.PackageBookingID != nil {
+				own.booking = *appointment.PackageBookingID
+			}
+			problem, err := salonSlotProblem(ctx, stylistID, move.Date, move.StartMin, end, own)
+			if err != nil {
+				return err
+			}
+			if problem != "" {
+				return rules.Fail("start", problem)
+			}
 		}
 
 		if stylistID != previous {
@@ -127,4 +139,54 @@ func RescheduleSalonAppointment(ctx context.Context, appointment *models.SalonAp
 			UserAgent:    move.UserAgent,
 		})
 	})
+}
+
+// moveSalonOuting lleva la salida a domicilio junto con su cita, comprobando que
+// todo el equipo esté libre. Reporta false si la cita no es a domicilio.
+func moveSalonOuting(ctx context.Context, appointment *models.SalonAppointment, move SalonReschedule, stylistID int64) (bool, error) {
+	outing, err := model.Query[models.SalonOuting]().
+		WhereEq("appointment_id", appointment.ID).
+		With("stylists").
+		First(ctx)
+	if db.IsNotFound(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+
+	var team []int64
+	for _, member := range outing.Stylists {
+		id := member.StylistID
+		if id == appointment.StylistID && !outing.Includes(stylistID) {
+			id = stylistID
+			if err := model.Update(ctx, &member, db.Values{"stylist_id": id}); err != nil {
+				return false, err
+			}
+		}
+		team = append(team, id)
+	}
+	if !slices.Contains(team, stylistID) {
+		return false, rules.Fail("stylist_id", "Elige a una de las que van.")
+	}
+
+	shift := move.StartMin - appointment.StartMin
+	moved := SalonTeamOuting{
+		Date:    move.Date,
+		FromMin: outing.FromMin + shift,
+		ToMin:   outing.ToMin + shift,
+		Address: outing.Address,
+		Team:    team,
+	}
+	if err := checkSalonTeam(ctx, moved, salonOwner{appointment: appointment.ID}); err != nil {
+		// La pantalla de reagendar muestra el choque junto a la hora.
+		var invalid *web.InputError
+		if errors.As(err, &invalid) && len(invalid.Fields.Messages("team")) > 0 {
+			return false, rules.Fail("start", invalid.Fields.Messages("team")[0])
+		}
+
+		return false, err
+	}
+
+	return true, model.Update(ctx, &outing, db.Values{"outing_date": moved.Date, "from_min": moved.FromMin, "to_min": moved.ToMin})
 }

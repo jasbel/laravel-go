@@ -1,8 +1,20 @@
 import { useState } from 'react';
 import { Form, Link, router } from '@inertiajs/react';
-import { CalendarPlus, Check, CircleSlash, ImageIcon, MessageCircle, UserX, Wallet, X, Gift } from 'lucide-react';
+import {
+    CalendarPlus,
+    Check,
+    CircleSlash,
+    House,
+    ImageIcon,
+    MessageCircle,
+    UserX,
+    Wallet,
+    X,
+    Gift,
+} from 'lucide-react';
 import AgendaImage from '@/components/AgendaImage';
 import ClientSearch from '@/components/ClientSearch';
+import TeamPicker from '@/components/TeamPicker';
 import AppLayout from '@/layouts/AppLayout';
 import {
     Badge,
@@ -23,6 +35,7 @@ import {
     doesService,
     duration,
     methodLabels,
+    outingTeam,
     salonDay,
     sourceLabels,
     statusLabels,
@@ -30,8 +43,10 @@ import {
 } from '@/lib/salon';
 import type {
     SalonAppointment,
+    SalonBlock,
     SalonClient,
     SalonMethod,
+    SalonOuting,
     SalonService,
     SalonSettings,
     SalonSource,
@@ -49,6 +64,8 @@ type Props = {
     methods: SalonMethod[];
     clients: SalonClient[];
     storefront: string;
+    outings: SalonOuting[];
+    blocks: SalonBlock[];
 };
 
 export default function Index({
@@ -61,6 +78,8 @@ export default function Index({
     sources,
     methods,
     clients,
+    outings,
+    blocks,
 }: Props) {
     const [booking, setBooking] = useState(false);
     const [picture, setPicture] = useState(
@@ -139,9 +158,13 @@ export default function Index({
                     date={date}
                     title={settings.name}
                     appointments={appointments}
+                    outings={outings}
+                    blocks={blocks}
                     group={settings.whatsapp_group}
                 />
             )}
+
+            <Unavailable outings={outings} blocks={blocks} />
 
             {booking && (
                 <ManualBooking
@@ -185,6 +208,50 @@ export default function Index({
     );
 }
 
+function Unavailable({ outings, blocks }: { outings: SalonOuting[]; blocks: SalonBlock[] }) {
+    if (outings.length === 0 && blocks.length === 0) {
+        return null;
+    }
+
+    return (
+        <Card title="No disponibles este día" className="mb-5">
+            <ul className="divide-y divide-ink/10 text-sm">
+                {outings.map((outing) => (
+                    <li key={`outing-${outing.id}`} className="py-2">
+                        <Link
+                            href={
+                                outing.appointment_id
+                                    ? `/salon/appointments/${outing.appointment_id}`
+                                    : `/salon/packages/${outing.package_booking_id}`
+                            }
+                            className="block underline-offset-4 hover:underline"
+                        >
+                            <span className="font-semibold tabular-nums">
+                                {clock(outing.from_min)}–{clock(outing.to_min)} · {outingTeam(outing)}
+                            </span>
+                            <span className="block text-ink-soft">
+                                A domicilio · {outing.appointment?.client_name ?? outing.package_booking?.client_name} ·{' '}
+                                {outing.address}
+                            </span>
+                        </Link>
+                    </li>
+                ))}
+                {blocks.map((block) => (
+                    <li key={`block-${block.id}`} className="py-2">
+                        <span className="font-semibold tabular-nums">
+                            {block.start_min === null || block.end_min === null
+                                ? 'Todo el día'
+                                : `${clock(block.start_min)}–${clock(block.end_min)}`}{' '}
+                            · {block.stylist?.name ?? 'Todo el salón'}
+                        </span>
+                        {block.reason && <span className="block text-ink-soft">{block.reason}</span>}
+                    </li>
+                ))}
+            </ul>
+        </Card>
+    );
+}
+
 function AppointmentRow({ appointment, settings }: { appointment: SalonAppointment; settings: SalonSettings }) {
     const confirmCancel = useConfirm('¿Cancelar esta cita y liberar el horario?');
     const confirmNoShow = useConfirm('¿Anotar que la clienta no llegó?');
@@ -223,7 +290,14 @@ function AppointmentRow({ appointment, settings }: { appointment: SalonAppointme
                             .map((item) => item.service_name)
                             .join(', ') || 'Sin servicios'}
                     </p>
+                    {appointment.outing && (
+                        <p className="mt-0.5 text-sm text-ink-soft">
+                            {appointment.outing.address} · van {outingTeam(appointment.outing)} · fuera{' '}
+                            {clock(appointment.outing.from_min)}–{clock(appointment.outing.to_min)}
+                        </p>
+                    )}
                     <div className="mt-2 flex flex-wrap gap-1.5">
+                        {appointment.outing && <Badge tone="ochre">A domicilio</Badge>}
                         <Badge tone={statusTones[appointment.status]}>{statusLabels[appointment.status]}</Badge>
                         <Badge tone="ink">{sourceLabels[appointment.source]}</Badge>
                         {appointment.package_booking_id && (
@@ -358,6 +432,8 @@ function ManualBooking({
     const [method, setMethod] = useState<SalonMethod>('qr');
     const [deposit, setDeposit] = useState('');
     const [noDeposit, setNoDeposit] = useState(false);
+    const [atHome, setAtHome] = useState(false);
+    const [team, setTeam] = useState<number[]>([]);
     const [client, setClient] = useState({ name: '', phone: '' });
     const total = services
         .filter((service) => chosen.includes(service.id))
@@ -444,7 +520,7 @@ function ManualBooking({
                             <Field label="Hora" error={errors.start}>
                                 <Input type="time" step={900} name="start" defaultValue="09:00" required />
                             </Field>
-                            <Field label="Especialista" error={errors.stylist_id}>
+                            <Field label="Especialista" error={errors.stylist_id} className={atHome ? 'hidden' : ''}>
                                 <Select name="stylist_id" defaultValue="0">
                                     <option value="0">Cualquiera (la que esté libre)</option>
                                     {stylists
@@ -466,6 +542,53 @@ function ManualBooking({
                                 </Select>
                             </Field>
                         </div>
+
+                        <label className="flex min-h-11 items-center gap-2 text-sm font-semibold">
+                            <input
+                                type="checkbox"
+                                className="size-5"
+                                checked={atHome}
+                                onChange={(event) => setAtHome(event.target.checked)}
+                            />
+                            <House className="size-4" aria-hidden />
+                            A domicilio
+                        </label>
+
+                        {atHome && (
+                            <fieldset className="space-y-4 border border-ink/20 p-4">
+                                <input type="hidden" name="at_home" value="1" />
+                                <legend className="px-1 text-sm font-semibold">Servicio a domicilio</legend>
+                                <Field label="Dirección" error={errors.address}>
+                                    <Input name="address" maxLength={255} required />
+                                </Field>
+                                <div className="grid gap-4 sm:grid-cols-2">
+                                    <Field
+                                        label="Cuánto dura allá"
+                                        error={errors.duration}
+                                        hint="Horas:minutos, con todas trabajando. Vacío suma los servicios."
+                                    >
+                                        <Input name="duration" placeholder="3:00" inputMode="numeric" />
+                                    </Field>
+                                    <Field label="Viaje de ida (minutos)" error={errors.travel_minutes}>
+                                        <Input
+                                            name="travel_minutes"
+                                            type="number"
+                                            min={0}
+                                            max={480}
+                                            defaultValue={30}
+                                            required
+                                        />
+                                    </Field>
+                                </div>
+                                <div>
+                                    <p className="mb-2 text-sm font-semibold">¿Quiénes van?</p>
+                                    <TeamPicker stylists={stylists} team={team} onChange={setTeam} />
+                                    {errors.team && (
+                                        <p className="mt-2 text-xs font-semibold text-thread-dark">{errors.team}</p>
+                                    )}
+                                </div>
+                            </fieldset>
+                        )}
 
                         <label className="flex min-h-11 items-center gap-2 text-sm font-semibold">
                             <input

@@ -4,9 +4,20 @@ import { useState } from 'react';
 import AppLayout from '@/layouts/AppLayout';
 import { Badge, Button, Card, Field, Input, PageHeader, Select, Stat, useConfirm } from '@/components/ui';
 import { money, whatsapp } from '@/lib/format';
-import { clock, duration, methodLabels, salonDay, statusLabels, statusTones, useSeesCommissions } from '@/lib/salon';
+import {
+    clock,
+    duration,
+    methodLabels,
+    outingTeam,
+    salonDay,
+    statusLabels,
+    statusTones,
+    useSeesCommissions,
+} from '@/lib/salon';
+import TeamPicker from '@/components/TeamPicker';
 import type {
     SalonMethod,
+    SalonOuting,
     SalonPackageBooking,
     SalonPackageCommission,
     SalonPackageLine,
@@ -22,11 +33,12 @@ type Props = {
     methods: SalonMethod[];
     refundMethods: SalonMethod[];
     today: string;
+    outings: SalonOuting[];
 };
 
 const GONE = ['cancelled', 'no_show', 'expired'];
 
-export default function Show({ booking, services, stylists, proposed, methods, refundMethods, today }: Props) {
+export default function Show({ booking, services, stylists, proposed, methods, refundMethods, today, outings }: Props) {
     const confirmCancel = useConfirm('¿Cancelar la reserva? Sus citas pendientes se liberan.');
     const cancelled = booking.status === 'cancelled';
     const appointments = new Map((booking.appointments ?? []).map((appointment) => [appointment.id, appointment]));
@@ -88,6 +100,8 @@ export default function Show({ booking, services, stylists, proposed, methods, r
                         ))}
                         {!cancelled && <AddToBooking bookingId={booking.id} people={people} services={services} />}
                     </Card>
+
+                    {!cancelled && <OutingCard booking={booking} stylists={stylists} outings={outings} today={today} />}
 
                     {!cancelled && pending.length > 0 && (
                         <SessionForm
@@ -167,6 +181,111 @@ export default function Show({ booking, services, stylists, proposed, methods, r
                 </div>
             </div>
         </AppLayout>
+    );
+}
+
+function OutingCard({
+    booking,
+    stylists,
+    outings,
+    today,
+}: {
+    booking: SalonPackageBooking;
+    stylists: SalonStylist[];
+    outings: SalonOuting[];
+    today: string;
+}) {
+    const [open, setOpen] = useState(false);
+    const [team, setTeam] = useState<number[]>([]);
+
+    return (
+        <Card title="Servicio a domicilio">
+            <ul className="divide-y divide-ink/10 text-sm">
+                {outings.map((outing) => (
+                    <li key={outing.id} className="py-3 first:pt-0">
+                        <p className="font-semibold">
+                            {salonDay(outing.outing_date)} · fuera {clock(outing.from_min)}–{clock(outing.to_min)}
+                        </p>
+                        <p className="text-ink-soft">{outing.address}</p>
+                        <p className="text-ink-soft">Van {outingTeam(outing)}</p>
+                        <div className="mt-2 flex flex-wrap gap-2">
+                            {(outing.stylists ?? []).map((member) => {
+                                const link = whatsapp(
+                                    member.stylist?.phone,
+                                    `Hola ${member.stylist?.name}, el ${salonDay(outing.outing_date)} salimos a domicilio de ${clock(outing.from_min)} a ${clock(outing.to_min)}: ${outing.address}. Van ${outingTeam(outing)}.`,
+                                );
+
+                                return link ? (
+                                    <Button key={member.id} size="sm" href={link}>
+                                        <MessageCircle className="size-4" aria-hidden />
+                                        {member.stylist?.name}
+                                    </Button>
+                                ) : null;
+                            })}
+                            <Button
+                                size="sm"
+                                variant="ghost"
+                                onClick={() => {
+                                    if (window.confirm('¿Quitar la salida y liberar al equipo?')) {
+                                        router.delete(`/salon/packages/${booking.id}/outings/${outing.id}`, {
+                                            preserveScroll: true,
+                                        });
+                                    }
+                                }}
+                            >
+                                <Trash2 className="size-4" aria-hidden />
+                                Quitar
+                            </Button>
+                        </div>
+                    </li>
+                ))}
+            </ul>
+            {!open ? (
+                <Button size="sm" onClick={() => setOpen(true)}>
+                    <Plus className="size-4" aria-hidden />
+                    Agendar salida
+                </Button>
+            ) : (
+                <Form
+                    action={`/salon/packages/${booking.id}/outings`}
+                    method="post"
+                    onSuccess={() => setOpen(false)}
+                    options={{ preserveScroll: true }}
+                >
+                    {({ errors, processing }) => (
+                        <div className="space-y-4 pt-3">
+                            <Field label="Día" error={errors.date}>
+                                <Input name="date" type="date" min={today} defaultValue={booking.event_date} required />
+                            </Field>
+                            <div className="grid grid-cols-2 gap-4">
+                                <Field label="Salen" error={errors.from ?? errors.start}>
+                                    <Input name="from" type="time" required />
+                                </Field>
+                                <Field label="Vuelven" error={errors.to}>
+                                    <Input name="to" type="time" required />
+                                </Field>
+                            </div>
+                            <Field label="Dirección" error={errors.address}>
+                                <Input name="address" maxLength={255} required />
+                            </Field>
+                            <div>
+                                <p className="mb-2 text-sm font-semibold">¿Quiénes van?</p>
+                                <TeamPicker stylists={stylists} team={team} onChange={setTeam} />
+                                {errors.team && (
+                                    <p className="mt-2 text-xs font-semibold text-thread-dark">{errors.team}</p>
+                                )}
+                            </div>
+                            <p className="text-xs text-ink-soft">
+                                Primero la salida; después agenda cada sesión dentro de ese horario.
+                            </p>
+                            <Button type="submit" variant="primary" disabled={processing || team.length === 0}>
+                                Guardar salida
+                            </Button>
+                        </div>
+                    )}
+                </Form>
+            )}
+        </Card>
     );
 }
 

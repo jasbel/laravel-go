@@ -54,7 +54,7 @@ func PendingSalonNotices(ctx context.Context) (SalonNotices, error) {
 	upcoming := func() *model.Builder[models.SalonAppointment] {
 		return model.Query[models.SalonAppointment]().
 			Where("appointment_date", ">=", today).
-			With("stylist", "items").
+			With("stylist", "items", "outing.stylists.stylist").
 			OrderBy("appointment_date").
 			OrderBy("start_min")
 	}

@@ -117,6 +117,15 @@ func Show(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
+	outings, err := model.Query[models.SalonOuting]().
+		WhereEq("package_booking_id", booking.ID).
+		With("stylists.stylist").
+		OrderBy("outing_date").
+		OrderBy("from_min").
+		Get(r)
+	if err != nil {
+		return web.Fail(err)
+	}
 	proposed := []models.SalonPackageCommission{}
 	// Los montos propuestos son de la administradora.
 	if booking.PackageID != nil && !models.CurrentUser(r).IsSalonCashier() {
@@ -130,6 +139,7 @@ func Show(r *web.Request) *web.Response {
 		"booking":       listed(booking),
 		"services":      catalog,
 		"stylists":      stylists,
+		"outings":       outings,
 		"proposed":      proposed,
 		"methods":       models.SalonPaymentMethods,
 		"refundMethods": models.SalonOutflowMethods,

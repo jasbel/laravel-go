@@ -4,6 +4,8 @@
 package salonappointments
 
 import (
+	"slices"
+
 	"go.laravel.com/inertia"
 	"go.laravel.com/model"
 	"go.laravel.com/numeric"
@@ -45,11 +47,23 @@ func Index(r *web.Request) *web.Response {
 		WhereEq("appointment_date", day).
 		With("stylist", "items", "client").
 		OrderBy("start_min")
+	appointments, err := query.With("outing.stylists.stylist").Get(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+	// Quien sale a domicilio también ve la cita que encabeza otra.
 	if filters.StylistID > 0 {
-		query = query.WhereEq("stylist_id", filters.StylistID)
+		appointments = slices.DeleteFunc(appointments, func(appointment models.SalonAppointment) bool {
+			return appointment.StylistID != filters.StylistID &&
+				(appointment.Outing == nil || !appointment.Outing.Includes(filters.StylistID))
+		})
 	}
 
-	appointments, err := query.Get(r)
+	outings, err := actions.SalonOutingsOn(r, day)
+	if err != nil {
+		return web.Fail(err)
+	}
+	blocks, err := model.Query[models.SalonBlock]().WhereEq("block_date", day).With("stylist").OrderBy("start_min").Get(r)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -80,6 +94,8 @@ func Index(r *web.Request) *web.Response {
 
 	return inertia.Render("Salon/Agenda/Index", backoffice.SalonProps(r, inertia.Props{
 		"clients":      clients,
+		"outings":      outings,
+		"blocks":       blocks,
 		"date":         day,
 		"stylistId":    filters.StylistID,
 		"appointments": appointments,
@@ -109,6 +125,12 @@ type ManualBooking struct {
 	DepositNote   *string         `json:"deposit_note"`
 	// NoDeposit agenda sin anticipo, para la clienta que no lo va a pagar.
 	NoDeposit bool `json:"no_deposit"`
+	// Servicio a domicilio: a dónde, quiénes van, el viaje y lo que dura.
+	AtHome        bool    `json:"at_home"`
+	Address       string  `json:"address"`
+	Team          []int64 `json:"team"`
+	TravelMinutes int64   `json:"travel_minutes"`
+	Duration      string  `json:"duration"`
 }
 
 func (f *ManualBooking) Rules() validation.Rules {
@@ -122,6 +144,7 @@ func (f *ManualBooking) Rules() validation.Rules {
 		rule.Field(&f.Source, rules.Required, rules.OneOf(models.SalonSources...)).Label("el origen"),
 		rule.Field(&f.Notes, rules.MaxChars(400)).Label("la nota"),
 		rule.Field(&f.DepositNote, rules.MaxChars(200)).Label("la referencia del anticipo"),
+		rule.Field(&f.Address, rules.MaxChars(255)).Label("la dirección"),
 	)
 }
 
@@ -136,7 +159,25 @@ func Store(r *web.Request) *web.Response {
 		return web.Invalid("start", "Escribe la hora de la cita, como 09:30.")
 	}
 
+	var home *actions.SalonHomeService
+	if form.AtHome {
+		minutes, ok := actions.SalonDurationMinutes(form.Duration)
+		if !ok {
+			return web.Invalid("duration", "Escribe cuánto dura, como 3:00.")
+		}
+		if form.TravelMinutes < 0 || form.TravelMinutes > 480 {
+			return web.Invalid("travel_minutes", "El viaje va de 0 a 480 minutos.")
+		}
+		home = &actions.SalonHomeService{
+			Address:       form.Address,
+			Team:          form.Team,
+			TravelMinutes: form.TravelMinutes,
+			Minutes:       minutes,
+		}
+	}
+
 	appointment, _, err := actions.BookSalonAppointment(r, actions.SalonBooking{
+		Home:       home,
 		ServiceIDs: form.Services,
 		StylistID:  form.StylistID,
 		Date:       form.Date,
@@ -164,7 +205,7 @@ func Store(r *web.Request) *web.Response {
 
 func Show(r *web.Request) *web.Response {
 	appointment, err := model.Query[models.SalonAppointment]().
-		With("stylist", "client", "items.stylist", "items.service", "payments.created_by").
+		With("stylist", "client", "items.stylist", "items.service", "payments.created_by", "outing.stylists.stylist").
 		FromRoute(r, "appointment")
 	if err != nil {
 		return web.Fail(err)

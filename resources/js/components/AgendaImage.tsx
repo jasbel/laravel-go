@@ -2,8 +2,8 @@ import { Copy, Download, MessageCircle, Share2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Button, Card } from '@/components/ui';
 import { money } from '@/lib/format';
-import { clock, salonDay } from '@/lib/salon';
-import type { SalonAppointment } from '@/types';
+import { clock, outingTeam, salonDay } from '@/lib/salon';
+import type { SalonAppointment, SalonBlock, SalonOuting } from '@/types';
 
 const WIDTH = 900;
 const PADDING = 40;
@@ -14,6 +14,8 @@ function rowsOf(
     date: string,
     title: string,
     appointments: SalonAppointment[],
+    outings: SalonOuting[],
+    blocks: SalonBlock[],
     showPhone: boolean,
     showMoney: boolean,
 ): Row[] {
@@ -44,6 +46,9 @@ function rowsOf(
                 .map((item) => item.service_name)
                 .join(', ');
             rows.push({ text: services || 'Sin servicios', size: 22 });
+            if (appointment.outing) {
+                rows.push({ text: `A domicilio: ${appointment.outing.address}`, size: 22 });
+            }
             if (showPhone && appointment.client_phone) {
                 rows.push({ text: `Cel. ${appointment.client_phone}`, size: 22, color: '#555555' });
             }
@@ -61,6 +66,24 @@ function rowsOf(
     }
     if (groups.size === 0) {
         rows.push({ text: 'Sin citas agendadas.', size: 24, gap: 26 });
+    }
+
+    if (outings.length > 0 || blocks.length > 0) {
+        rows.push({ text: 'No disponibles', size: 28, bold: true, gap: 26 });
+        for (const outing of outings) {
+            rows.push({
+                text: `${clock(outing.from_min)}–${clock(outing.to_min)}  A domicilio: ${outingTeam(outing)}`,
+                size: 22,
+                gap: 8,
+            });
+        }
+        for (const block of blocks) {
+            const when =
+                block.start_min === null || block.end_min === null
+                    ? 'Todo el día'
+                    : `${clock(block.start_min)}–${clock(block.end_min)}`;
+            rows.push({ text: `${when}  ${block.stylist?.name ?? 'Todo el salón'}`, size: 22, gap: 8 });
+        }
     }
 
     return rows;
@@ -119,11 +142,15 @@ export default function AgendaImage({
     date,
     title,
     appointments,
+    outings,
+    blocks,
     group,
 }: {
     date: string;
     title: string;
     appointments: SalonAppointment[];
+    outings: SalonOuting[];
+    blocks: SalonBlock[];
     group: string;
 }) {
     const canvas = useRef<HTMLCanvasElement>(null);
@@ -136,9 +163,9 @@ export default function AgendaImage({
 
     useEffect(() => {
         if (canvas.current) {
-            draw(canvas.current, rowsOf(date, title, appointments, showPhone, showMoney));
+            draw(canvas.current, rowsOf(date, title, appointments, outings, blocks, showPhone, showMoney));
         }
-    }, [date, title, appointments, showPhone, showMoney]);
+    }, [date, title, appointments, outings, blocks, showPhone, showMoney]);
 
     function blob(): Promise<Blob> {
         return new Promise((resolve, reject) =>

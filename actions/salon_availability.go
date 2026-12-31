@@ -108,6 +108,19 @@ func SalonAvailableSlots(ctx context.Context, req SalonSlotRequest) (SalonAvaila
 		return SalonAvailability{}, err
 	}
 
+	outings, err := SalonOutingsOn(ctx, req.Date)
+	if err != nil {
+		return SalonAvailability{}, err
+	}
+	for _, outing := range outings {
+		if outing.AppointmentID != nil && *outing.AppointmentID == req.Exclude {
+			continue
+		}
+		for _, member := range outing.Stylists {
+			booked[member.StylistID] = append(booked[member.StylistID], interval{outing.FromMin, outing.ToMin})
+		}
+	}
+
 	// Un horario de hoy ya no se ofrece si está por empezar; uno de un día que ya
 	// pasó no se ofrece nunca.
 	earliest := int64(0)
@@ -174,72 +187,54 @@ func SalonSlotIsFree(ctx context.Context, stylistID int64, day string, start, en
 // SalonSlotProblem dice por qué una especialista no puede tomar ese rato, como se
 // lo explica la cajera a la clienta, o vacío si está libre.
 func SalonSlotProblem(ctx context.Context, stylistID int64, day string, start, end, exclude int64) (string, error) {
+	return salonSlotProblem(ctx, stylistID, day, start, end, salonOwner{appointment: exclude})
+}
+
+func salonSlotProblem(ctx context.Context, stylistID int64, day string, start, end int64, own salonOwner) (string, error) {
 	stylist, err := model.Find[models.SalonStylist](ctx, stylistID)
 	if err != nil {
 		return "", err
 	}
 
-	weekday := models.SalonWeekday(day)
-	shift, err := model.Query[models.SalonStylistHours]().
-		WhereEq("stylist_id", stylistID).
-		WhereEq("weekday", weekday).
-		WhereEq("active", true).
-		First(ctx)
-	if db.IsNotFound(err) {
-		return fmt.Sprintf("%s no atiende los %s.", stylist.Name, strings.ToLower(salonWeekdayName(weekday))), nil
-	}
-	if err != nil {
-		return "", err
-	}
-	if start < shift.StartMin || end > shift.EndMin {
-		return fmt.Sprintf("La cita va de %s a %s y %s atiende de %s a %s.",
-			models.SalonClock(start), models.SalonClock(end), stylist.Name,
-			models.SalonClock(shift.StartMin), models.SalonClock(shift.EndMin)), nil
-	}
-	for _, rest := range salonBreaks(shift) {
-		if start < rest.end && rest.start < end {
-			return fmt.Sprintf("%s almuerza de %s a %s.", stylist.Name, models.SalonClock(rest.start), models.SalonClock(rest.end)), nil
+	// Lo que se hace dentro de su propia salida a domicilio no depende del turno
+	// del salón.
+	away := false
+	if own.booking > 0 {
+		outings, err := SalonOutingsOn(ctx, day)
+		if err != nil {
+			return "", err
 		}
+		away = slices.ContainsFunc(outings, func(outing models.SalonOuting) bool {
+			return own.owns(outing) && outing.Includes(stylistID) && outing.FromMin <= start && end <= outing.ToMin
+		})
 	}
 
-	blocks, err := salonBlocks(ctx, day)
-	if err != nil {
-		return "", err
-	}
-	for _, block := range blocks {
-		if block.StylistID != nil && *block.StylistID != stylistID {
-			continue
+	if !away {
+		weekday := models.SalonWeekday(day)
+		shift, err := model.Query[models.SalonStylistHours]().
+			WhereEq("stylist_id", stylistID).
+			WhereEq("weekday", weekday).
+			WhereEq("active", true).
+			First(ctx)
+		if db.IsNotFound(err) {
+			return fmt.Sprintf("%s no atiende los %s.", stylist.Name, strings.ToLower(salonWeekdayName(weekday))), nil
 		}
-		if block.Covers(start, end) {
-			reason := "ese rato está bloqueado en la agenda"
-			if block.Reason != nil && *block.Reason != "" {
-				reason = "ese rato está bloqueado: " + *block.Reason
+		if err != nil {
+			return "", err
+		}
+		if start < shift.StartMin || end > shift.EndMin {
+			return fmt.Sprintf("La cita va de %s a %s y %s atiende de %s a %s.",
+				models.SalonClock(start), models.SalonClock(end), stylist.Name,
+				models.SalonClock(shift.StartMin), models.SalonClock(shift.EndMin)), nil
+		}
+		for _, rest := range salonBreaks(shift) {
+			if start < rest.end && rest.start < end {
+				return fmt.Sprintf("%s almuerza de %s a %s.", stylist.Name, models.SalonClock(rest.start), models.SalonClock(rest.end)), nil
 			}
-
-			return strings.ToUpper(reason[:1]) + reason[1:] + ".", nil
 		}
 	}
 
-	query := model.Query[models.SalonAppointment]().
-		Scope(models.SalonBusy).
-		WhereEq("appointment_date", day).
-		WhereEq("stylist_id", stylistID).
-		WhereLt("start_min", end).
-		WhereGt("end_min", start).
-		OrderBy("start_min")
-	if exclude > 0 {
-		query = query.WhereNe("id", exclude)
-	}
-	clash, err := query.First(ctx)
-	if db.IsNotFound(err) {
-		return "", nil
-	}
-	if err != nil {
-		return "", err
-	}
-
-	return fmt.Sprintf("%s ya tiene a %s de %s a %s. Elige otra hora u otra especialista.",
-		stylist.Name, clash.ClientName, clash.StartsAt(), clash.EndsAt()), nil
+	return salonBusyProblem(ctx, stylist, day, start, end, own)
 }
 
 func salonWeekdayName(weekday int64) string {

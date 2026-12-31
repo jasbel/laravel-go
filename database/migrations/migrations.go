@@ -49,4 +49,5 @@ var All = []db.Migration{
 	{Name: "2026_12_31_140000_add_salon_rentals", Run: addSalonRentals},
 	{Name: "2026_12_31_150000_add_salon_notices", Run: addSalonNotices},
 	{Name: "2026_12_31_160000_add_salon_stylist_services", Run: addSalonStylistServices},
+	{Name: "2026_12_31_170000_add_salon_outings", Run: addSalonOutings},
 }

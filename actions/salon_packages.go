@@ -414,7 +414,7 @@ func ScheduleSalonPackageSession(ctx context.Context, booking *models.SalonPacka
 		}
 
 		end := session.StartMin + minutes
-		problem, err := SalonSlotProblem(ctx, stylist.ID, session.Date, session.StartMin, end, 0)
+		problem, err := salonSlotProblem(ctx, stylist.ID, session.Date, session.StartMin, end, salonOwner{booking: booking.ID})
 		if err != nil {
 			return err
 		}

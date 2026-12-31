@@ -69,6 +69,7 @@ import (
 	"app/handlers/salonimports"
 	"app/handlers/salonimporttemplates"
 	"app/handlers/salonnotices"
+	"app/handlers/salonoutings"
 	"app/handlers/salonpackagebookings"
 	"app/handlers/salonpackagecancellations"
 	"app/handlers/salonpackagelines"
@@ -303,6 +304,8 @@ func Web(route *routing.Router, cfg *config.Config) {
 	salon.Delete("/packages/{booking}/lines/{line}", salonpackagelines.Destroy).Name("package-bookings.lines.destroy")
 	salon.Post("/packages/{booking}/cancellation", salonpackagecancellations.Store).Name("package-bookings.cancellation")
 	salon.Post("/packages/{booking}/refunds", salonpackagerefunds.Store).Name("package-bookings.refunds")
+	salon.Post("/packages/{booking}/outings", salonoutings.Store).Name("package-bookings.outings")
+	salon.Delete("/packages/{booking}/outings/{outing}", salonoutings.Destroy).Name("package-bookings.outings.destroy")
 	salon.Get("/notices", salonnotices.Index).Name("notices.index")
 	salon.Post("/appointments/{appointment}/notices", salonnotices.Store).Name("appointments.notices")
 	salon.Get("/rentals", salonrentals.Index).Name("rentals.index")

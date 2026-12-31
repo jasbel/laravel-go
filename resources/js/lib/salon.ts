@@ -7,6 +7,7 @@ import type {
     SalonSource,
     SalonStockKind,
     SalonStylist,
+    SalonOuting,
 } from '@/types';
 import type { Tone } from '@/lib/format';
 
@@ -229,4 +230,9 @@ export function assistantTerms(stylist: SalonStylist | undefined, serviceId: num
 /** Las comisiones son de la administradora: la cajera ni las recibe. */
 export function useSeesCommissions(): boolean {
     return usePage().props.auth.user?.admin_scope !== 'salon_cashier';
+}
+
+/** Quiénes van en una salida a domicilio. */
+export function outingTeam(outing: SalonOuting): string {
+    return (outing.stylists ?? []).map((member) => member.stylist?.name).join(', ');
 }

@@ -481,3 +481,17 @@ Pantalla «Avisos» (menú «Más» y Panel) con contador. Cada botón abre What
 - Una cita que espera su seña no se recuerda ni se avisa.
 - Reagendar reinicia recordatorio y aviso. Las citas anteriores a la migración nacen atendidas.
 - Los usuarios propios de especialistas quedan fuera.
+
+### 10.5 Servicio a domicilio (hecho el 2026-12-31)
+
+A veces el equipo va donde la clienta: por ejemplo 4 especialistas, 3 horas. Mientras dura la **salida** (`salon_outings` + `salon_outing_stylists`) ninguna de las que van está disponible, ni en el salón, ni en la página pública, ni para otra salida.
+
+- **La salida va de que salen hasta que vuelven**, con el viaje incluido.
+- **Cita suelta** (Agenda → Nueva cita → «A domicilio»): dirección, quiénes van, cuánto dura allá (vacío suma los servicios) y viaje de ida (el de vuelta se cuenta igual). La primera marcada encabeza la cita y cada servicio va a la primera del equipo que lo hace; en caja se puede repartir de otra forma.
+- **Paquete** (ficha de la reserva → «Servicio a domicilio»): primero la salida, con hora de salida y regreso; después cada sesión dentro de ese horario.
+- **Horario de trabajo:** la salida no exige turno ni respeta almuerzo o día libre (una novia a las 6:00). Sí respeta bloqueos, otras citas y otras salidas.
+- **Agenda:** tarjeta «No disponibles este día» (salidas y bloqueos), también en la imagen para el grupo. El filtro por especialista incluye las salidas en las que va.
+- **Reagendar** la cita mueve la salida; cancelar o «no asistió» libera al equipo, igual que cancelar el paquete.
+- **Avisos:** el mensaje lleva dirección, horas y equipo, con un botón de WhatsApp por cada una.
+- **Solo desde el panel:** la página pública no ofrece domicilio.
+- **Pendiente:** no hay recargo de transporte aparte.
