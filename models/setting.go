@@ -215,6 +215,9 @@ const (
 	salonDepositHoldMinutesKey = "salon_deposit_hold_minutes"
 	salonCommissionBaseKey     = "salon_commission_base"
 	salonMinDepositKey         = "salon_min_deposit"
+	salonModelCommissionKey    = "salon_model_commission"
+	salonPayWeekStartKey       = "salon_pay_week_start"
+	salonWhatsAppGroupKey      = "salon_whatsapp_group"
 )
 
 // La comisión de una especialista se puede calcular sobre lo que la clienta pagó
@@ -246,6 +249,12 @@ type SalonSettings struct {
 	// MinDeposit es el anticipo más chico con el que se agenda una cita, aunque
 	// sus servicios pidan menos o nada.
 	MinDeposit numeric.Decimal `json:"min_deposit"`
+	// ModelCommission es lo que gana la especialista por atender a una modelo.
+	ModelCommission numeric.Decimal `json:"model_commission"`
+	// PayWeekStart es el día en que empieza la semana de pago (0 domingo).
+	PayWeekStart int64 `json:"pay_week_start"`
+	// WhatsAppGroup es el enlace de invitación del grupo del equipo.
+	WhatsAppGroup string `json:"whatsapp_group"`
 }
 
 func DefaultSalonSettings() SalonSettings {
@@ -255,6 +264,8 @@ func DefaultSalonSettings() SalonSettings {
 		DepositHoldMinutes: 60,
 		CommissionBase:     SalonCommissionNet,
 		MinDeposit:         numeric.FromInt(50),
+		ModelCommission:    numeric.FromInt(40),
+		PayWeekStart:       1,
 	}
 }
 
@@ -296,6 +307,16 @@ func LoadSalonSettings(ctx context.Context) (SalonSettings, error) {
 			if amount, err := numeric.Parse(value); err == nil && amount.Sign() >= 0 {
 				settings.MinDeposit = amount
 			}
+		case salonModelCommissionKey:
+			if amount, err := numeric.Parse(value); err == nil && amount.Sign() >= 0 {
+				settings.ModelCommission = amount
+			}
+		case salonPayWeekStartKey:
+			if day, err := strconv.ParseInt(value, 10, 64); err == nil && day >= 0 && day <= 6 {
+				settings.PayWeekStart = day
+			}
+		case salonWhatsAppGroupKey:
+			settings.WhatsAppGroup = value
 		case salonCommissionBaseKey:
 			if value == SalonCommissionNet || value == SalonCommissionGross {
 				settings.CommissionBase = value
@@ -336,6 +357,9 @@ func SaveSalonSettings(ctx context.Context, settings SalonSettings) error {
 		{"key": salonDepositHoldMinutesKey, "value": strconv.FormatInt(settings.DepositHoldMinutes, 10)},
 		{"key": salonCommissionBaseKey, "value": settings.CommissionBase},
 		{"key": salonMinDepositKey, "value": Bolivianos(settings.MinDeposit).String()},
+		{"key": salonModelCommissionKey, "value": Bolivianos(settings.ModelCommission).String()},
+		{"key": salonPayWeekStartKey, "value": strconv.FormatInt(settings.PayWeekStart, 10)},
+		{"key": salonWhatsAppGroupKey, "value": strings.TrimSpace(settings.WhatsAppGroup)},
 	}
 	for i := range rows {
 		rows[i]["created_at"] = now

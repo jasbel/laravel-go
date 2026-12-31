@@ -55,10 +55,23 @@ function summary(snapshot: SalonSnapshot | null): {
 }
 
 /** Lo que cambió de una atención, antes y después, con quién lo hizo y por qué. */
+/** Una cita reagendada: de cuándo y con quién a cuándo y con quién. */
+function schedule(json: string): string {
+    try {
+        const moved = JSON.parse(json) as { date: string; start: string; stylist: string };
+
+        return `${salonDay(moved.date)} ${moved.start} con ${moved.stylist}`;
+    } catch {
+        return '—';
+    }
+}
+
 export function CorrectionEntry({ log, showSubject = false }: { log: AuditLog; showSubject?: boolean }) {
-    const before = summary(parse(log.before));
-    const after = summary(parse(log.after));
+    const moved = log.action === 'salon_reschedule';
+    const before = summary(parse(moved ? '' : log.before));
+    const after = summary(parse(moved ? '' : log.after));
     const rows: { label: string; before: string; after: string }[] = [
+        ...(moved ? [{ label: 'Horario', before: schedule(log.before), after: schedule(log.after) }] : []),
         { label: 'Servicios', before: before.services, after: after.services },
         { label: 'Montos', before: before.money, after: after.money },
         { label: 'Pagos', before: before.payments, after: after.payments },
@@ -117,7 +130,7 @@ export function CorrectionEntry({ log, showSubject = false }: { log: AuditLog; s
 
 export function CorrectionHistory({ corrections }: { corrections: AuditLog[] }) {
     return (
-        <Card title={`Historial de correcciones · ${corrections.length}`}>
+        <Card title={`Historial de cambios · ${corrections.length}`}>
             <ul className="divide-y divide-ink/10">
                 {corrections.map((log) => (
                     <li key={log.id}>

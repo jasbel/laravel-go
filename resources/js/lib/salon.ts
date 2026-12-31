@@ -127,8 +127,21 @@ export function quantity(amount: number, unit: SalonProduct['unit']): string {
     return `${rounded.toLocaleString('es-BO')} ${unitNames[unit]}`;
 }
 
+/** Cómo se llama lo que llega y se cuenta: los tintes vienen en tubos, no todo lo demás. */
+export function packageWord(product: Pick<SalonProduct, 'category' | 'unit' | 'package_size'>, count: number): string {
+    const one = count === 1;
+    if (product.category === 'tintes') {
+        return one ? 'tubo' : 'tubos';
+    }
+    if (product.unit === 'u' && Number(product.package_size) === 1) {
+        return one ? 'unidad' : 'unidades';
+    }
+
+    return one ? 'envase' : 'envases';
+}
+
 /** El stock como se cuenta en el estante: «3 tubos + 20 g». */
-export function stockLabel(product: Pick<SalonProduct, 'stock' | 'unit' | 'package_size'>): string {
+export function stockLabel(product: Pick<SalonProduct, 'category' | 'stock' | 'unit' | 'package_size'>): string {
     const stock = Number(product.stock);
     const size = Number(product.package_size);
     if (product.unit === 'u' || size <= 0) {
@@ -139,7 +152,7 @@ export function stockLabel(product: Pick<SalonProduct, 'stock' | 'unit' | 'packa
     }
     const packages = Math.floor(stock / size);
     const rest = Math.round((stock - packages * size) * 100) / 100;
-    const label = packages === 1 ? '1 tubo' : `${packages} tubos`;
+    const label = `${packages} ${packageWord(product, packages)}`;
     if (packages === 0) {
         return quantity(rest, product.unit);
     }

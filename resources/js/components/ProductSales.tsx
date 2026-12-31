@@ -1,12 +1,12 @@
 import { Plus, Search, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { Input } from '@/components/ui';
+import { Input, Select } from '@/components/ui';
 import { money } from '@/lib/format';
 import { fold, productLabel, stockLabel } from '@/lib/salon';
-import type { SalonProduct } from '@/types';
+import type { SalonProduct, SalonStylist } from '@/types';
 
 /** Un producto que la clienta se lleva: cuántos tubos y, si cambió, a cuánto. */
-export type ProductSale = { productId: number; packages: string; price: string };
+export type ProductSale = { productId: number; packages: string; price: string; stylistId: number };
 
 /** Lo que suman los productos vendidos, con el precio de lista donde no se cambió. */
 export function salesTotal(sales: ProductSale[], products: SalonProduct[]): number {
@@ -21,14 +21,16 @@ export function salesTotal(sales: ProductSale[], products: SalonProduct[]): numb
 
 /**
  * Lo que la clienta se lleva del estante. Solo ofrece lo que está marcado para
- * la venta; suma a la cuenta pero no paga comisión.
+ * la venta. Si se anota quién lo vendió, gana la comisión del producto.
  */
 export default function ProductSales({
+    stylists,
     products,
     value,
     onChange,
     error,
 }: {
+    stylists: SalonStylist[];
     products: SalonProduct[];
     value: ProductSale[];
     onChange: (sales: ProductSale[]) => void;
@@ -73,6 +75,20 @@ export default function ProductSales({
                                 <div className="min-w-0">
                                     <p className="font-semibold">{productLabel(product)}</p>
                                     <p className="text-xs text-ink-soft">Quedan {stockLabel(product)}</p>
+                                    <Select
+                                        aria-label={`Quién vendió ${productLabel(product)}`}
+                                        name={sale.stylistId ? `sales[${index}][stylist_id]` : undefined}
+                                        value={String(sale.stylistId)}
+                                        onChange={(event) => update(index, { stylistId: Number(event.target.value) })}
+                                        className="mt-1"
+                                    >
+                                        <option value="0">Sin comisión por venta</option>
+                                        {stylists.map((stylist) => (
+                                            <option key={stylist.id} value={stylist.id}>
+                                                Vendió {stylist.name}
+                                            </option>
+                                        ))}
+                                    </Select>
                                 </div>
                                 <Input
                                     aria-label={`Tubos de ${productLabel(product)}`}
@@ -132,7 +148,10 @@ export default function ProductSales({
                                 <button
                                     type="button"
                                     onClick={() => {
-                                        onChange([...value, { productId: product.id, packages: '1', price: '' }]);
+                                        onChange([
+                                            ...value,
+                                            { productId: product.id, packages: '1', price: '', stylistId: 0 },
+                                        ]);
                                         setSearch('');
                                     }}
                                     className="flex min-h-11 w-full items-center justify-between gap-3 px-3 py-2 text-left hover:bg-linen"

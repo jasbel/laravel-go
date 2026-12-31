@@ -114,7 +114,7 @@ func CorrectSalonAppointment(ctx context.Context, appointment *models.SalonAppoi
 		return err
 	}
 
-	items, subtotal, err := salonCheckoutLines(ctx, appointment.ID, correction.Items)
+	items, subtotal, err := salonCheckoutLines(ctx, appointment.ID, correction.Items, settings)
 	if err != nil {
 		return err
 	}
@@ -233,6 +233,25 @@ func CorrectSalonAppointment(ctx context.Context, appointment *models.SalonAppoi
 	for i := range items {
 		items[i].PayoutID = settled[items[i].StylistID]
 	}
+	soldBefore, err := model.Query[models.SalonStockMovement]().
+		WhereEq("appointment_id", appointment.ID).
+		WhereEq("kind", models.SalonStockSale).
+		WhereNotNull("payout_id").
+		Get(ctx)
+	if err != nil {
+		return err
+	}
+	settledSales := map[int64]*int64{}
+	for _, movement := range soldBefore {
+		if movement.StylistID != nil {
+			settledSales[*movement.StylistID] = movement.PayoutID
+		}
+	}
+	for i := range saleLines {
+		if saleLines[i].stylistID != nil {
+			saleLines[i].payoutID = settledSales[*saleLines[i].stylistID]
+		}
+	}
 
 	// Los días que esta corrección mueve: el de la atención, por sus ventas y
 	// comisiones, y el de cada pago que cambia.
@@ -252,7 +271,7 @@ func CorrectSalonAppointment(ctx context.Context, appointment *models.SalonAppoi
 			return err
 		}
 		if correction.Stock {
-			if err := useSalonProducts(ctx, appointment.ID, appointment.AppointmentDate, correction.Uses); err != nil {
+			if err := useSalonProducts(ctx, appointment.ID, appointment.AppointmentDate, correction.Uses, items); err != nil {
 				return err
 			}
 			if err := returnSalonAppointmentSales(ctx, appointment.ID); err != nil {
@@ -285,6 +304,7 @@ func CorrectSalonAppointment(ctx context.Context, appointment *models.SalonAppoi
 				Status:        models.SalonPaymentPaid,
 				PaidDate:      today,
 				PaidAt:        &now,
+				CreatedByID:   salonActor(ctx),
 			}); err != nil {
 				return err
 			}
@@ -418,8 +438,15 @@ func salonSnapshotOf(appointment models.SalonAppointment, items []models.SalonAp
 		snapshot.Notes = *appointment.Notes
 	}
 	for _, item := range items {
+		service := item.ServiceName
+		switch {
+		case item.IsAssistant:
+			service += " (asistente)"
+		case item.IsModel:
+			service += " (modelo)"
+		}
 		snapshot.Items = append(snapshot.Items, salonSnapshotItem{
-			Service:        item.ServiceName,
+			Service:        service,
 			Stylist:        stylists[item.StylistID],
 			Price:          models.Bolivianos(item.ListPrice),
 			NetPrice:       models.Bolivianos(item.NetPrice),
@@ -443,7 +470,7 @@ func salonSnapshotOf(appointment models.SalonAppointment, items []models.SalonAp
 // fijo para que dos lecturas iguales se comparen iguales.
 func salonSnapshotStock(ctx context.Context, appointmentID int64) (dye, sold []salonSnapshotProduct, err error) {
 	movements, err := model.Query[models.SalonStockMovement]().
-		With("product").
+		With("product", "stylist").
 		WhereEq("appointment_id", appointmentID).
 		WhereIn("kind", []string{models.SalonStockUse, models.SalonStockSale}).
 		OrderBy("product_id").
@@ -459,6 +486,9 @@ func salonSnapshotStock(ctx context.Context, appointmentID int64) (dye, sold []s
 		if movement.Product != nil {
 			line.Product = movement.Product.Label()
 			line.Unit = movement.Product.Unit
+		}
+		if movement.Stylist != nil {
+			line.Product += " · " + movement.Stylist.Name
 		}
 		if movement.Kind == models.SalonStockSale {
 			sold = append(sold, line)

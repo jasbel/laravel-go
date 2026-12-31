@@ -131,12 +131,14 @@ func AdjustSalonStock(ctx context.Context, product *models.SalonProduct, counted
 type SalonProductUse struct {
 	ProductID int64
 	Quantity  numeric.Decimal
+	// StylistID en cero es la principal del servicio que usa el producto.
+	StylistID int64
 }
 
 // useSalonProducts deja en el stock lo que se gastó en una atención. Lo que se
 // había anotado antes para la misma atención se devuelve primero, así cobrar dos
 // veces o corregir no descuenta el tinte dos veces.
-func useSalonProducts(ctx context.Context, appointmentID int64, day string, uses []SalonProductUse) error {
+func useSalonProducts(ctx context.Context, appointmentID int64, day string, uses []SalonProductUse, items []models.SalonAppointmentItem) error {
 	previous, err := model.Query[models.SalonStockMovement]().
 		WhereEq("appointment_id", appointmentID).
 		WhereEq("kind", models.SalonStockUse).
@@ -156,13 +158,13 @@ func useSalonProducts(ctx context.Context, appointmentID int64, day string, uses
 		return err
 	}
 
-	for _, use := range uses {
-		quantity := models.Bolivianos(use.Quantity)
-		if quantity.Sign() <= 0 {
-			continue
-		}
+	lines, err := expectedSalonUses(ctx, uses, items)
+	if err != nil {
+		return err
+	}
 
-		product, err := model.Find[models.SalonProduct](ctx, use.ProductID)
+	for _, line := range lines {
+		product, err := model.Find[models.SalonProduct](ctx, line.use.ProductID)
 		if db.IsNotFound(err) {
 			return rules.Fail("uses", "Uno de los productos usados ya no está en el inventario.")
 		}
@@ -170,14 +172,20 @@ func useSalonProducts(ctx context.Context, appointmentID int64, day string, uses
 			return err
 		}
 
-		if err := model.Create(ctx, &models.SalonStockMovement{
-			ProductID:     product.ID,
-			MovementDate:  day,
-			Kind:          models.SalonStockUse,
-			Quantity:      quantity.Neg(),
-			UnitCost:      product.UnitCost(),
-			AppointmentID: &appointmentID,
-		}); err != nil {
+		quantity := line.use.Quantity
+		movement := models.SalonStockMovement{
+			ProductID:        product.ID,
+			MovementDate:     day,
+			Kind:             models.SalonStockUse,
+			Quantity:         quantity.Neg(),
+			UnitCost:         product.UnitCost(),
+			AppointmentID:    &appointmentID,
+			ExpectedQuantity: line.expected,
+		}
+		if line.use.StylistID > 0 {
+			movement.StylistID = &line.use.StylistID
+		}
+		if err := model.Create(ctx, &movement); err != nil {
 			return err
 		}
 		if err := moveSalonStock(ctx, product.ID, quantity.Neg()); err != nil {
@@ -186,6 +194,77 @@ func useSalonProducts(ctx context.Context, appointmentID int64, day string, uses
 	}
 
 	return nil
+}
+
+// salonUseLine es un gasto de producto con quién lo gastó y cuánto se preveía.
+type salonUseLine struct {
+	use      SalonProductUse
+	expected *numeric.Decimal
+}
+
+// expectedSalonUses le pone a cada gasto su especialista y lo previsto según la
+// lista de los servicios. Lo previsto va a la principal del servicio que lo usa;
+// si el gasto se anotó a otra persona, va al primer renglón de ese producto.
+func expectedSalonUses(ctx context.Context, uses []SalonProductUse, items []models.SalonAppointmentItem) ([]salonUseLine, error) {
+	recipes, err := models.SalonServiceUses(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	type key struct{ product, stylist int64 }
+	expected := map[key]numeric.Decimal{}
+	principal := map[int64]int64{}
+	for _, item := range items {
+		if item.IsAssistant || item.ServiceID == nil {
+			continue
+		}
+		for _, recipe := range recipes {
+			if recipe.ServiceID != *item.ServiceID {
+				continue
+			}
+			k := key{recipe.ProductID, item.StylistID}
+			expected[k] = expected[k].Add(recipe.Quantity)
+			if _, ok := principal[recipe.ProductID]; !ok {
+				principal[recipe.ProductID] = item.StylistID
+			}
+		}
+	}
+
+	lines := make([]salonUseLine, 0, len(uses))
+	for _, use := range uses {
+		use.Quantity = models.Bolivianos(use.Quantity)
+		if use.Quantity.Sign() <= 0 {
+			continue
+		}
+		if use.StylistID <= 0 {
+			if stylist, ok := principal[use.ProductID]; ok {
+				use.StylistID = stylist
+			} else if len(items) > 0 {
+				use.StylistID = items[0].StylistID
+			}
+		}
+
+		line := salonUseLine{use: use}
+		if _, listed := principal[use.ProductID]; listed {
+			amount := expected[key{use.ProductID, use.StylistID}]
+			delete(expected, key{use.ProductID, use.StylistID})
+			line.expected = &amount
+		}
+		lines = append(lines, line)
+	}
+
+	// Lo previsto de quien no quedó anotada se suma al primer renglón.
+	for k, amount := range expected {
+		for i := range lines {
+			if lines[i].use.ProductID == k.product {
+				total := lines[i].expected.Add(amount)
+				lines[i].expected = &total
+				break
+			}
+		}
+	}
+
+	return lines, nil
 }
 
 // moveSalonStock suma o resta al stock. Puede quedar negativo: si el conteo
@@ -206,13 +285,18 @@ type SalonProductSale struct {
 	ProductID int64
 	Packages  numeric.Decimal
 	Price     *numeric.Decimal
+	// StylistID es quién lo ofreció y gana la comisión; cero es nadie.
+	StylistID int64
 }
 
 // salonSaleLine es una venta ya revisada, lista para escribirse.
 type salonSaleLine struct {
-	product  models.SalonProduct
-	quantity numeric.Decimal
-	amount   numeric.Decimal
+	product    models.SalonProduct
+	quantity   numeric.Decimal
+	amount     numeric.Decimal
+	stylistID  *int64
+	commission numeric.Decimal
+	payoutID   *int64
 }
 
 // salonSaleLines revisa lo que se vende y suma cuánto cuesta. No escribe nada:
@@ -246,11 +330,23 @@ func salonSaleLines(ctx context.Context, sales []SalonProductSale) ([]salonSaleL
 		}
 
 		amount := models.Bolivianos(packages.Mul(price))
-		lines = append(lines, salonSaleLine{
+		line := salonSaleLine{
 			product:  product,
 			quantity: models.Bolivianos(packages.Mul(product.PackageSize)),
 			amount:   amount,
-		})
+		}
+		if sale.StylistID > 0 {
+			stylist, err := model.Find[models.SalonStylist](ctx, sale.StylistID)
+			if db.IsNotFound(err) {
+				return nil, numeric.Decimal{}, rules.Fail("sales", "La especialista que vendió ya no existe.")
+			}
+			if err != nil {
+				return nil, numeric.Decimal{}, err
+			}
+			line.stylistID = &stylist.ID
+			line.commission = product.SaleCommission(packages, amount)
+		}
+		lines = append(lines, line)
 		total = total.Add(amount)
 	}
 
@@ -262,14 +358,18 @@ func salonSaleLines(ctx context.Context, sales []SalonProductSale) ([]salonSaleL
 func recordSalonSales(ctx context.Context, lines []salonSaleLine, day string, appointmentID, saleID *int64) error {
 	for _, line := range lines {
 		if err := model.Create(ctx, &models.SalonStockMovement{
-			ProductID:     line.product.ID,
-			MovementDate:  day,
-			Kind:          models.SalonStockSale,
-			Quantity:      line.quantity.Neg(),
-			UnitCost:      line.product.UnitCost(),
-			Amount:        line.amount,
-			AppointmentID: appointmentID,
-			SaleID:        saleID,
+			ProductID:        line.product.ID,
+			MovementDate:     day,
+			Kind:             models.SalonStockSale,
+			Quantity:         line.quantity.Neg(),
+			UnitCost:         line.product.UnitCost(),
+			Amount:           line.amount,
+			AppointmentID:    appointmentID,
+			SaleID:           saleID,
+			StylistID:        line.stylistID,
+			CommissionAmount: line.commission,
+			PayoutID:         line.payoutID,
+			CreatedByID:      salonActor(ctx),
 		}); err != nil {
 			return err
 		}

@@ -106,6 +106,8 @@ type ManualBooking struct {
 	DepositAmount numeric.Decimal `json:"deposit_amount"`
 	DepositMethod string          `json:"deposit_method"`
 	DepositNote   *string         `json:"deposit_note"`
+	// NoDeposit agenda sin anticipo, para la clienta que no lo va a pagar.
+	NoDeposit bool `json:"no_deposit"`
 }
 
 func (f *ManualBooking) Rules() validation.Rules {
@@ -143,6 +145,7 @@ func Store(r *web.Request) *web.Response {
 		Source:     form.Source,
 		Notes:      form.Notes,
 		Manual:     true,
+		NoDeposit:  form.NoDeposit,
 		Deposit: &actions.SalonCheckoutPayment{
 			Amount: form.DepositAmount,
 			Method: form.DepositMethod,
@@ -160,7 +163,7 @@ func Store(r *web.Request) *web.Response {
 
 func Show(r *web.Request) *web.Response {
 	appointment, err := model.Query[models.SalonAppointment]().
-		With("stylist", "client", "items.stylist", "items.service", "payments").
+		With("stylist", "client", "items.stylist", "items.service", "payments.created_by").
 		FromRoute(r, "appointment")
 	if err != nil {
 		return web.Fail(err)
@@ -212,6 +215,7 @@ func Show(r *web.Request) *web.Response {
 		WhereEq("appointment_id", appointment.ID).
 		WhereIn("kind", []string{models.SalonStockUse, models.SalonStockSale}).
 		With("product").
+		OrderBy("id").
 		Get(r)
 	if err != nil {
 		return web.Fail(err)
@@ -222,7 +226,24 @@ func Show(r *web.Request) *web.Response {
 		}
 	}
 
+	serviceUses, err := models.SalonServiceUses(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	refunds, err := model.Query[models.SalonRefund]().
+		WhereEq("appointment_id", appointment.ID).
+		With("created_by").
+		OrderBy("id").
+		Get(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+
 	return inertia.Render("Salon/Appointments/Show", inertia.Props{
+		"serviceUses":     serviceUses,
+		"refunds":         refunds,
+		"refundMethods":   models.SalonOutflowMethods,
 		"products":        shelf,
 		"used":            used,
 		"corrections":     corrections,

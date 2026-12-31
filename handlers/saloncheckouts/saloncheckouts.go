@@ -24,6 +24,18 @@ type Line struct {
 	// corresponda al servicio o a la especialista.
 	Price          *numeric.Decimal `json:"price"`
 	CommissionRate *numeric.Decimal `json:"commission_rate"`
+	// CommissionAmount paga bolivianos fijos; en una modelo, vacío usa el de los
+	// ajustes.
+	CommissionAmount *numeric.Decimal `json:"commission_amount"`
+	IsModel          bool             `json:"is_model"`
+	Assistants       []Assistant      `json:"assistants"`
+}
+
+// Assistant es quien ayudó y qué parte del precio le toca.
+type Assistant struct {
+	StylistID      int64            `json:"stylist_id"`
+	Amount         numeric.Decimal  `json:"amount"`
+	CommissionRate *numeric.Decimal `json:"commission_rate"`
 }
 
 // Tender es una de las formas en que la clienta cubrió su cuenta.
@@ -37,6 +49,7 @@ type Tender struct {
 type Use struct {
 	ProductID int64           `json:"product_id"`
 	Quantity  numeric.Decimal `json:"quantity"`
+	StylistID int64           `json:"stylist_id"`
 }
 
 // Sale es producto que la clienta se lleva: cuántos tubos y, si cambió, a cuánto.
@@ -44,6 +57,7 @@ type Sale struct {
 	ProductID int64            `json:"product_id"`
 	Packages  numeric.Decimal  `json:"packages"`
 	Price     *numeric.Decimal `json:"price"`
+	StylistID int64            `json:"stylist_id"`
 }
 
 type CheckoutForm struct {
@@ -75,16 +89,6 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	items := make([]actions.SalonCheckoutItem, len(form.Items))
-	for i, line := range form.Items {
-		items[i] = actions.SalonCheckoutItem{
-			ServiceID:      line.ServiceID,
-			StylistID:      line.StylistID,
-			Price:          line.Price,
-			CommissionRate: line.CommissionRate,
-		}
-	}
-
 	payments := make([]actions.SalonCheckoutPayment, 0, len(form.Payments))
 	for _, tender := range form.Payments {
 		// La pantalla manda una fila por forma de pago, y las que quedaron en
@@ -100,7 +104,7 @@ func Store(r *web.Request) *web.Response {
 	}
 
 	err = actions.CheckoutSalonAppointment(r, &appointment, actions.SalonCheckout{
-		Items:          items,
+		Items:          Items(form.Items),
 		Payments:       payments,
 		Discount:       form.Discount,
 		DiscountReason: form.DiscountReason,
@@ -117,11 +121,37 @@ func Store(r *web.Request) *web.Response {
 	return web.Redirect("/salon/agenda?date=" + appointment.AppointmentDate)
 }
 
+// Items pasa las líneas de la pantalla a lo que entiende la caja.
+func Items(lines []Line) []actions.SalonCheckoutItem {
+	items := make([]actions.SalonCheckoutItem, len(lines))
+	for i, line := range lines {
+		assistants := make([]actions.SalonAssistant, len(line.Assistants))
+		for j, assistant := range line.Assistants {
+			assistants[j] = actions.SalonAssistant{
+				StylistID:      assistant.StylistID,
+				Amount:         assistant.Amount,
+				CommissionRate: assistant.CommissionRate,
+			}
+		}
+		items[i] = actions.SalonCheckoutItem{
+			ServiceID:        line.ServiceID,
+			StylistID:        line.StylistID,
+			Price:            line.Price,
+			CommissionRate:   line.CommissionRate,
+			CommissionAmount: line.CommissionAmount,
+			IsModel:          line.IsModel,
+			Assistants:       assistants,
+		}
+	}
+
+	return items
+}
+
 // ProductUses pasa el tinte anotado en la pantalla a lo que entiende el inventario.
 func ProductUses(uses []Use) []actions.SalonProductUse {
 	out := make([]actions.SalonProductUse, len(uses))
 	for i, use := range uses {
-		out[i] = actions.SalonProductUse{ProductID: use.ProductID, Quantity: use.Quantity}
+		out[i] = actions.SalonProductUse{ProductID: use.ProductID, Quantity: use.Quantity, StylistID: use.StylistID}
 	}
 
 	return out
@@ -131,7 +161,7 @@ func ProductUses(uses []Use) []actions.SalonProductUse {
 func ProductSales(sales []Sale) []actions.SalonProductSale {
 	out := make([]actions.SalonProductSale, len(sales))
 	for i, sale := range sales {
-		out[i] = actions.SalonProductSale{ProductID: sale.ProductID, Packages: sale.Packages, Price: sale.Price}
+		out[i] = actions.SalonProductSale{ProductID: sale.ProductID, Packages: sale.Packages, Price: sale.Price, StylistID: sale.StylistID}
 	}
 
 	return out

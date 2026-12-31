@@ -101,6 +101,19 @@ func SalonMonthStart(ctx context.Context) string {
 	return today[:8] + "01"
 }
 
+// SalonWeek son los siete días de la semana de pago que contiene la fecha, con
+// startsOn como primer día (0 domingo .. 6 sábado).
+func SalonWeek(day string, startsOn int64) (from, to string) {
+	parsed, err := time.ParseInLocation(time.DateOnly, day, salonZone)
+	if err != nil {
+		return day, day
+	}
+	back := (int64(parsed.Weekday()) - startsOn + 7) % 7
+	start := parsed.AddDate(0, 0, -int(back))
+
+	return start.Format(time.DateOnly), start.AddDate(0, 0, 6).Format(time.DateOnly)
+}
+
 // SalonWeekdayNames son los días como los muestra la agenda, en el orden en que
 // los guarda la base: el índice es el valor de la columna weekday.
 var SalonWeekdayNames = []string{"Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"}
@@ -130,11 +143,13 @@ type SalonService struct {
 	// DefaultCommissionRate manda sobre el porcentaje de la especialista cuando el
 	// servicio paga distinto, como un tratamiento donde el insumo es casi todo.
 	DefaultCommissionRate *numeric.Decimal `json:"default_commission_rate"`
-	Active                bool             `json:"active" db:",default"`
-	Public                bool             `json:"public" db:",default"`
-	SortOrder             int64            `json:"sort_order" db:",default"`
-	CreatedAt             time.Time        `json:"created_at"`
-	UpdatedAt             time.Time        `json:"updated_at"`
+	// DefaultCommissionAmount es lo mismo en bolivianos fijos; va uno u otro.
+	DefaultCommissionAmount *numeric.Decimal `json:"default_commission_amount"`
+	Active                  bool             `json:"active" db:",default"`
+	Public                  bool             `json:"public" db:",default"`
+	SortOrder               int64            `json:"sort_order" db:",default"`
+	CreatedAt               time.Time        `json:"created_at"`
+	UpdatedAt               time.Time        `json:"updated_at"`
 }
 
 // SalonStylist es quien atiende: cobra un porcentaje de comisión por cada

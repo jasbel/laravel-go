@@ -1,9 +1,9 @@
 import { Form } from '@inertiajs/react';
 import { PackagePlus, Save } from 'lucide-react';
 import { useState } from 'react';
-import { Button, Field, Input } from '@/components/ui';
+import { Button, Field, Input, Select } from '@/components/ui';
 import { money } from '@/lib/format';
-import { methodLabels, productLabel } from '@/lib/salon';
+import { methodLabels, productLabel, packageWord } from '@/lib/salon';
 import type { SalonMethod, SalonProduct } from '@/types';
 
 /**
@@ -14,6 +14,8 @@ import type { SalonMethod, SalonProduct } from '@/types';
 export function ProductForm({ product, onDone }: { product?: SalonProduct; onDone?: () => void }) {
     const editing = Boolean(product);
     const [sellable, setSellable] = useState(product?.sellable ?? true);
+    const [unit, setUnit] = useState<SalonProduct['unit']>(product?.unit ?? 'g');
+    const [commission, setCommission] = useState<string>(product?.commission_kind ?? '');
 
     return (
         <Form
@@ -24,9 +26,28 @@ export function ProductForm({ product, onDone }: { product?: SalonProduct; onDon
         >
             {({ errors, processing }) => (
                 <div className="space-y-4">
-                    <input type="hidden" name="category" value={product?.category ?? 'tintes'} />
-                    <input type="hidden" name="unit" value={product?.unit ?? 'g'} />
                     <input type="hidden" name="active" value={product?.active === false ? '0' : '1'} />
+
+                    <div className="grid grid-cols-2 gap-4">
+                        <Field label="Categoría" error={errors.category}>
+                            <Select name="category" defaultValue={product?.category ?? 'tintes'}>
+                                <option value="tintes">Tintes</option>
+                                <option value="peinado">Peinado</option>
+                                <option value="otros">Otros</option>
+                            </Select>
+                        </Field>
+                        <Field label="Se cuenta en" error={errors.unit}>
+                            <Select
+                                name="unit"
+                                value={unit}
+                                onChange={(event) => setUnit(event.target.value as SalonProduct['unit'])}
+                            >
+                                <option value="g">Gramos</option>
+                                <option value="ml">Mililitros</option>
+                                <option value="u">Unidades</option>
+                            </Select>
+                        </Field>
+                    </div>
 
                     <div className="grid gap-4 sm:grid-cols-3">
                         <Field label="Marca" error={errors.brand}>
@@ -45,7 +66,7 @@ export function ProductForm({ product, onDone }: { product?: SalonProduct; onDon
                             <Input name="shade" maxLength={20} defaultValue={product?.shade ?? ''} placeholder="7.1" />
                         </Field>
                     </div>
-                    <Field label="Nombre del color" error={errors.name}>
+                    <Field label="Nombre" error={errors.name}>
                         <Input
                             name="name"
                             required
@@ -56,7 +77,7 @@ export function ProductForm({ product, onDone }: { product?: SalonProduct; onDon
                     </Field>
 
                     <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-                        <Field label="Gramos por tubo" error={errors.package_size}>
+                        <Field label={`Cantidad por envase (${unit})`} error={errors.package_size}>
                             <Input
                                 name="package_size"
                                 type="number"
@@ -67,7 +88,7 @@ export function ProductForm({ product, onDone }: { product?: SalonProduct; onDon
                                 defaultValue={product?.package_size ?? '60'}
                             />
                         </Field>
-                        <Field label="Costo del tubo (Bs)" error={errors.package_cost}>
+                        <Field label="Costo del envase (Bs)" error={errors.package_cost}>
                             <Input
                                 name="package_cost"
                                 type="number"
@@ -78,7 +99,11 @@ export function ProductForm({ product, onDone }: { product?: SalonProduct; onDon
                                 placeholder="0.00"
                             />
                         </Field>
-                        <Field label="Avisar con (g)" hint="Cuando quede esto o menos." error={errors.min_stock}>
+                        <Field
+                            label={`Avisar con (${unit})`}
+                            hint="Cuando quede esto o menos."
+                            error={errors.min_stock}
+                        >
                             <Input
                                 name="min_stock"
                                 type="number"
@@ -89,7 +114,7 @@ export function ProductForm({ product, onDone }: { product?: SalonProduct; onDon
                             />
                         </Field>
                         {!editing && (
-                            <Field label="Tubos que hay hoy" error={errors.stock}>
+                            <Field label="Envases que hay hoy" error={errors.stock}>
                                 <Input
                                     name="stock"
                                     type="number"
@@ -114,7 +139,7 @@ export function ProductForm({ product, onDone }: { product?: SalonProduct; onDon
                             También se vende a la clienta
                         </label>
                         {sellable && (
-                            <Field label="Precio de venta del tubo (Bs)" error={errors.package_price}>
+                            <Field label="Precio de venta del envase (Bs)" error={errors.package_price}>
                                 <Input
                                     name="package_price"
                                     type="number"
@@ -128,9 +153,41 @@ export function ProductForm({ product, onDone }: { product?: SalonProduct; onDon
                         )}
                     </div>
 
+                    {sellable && (
+                        <div className="grid grid-cols-2 gap-4">
+                            <Field label="Comisión por venderlo" error={errors.commission_kind}>
+                                <Select
+                                    name="commission_kind"
+                                    value={commission}
+                                    onChange={(event) => setCommission(event.target.value)}
+                                >
+                                    <option value="">No paga</option>
+                                    <option value="percent">Porcentaje de la venta</option>
+                                    <option value="amount">Bs por envase</option>
+                                </Select>
+                            </Field>
+                            {commission !== '' && (
+                                <Field
+                                    label={commission === 'percent' ? 'Porcentaje' : 'Bs por envase'}
+                                    error={errors.commission_value}
+                                >
+                                    <Input
+                                        name="commission_value"
+                                        type="number"
+                                        inputMode="decimal"
+                                        min="0"
+                                        step="0.01"
+                                        required
+                                        defaultValue={product?.commission_value ?? ''}
+                                    />
+                                </Field>
+                            )}
+                        </div>
+                    )}
+
                     <Button type="submit" variant="primary" disabled={processing}>
                         <Save className="size-4" aria-hidden />
-                        {processing ? 'Guardando…' : editing ? 'Guardar cambios' : 'Agregar tinte'}
+                        {processing ? 'Guardando…' : editing ? 'Guardar cambios' : 'Agregar producto'}
                     </Button>
                 </div>
             )}
@@ -164,8 +221,10 @@ export function EntryForm({
         >
             {({ errors, processing }) => (
                 <div className="space-y-3">
-                    <p className="text-sm text-ink-soft">Llegaron tubos de {productLabel(product)}.</p>
-                    <Field label="¿Cuántos tubos?" error={errors.packages}>
+                    <p className="text-sm text-ink-soft">
+                        Llegaron {packageWord(product, 2)} de {productLabel(product)}.
+                    </p>
+                    <Field label={`Cantidad de ${packageWord(product, 2)}`} error={errors.packages}>
                         <Input
                             name="packages"
                             type="number"
@@ -227,7 +286,9 @@ export function EntryForm({
                         {processing ? 'Anotando…' : 'Anotar entrada'}
                     </Button>
                     {Number(product.package_price) > 0 && (
-                        <p className="text-xs text-ink-soft">Se vende a {money(product.package_price)} el tubo.</p>
+                        <p className="text-xs text-ink-soft">
+                            Se vende a {money(product.package_price)} por {packageWord(product, 1)}.
+                        </p>
                     )}
                 </div>
             )}

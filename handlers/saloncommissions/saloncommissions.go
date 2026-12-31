@@ -18,12 +18,15 @@ import (
 type Range struct {
 	From string `json:"from"`
 	To   string `json:"to"`
+	// Week es un día cualquiera de la semana de pago que se quiere ver.
+	Week string `json:"week"`
 }
 
 func (q *Range) Rules() validation.Rules {
 	return validation.For(q,
 		rule.Field(&q.From, rule.Max(10)),
 		rule.Field(&q.To, rule.Max(10)),
+		rule.Field(&q.Week, rule.Max(10)),
 	)
 }
 
@@ -33,7 +36,22 @@ func Index(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	from, to := models.SalonRange(r, query.From, query.To)
+	settings, err := models.LoadSalonSettings(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	// Sin un rango pedido a mano, la pantalla es la semana de pago.
+	var from, to string
+	if query.From != "" || query.To != "" {
+		from, to = models.SalonRange(r, query.From, query.To)
+	} else {
+		day := query.Week
+		if !models.IsSalonDate(day) {
+			day = models.SalonToday(r)
+		}
+		from, to = models.SalonWeek(day, settings.PayWeekStart)
+	}
 
 	rows, err := actions.SalonCommissions(r, from, to)
 	if err != nil {
@@ -51,6 +69,7 @@ func Index(r *web.Request) *web.Response {
 	}
 
 	return inertia.Render("Salon/Commissions/Index", inertia.Props{
+		"today":       models.SalonToday(r),
 		"from":        from,
 		"to":          to,
 		"commissions": rows,
@@ -99,6 +118,11 @@ func Store(r *web.Request) *web.Response {
 	}
 
 	inertia.Flash(r, "toast", "Pago registrado.")
+
+	// Pagando desde una semana, la pantalla se queda en ella.
+	if models.IsSalonDate(form.PeriodFrom) {
+		return web.Redirect("/salon/commissions?week=" + form.PeriodFrom)
+	}
 
 	return web.RedirectRoute("salon.commissions.index")
 }

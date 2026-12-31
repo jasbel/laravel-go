@@ -65,6 +65,7 @@ func SalonAttendances(ctx context.Context, from, to string) ([]SalonAttendance, 
 	if len(ids) > 0 {
 		logs, err := model.Query[models.AuditLog]().
 			WhereEq("subject_type", models.AuditSubjectSalonAppointment).
+			WhereEq("action", models.AuditSalonCorrection).
 			WhereIn("subject_id", ids).
 			Get(ctx)
 		if err != nil {
@@ -122,7 +123,9 @@ func salonAttendance(appointment models.SalonAppointment) SalonAttendance {
 	var services, specialists []string
 	var commission numeric.Decimal
 	for _, item := range appointment.Items {
-		services = append(services, item.ServiceName)
+		if !item.IsAssistant {
+			services = append(services, item.ServiceName)
+		}
 		if item.Stylist != nil && !slices.Contains(specialists, item.Stylist.Name) {
 			specialists = append(specialists, item.Stylist.Name)
 		}

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Form } from '@inertiajs/react';
 import { Pencil, Plus, Scissors, Trash2, X } from 'lucide-react';
+import DurationInput from '@/components/DurationInput';
 import AppLayout from '@/layouts/AppLayout';
 import {
     Badge,
@@ -18,17 +19,19 @@ import {
     type Column,
 } from '@/components/ui';
 import { money } from '@/lib/format';
-import { duration } from '@/lib/salon';
-import type { SalonService } from '@/types';
+import { duration, productLabel } from '@/lib/salon';
+import type { SalonProduct, SalonService, SalonServiceProduct } from '@/types';
 
 type Service = SalonService & { image_url?: string | null };
 
 type Props = {
     services: Service[];
     categories: string[];
+    serviceUses: SalonServiceProduct[];
+    shelf: SalonProduct[];
 };
 
-export default function Index({ services, categories }: Props) {
+export default function Index({ services, categories, serviceUses, shelf }: Props) {
     const [editing, setEditing] = useState<Service | null>(null);
     const [creating, setCreating] = useState(false);
     const confirmDelete = useConfirm('¿Eliminar este servicio? Las citas ya hechas conservan su nombre y precio.');
@@ -65,10 +68,15 @@ export default function Index({ services, categories }: Props) {
         },
         {
             label: 'Comisión',
-            cell: (service) =>
-                service.default_commission_rate !== null
+            cell: (service) => {
+                if (service.default_commission_amount !== null) {
+                    return money(service.default_commission_amount);
+                }
+
+                return service.default_commission_rate !== null
                     ? `${Number(service.default_commission_rate)} %`
-                    : 'La de la especialista',
+                    : 'La de la especialista';
+            },
         },
         { label: 'Precio', slot: 'amount', cell: (service) => money(service.price) },
         {
@@ -135,7 +143,16 @@ export default function Index({ services, categories }: Props) {
                 }
             />
 
-            {open && <ServiceForm service={editing} categories={categories} onDone={close} />}
+            {open && (
+                <ServiceForm
+                    key={editing?.id ?? 'new'}
+                    service={editing}
+                    categories={categories}
+                    recipe={serviceUses.filter((use) => use.service_id === editing?.id)}
+                    shelf={shelf}
+                    onDone={close}
+                />
+            )}
 
             <Card className={open ? 'mt-6' : undefined}>
                 {services.length === 0 ? (
@@ -154,13 +171,20 @@ export default function Index({ services, categories }: Props) {
 function ServiceForm({
     service,
     categories,
+    recipe,
+    shelf,
     onDone,
 }: {
     service: Service | null;
     categories: string[];
+    recipe: SalonServiceProduct[];
+    shelf: SalonProduct[];
     onDone: () => void;
 }) {
     const editingService = service !== null;
+    const [products, setProducts] = useState(() =>
+        recipe.map((use) => ({ productId: use.product_id, quantity: String(Number(use.quantity)) })),
+    );
 
     return (
         <Card title={editingService ? `Editar ${service.name}` : 'Nuevo servicio'}>
@@ -205,18 +229,13 @@ function ServiceForm({
 
                         <div className="grid gap-4 md:grid-cols-3">
                             <Field
-                                label="Duración (minutos)"
+                                label="Duración (horas:minutos)"
                                 error={errors.duration_minutes}
                                 hint="Es el rato que bloquea en la agenda."
                             >
-                                <Input
+                                <DurationInput
                                     name="duration_minutes"
-                                    type="number"
-                                    min="5"
-                                    max="600"
-                                    step="5"
-                                    defaultValue={String(service?.duration_minutes ?? 60)}
-                                    required
+                                    defaultMinutes={service?.duration_minutes ?? 60}
                                 />
                             </Field>
 
@@ -280,6 +299,21 @@ function ServiceForm({
                                 />
                             </Field>
 
+                            <Field
+                                label="Comisión fija (Bs)"
+                                error={errors.default_commission_amount}
+                                hint="En vez del porcentaje. Llena solo uno."
+                            >
+                                <Input
+                                    name="default_commission_amount"
+                                    type="number"
+                                    inputMode="decimal"
+                                    min="0"
+                                    step="0.01"
+                                    defaultValue={service?.default_commission_amount ?? ''}
+                                />
+                            </Field>
+
                             <Field label="Orden en la lista" error={errors.sort_order}>
                                 <Input
                                     name="sort_order"
@@ -290,6 +324,81 @@ function ServiceForm({
                                 />
                             </Field>
                         </div>
+
+                        {shelf.length > 0 && (
+                            <div>
+                                <p className="mb-1 text-sm font-semibold">Productos que usa (lo máximo)</p>
+                                <p className="mb-2 text-xs text-ink-soft">
+                                    Van incluidos en el precio. La caja los trae llenos y anota lo que se gaste de más.
+                                </p>
+                                <ul className="space-y-2">
+                                    {products.map((use, index) => {
+                                        const change = (patch: Partial<typeof use>) =>
+                                            setProducts((current) =>
+                                                current.map((item, i) => (i === index ? { ...item, ...patch } : item)),
+                                            );
+
+                                        return (
+                                            <li
+                                                key={index}
+                                                className="grid grid-cols-[1fr_6rem_auto] items-center gap-2"
+                                            >
+                                                <Select
+                                                    aria-label="Producto"
+                                                    name={`products[${index}][product_id]`}
+                                                    value={String(use.productId)}
+                                                    onChange={(event) =>
+                                                        change({ productId: Number(event.target.value) })
+                                                    }
+                                                    required
+                                                >
+                                                    <option value="">Elige el producto</option>
+                                                    {shelf.map((product) => (
+                                                        <option key={product.id} value={product.id}>
+                                                            {productLabel(product)} ({product.unit})
+                                                        </option>
+                                                    ))}
+                                                </Select>
+                                                <Input
+                                                    aria-label="Cantidad máxima"
+                                                    type="number"
+                                                    inputMode="decimal"
+                                                    min="0.01"
+                                                    step="0.01"
+                                                    name={`products[${index}][quantity]`}
+                                                    value={use.quantity}
+                                                    onChange={(event) => change({ quantity: event.target.value })}
+                                                    required
+                                                />
+                                                <Button
+                                                    variant="ghost"
+                                                    size="sm"
+                                                    aria-label="Quitar producto"
+                                                    onClick={() =>
+                                                        setProducts((current) => current.filter((_, i) => i !== index))
+                                                    }
+                                                >
+                                                    <Trash2 className="size-4" aria-hidden />
+                                                </Button>
+                                            </li>
+                                        );
+                                    })}
+                                </ul>
+                                <Button
+                                    size="sm"
+                                    className="mt-2"
+                                    onClick={() =>
+                                        setProducts((current) => [...current, { productId: 0, quantity: '' }])
+                                    }
+                                >
+                                    <Plus className="size-4" aria-hidden />
+                                    Agregar producto
+                                </Button>
+                                {errors.products && (
+                                    <p className="mt-1 text-xs font-semibold text-thread-dark">{errors.products}</p>
+                                )}
+                            </div>
+                        )}
 
                         <Field
                             label="Foto (opcional)"

@@ -4,6 +4,8 @@
 package salonsettings
 
 import (
+	"strings"
+
 	"go.laravel.com/inertia"
 	"go.laravel.com/numeric"
 	"go.laravel.com/storage"
@@ -28,6 +30,9 @@ type SettingsForm struct {
 	CommissionBase     string          `json:"commission_base"`
 	MinDeposit         numeric.Decimal `json:"min_deposit"`
 	QRImage            *web.Upload     `json:"qr_image"`
+	ModelCommission    numeric.Decimal `json:"model_commission"`
+	PayWeekStart       int64           `json:"pay_week_start"`
+	WhatsAppGroup      string          `json:"whatsapp_group"`
 }
 
 func (f *SettingsForm) Rules() validation.Rules {
@@ -41,6 +46,8 @@ func (f *SettingsForm) Rules() validation.Rules {
 		rule.Field(&f.SlotStepMinutes, rules.Required, rules.OneOf[int64](15, 30)).Label("el paso de la agenda").Invalid("La agenda ofrece horarios cada 15 o cada 30 minutos."),
 		rule.Field(&f.DepositHoldMinutes, rules.Required, rules.Between(10, 1440)).Label("la espera de la seña"),
 		rule.Field(&f.CommissionBase, rules.Required, rules.OneOf(models.SalonCommissionBases...)).Label("la base de la comisión"),
+		rule.Field(&f.PayWeekStart, rules.Between(0, 6)).Label("el día de pago"),
+		rule.Field(&f.WhatsAppGroup, rules.MaxChars(200)).Label("el enlace del grupo"),
 		rule.Field(&f.QRImage, rules.Image, rules.MaxKB(4096)).Label("la imagen del QR"),
 	)
 }
@@ -79,6 +86,14 @@ func Update(r *web.Request) *web.Response {
 		return web.Invalid("min_deposit", "El anticipo mínimo no puede ser negativo.")
 	}
 
+	if form.ModelCommission.Sign() < 0 {
+		return web.Invalid("model_commission", "El pago por modelo no puede ser negativo.")
+	}
+	group := strings.TrimSpace(form.WhatsAppGroup)
+	if group != "" && !strings.HasPrefix(group, "https://chat.whatsapp.com/") {
+		return web.Invalid("whatsapp_group", "Pega el enlace de invitación del grupo: empieza con https://chat.whatsapp.com/")
+	}
+
 	whatsapp := models.NormalizePhone(form.WhatsApp)
 	if form.WhatsApp != "" && len(whatsapp) != 8 {
 		return web.Invalid("whatsapp", "Escribe un número de WhatsApp válido de 8 dígitos (por ejemplo 70712345).")
@@ -96,6 +111,9 @@ func Update(r *web.Request) *web.Response {
 		DepositHoldMinutes: form.DepositHoldMinutes,
 		CommissionBase:     form.CommissionBase,
 		MinDeposit:         form.MinDeposit,
+		ModelCommission:    form.ModelCommission,
+		PayWeekStart:       form.PayWeekStart,
+		WhatsAppGroup:      group,
 	}
 
 	// El QR del salón lo ve la clienta en su celular para pagar la seña, así que

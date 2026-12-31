@@ -1,11 +1,12 @@
 import { Form, Link } from '@inertiajs/react';
-import { Plus, Trash2 } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import ClientSearch from '@/components/ClientSearch';
 import ProductSales, { salesTotal, type ProductSale } from '@/components/ProductSales';
 import ProductUses, { type ProductUse } from '@/components/ProductUses';
+import SalonLines, { linePrice, newLine, syncUses, type ServiceLine } from '@/components/SalonLines';
 import AppLayout from '@/layouts/AppLayout';
-import { Badge, Button, Card, EmptyState, Field, Input, PageHeader, Select, Stat } from '@/components/ui';
+import { Badge, Button, Card, EmptyState, Field, Input, PageHeader, Stat } from '@/components/ui';
 import { money } from '@/lib/format';
 import { clock, methodLabels, productLabel, salonDay, sourceLabels } from '@/lib/salon';
 import type {
@@ -15,6 +16,7 @@ import type {
     SalonProduct,
     SalonSale,
     SalonService,
+    SalonServiceProduct,
     SalonSource,
     SalonStylist,
 } from '@/types';
@@ -40,10 +42,9 @@ type Props = {
     discountReasons: string[];
     methods: SalonMethod[];
     products: SalonProduct[];
+    serviceUses: SalonServiceProduct[];
+    modelCommission: string;
 };
-
-/** Un servicio que se hizo: cuál, quién lo hizo y, si cambió, a cuánto se cobró. */
-type Line = { serviceId: number; stylistId: number; price: string };
 
 export default function Index({
     today,
@@ -57,6 +58,8 @@ export default function Index({
     discountReasons,
     methods,
     products,
+    serviceUses,
+    modelCommission,
 }: Props) {
     return (
         <AppLayout title="Registro de clientas">
@@ -82,6 +85,8 @@ export default function Index({
                         discountReasons={discountReasons}
                         methods={methods}
                         products={products}
+                        serviceUses={serviceUses}
+                        modelCommission={modelCommission}
                     />
                 </div>
                 <div className="lg:col-span-2">
@@ -100,13 +105,15 @@ function WalkInForm({
     discountReasons,
     methods,
     products,
+    serviceUses,
+    modelCommission,
 }: Omit<Props, 'today' | 'attended' | 'sales' | 'totals'>) {
     const [client, setClient] = useState({ name: '', phone: '' });
     const [uses, setUses] = useState<ProductUse[]>([]);
     const [sold, setSold] = useState<ProductSale[]>([]);
     const [source, setSource] = useState<SalonSource>('walkin');
     const [stylistId, setStylistId] = useState(stylists[0]?.id ?? 0);
-    const [lines, setLines] = useState<Line[]>([]);
+    const [lines, setLines] = useState<ServiceLine[]>([]);
     const [discount, setDiscount] = useState('');
     const [showDiscount, setShowDiscount] = useState(false);
     const [method, setMethod] = useState<SalonMethod>('cash');
@@ -124,10 +131,7 @@ function WalkInForm({
         return [...groups.entries()];
     }, [services]);
 
-    const subtotal = lines.reduce(
-        (sum, line) => sum + (line.price ? Number(line.price) : Number(serviceById.get(line.serviceId)?.price ?? 0)),
-        0,
-    );
+    const subtotal = lines.reduce((sum, line) => sum + linePrice(line, serviceById.get(line.serviceId)), 0);
     // El descuento es de los servicios; los productos se cobran a su precio.
     const total = Math.max(subtotal - (Number(discount) || 0), 0) + salesTotal(sold, products);
     const splitSum = methods.reduce((sum, option) => sum + (Number(amounts[option]) || 0), 0);
@@ -135,8 +139,9 @@ function WalkInForm({
         ? methods.map((option) => ({ method: option, amount: amounts[option] ?? '' }))
         : [{ method, amount: total.toFixed(2) }];
 
-    function updateLine(index: number, patch: Partial<Line>) {
-        setLines((current) => current.map((line, i) => (i === index ? { ...line, ...patch } : line)));
+    function changeLines(next: ServiceLine[]) {
+        setUses((current) => syncUses(current, lines, next, serviceUses));
+        setLines(next);
     }
 
     function reset() {
@@ -208,10 +213,7 @@ function WalkInForm({
                                                     key={service.id}
                                                     type="button"
                                                     onClick={() =>
-                                                        setLines((current) => [
-                                                            ...current,
-                                                            { serviceId: service.id, stylistId, price: '' },
-                                                        ])
+                                                        changeLines([...lines, newLine(service.id, stylistId)])
                                                     }
                                                     className="flex min-h-11 items-center gap-2 border border-ink/25 px-3 py-2 text-left text-sm hover:border-ink hover:bg-linen"
                                                 >
@@ -229,66 +231,31 @@ function WalkInForm({
                         </div>
 
                         {lines.length > 0 && (
-                            <ul className="divide-y divide-ink/10 border-y border-ink/15">
-                                {lines.map((line, index) => {
-                                    const service = serviceById.get(line.serviceId);
-
-                                    return (
-                                        <li
-                                            key={index}
-                                            className="grid items-end gap-2 py-3 sm:grid-cols-[1fr_10rem_6rem_auto]"
-                                        >
-                                            <input
-                                                type="hidden"
-                                                name={`items[${index}][service_id]`}
-                                                value={line.serviceId}
-                                            />
-                                            <p className="self-center font-semibold">{service?.name}</p>
-                                            <Select
-                                                aria-label="Especialista"
-                                                name={`items[${index}][stylist_id]`}
-                                                value={String(line.stylistId)}
-                                                onChange={(event) =>
-                                                    updateLine(index, { stylistId: Number(event.target.value) })
-                                                }
-                                            >
-                                                {stylists.map((stylist) => (
-                                                    <option key={stylist.id} value={stylist.id}>
-                                                        {stylist.name}
-                                                    </option>
-                                                ))}
-                                            </Select>
-                                            <Input
-                                                aria-label="Precio cobrado"
-                                                type="number"
-                                                inputMode="decimal"
-                                                min="0"
-                                                step="0.01"
-                                                name={line.price ? `items[${index}][price]` : undefined}
-                                                value={line.price}
-                                                onChange={(event) => updateLine(index, { price: event.target.value })}
-                                                placeholder={service?.price}
-                                            />
-                                            <Button
-                                                variant="ghost"
-                                                size="sm"
-                                                aria-label={`Quitar ${service?.name ?? 'servicio'}`}
-                                                onClick={() =>
-                                                    setLines((current) => current.filter((_, i) => i !== index))
-                                                }
-                                            >
-                                                <Trash2 className="size-4" aria-hidden />
-                                            </Button>
-                                        </li>
-                                    );
-                                })}
-                            </ul>
+                            <SalonLines
+                                lines={lines}
+                                onChange={changeLines}
+                                services={services}
+                                stylists={stylists}
+                                modelCommission={modelCommission}
+                            />
                         )}
                         {errors.items && <p className="text-xs font-semibold text-thread-dark">{errors.items}</p>}
 
-                        <ProductUses products={products} value={uses} onChange={setUses} error={errors.uses} />
+                        <ProductUses
+                            stylists={stylists}
+                            products={products}
+                            value={uses}
+                            onChange={setUses}
+                            error={errors.uses}
+                        />
 
-                        <ProductSales products={products} value={sold} onChange={setSold} error={errors.sales} />
+                        <ProductSales
+                            stylists={stylists}
+                            products={products}
+                            value={sold}
+                            onChange={setSold}
+                            error={errors.sales}
+                        />
 
                         {showDiscount ? (
                             <div className="grid gap-4 sm:grid-cols-[8rem_1fr]">
@@ -424,7 +391,10 @@ function Attended({ attended, sales }: { attended: SalonAppointment[]; sales: Sa
                                     </p>
                                     <p className="mt-0.5 text-sm text-ink-soft">
                                         {(appointment.items ?? [])
-                                            .map((item) => `${item.service_name} (${item.stylist?.name ?? '—'})`)
+                                            .map(
+                                                (item) =>
+                                                    `${item.is_assistant ? 'Asistió' : item.service_name} (${item.stylist?.name ?? '—'})`,
+                                            )
                                             .join(', ')}
                                     </p>
                                     <div className="mt-1 flex flex-wrap gap-1">

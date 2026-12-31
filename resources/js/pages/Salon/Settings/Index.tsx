@@ -2,6 +2,7 @@ import { Form } from '@inertiajs/react';
 import { QrCode } from 'lucide-react';
 import AppLayout from '@/layouts/AppLayout';
 import { Button, Card, Field, Input, PageHeader, Select, Textarea, Thumb } from '@/components/ui';
+import { weekdays } from '@/lib/salon';
 import type { SalonSettings } from '@/types';
 
 type Props = {
@@ -166,6 +167,45 @@ export default function Index({ settings, qrUrl }: Props) {
                                         <option value="net">Lo que la clienta pagó (neto)</option>
                                         <option value="gross">El precio de lista (bruto)</option>
                                     </Select>
+                                </Field>
+                            </div>
+
+                            <div className="mt-4 grid gap-4 md:grid-cols-3">
+                                <Field
+                                    label="Pago por modelo (Bs)"
+                                    error={errors.model_commission}
+                                    hint="Lo que gana la especialista cuando la modelo no paga."
+                                >
+                                    <Input
+                                        name="model_commission"
+                                        type="number"
+                                        inputMode="decimal"
+                                        min="0"
+                                        step="0.01"
+                                        defaultValue={settings.model_commission}
+                                        required
+                                    />
+                                </Field>
+                                <Field label="La semana de pago empieza el" error={errors.pay_week_start}>
+                                    <Select name="pay_week_start" defaultValue={String(settings.pay_week_start)}>
+                                        {weekdays.map((day, index) => (
+                                            <option key={day} value={index}>
+                                                {day}
+                                            </option>
+                                        ))}
+                                    </Select>
+                                </Field>
+                                <Field
+                                    label="Grupo de WhatsApp del equipo"
+                                    error={errors.whatsapp_group}
+                                    hint="El enlace de invitación, para pegar la agenda."
+                                >
+                                    <Input
+                                        name="whatsapp_group"
+                                        type="url"
+                                        defaultValue={settings.whatsapp_group}
+                                        placeholder="https://chat.whatsapp.com/…"
+                                    />
                                 </Field>
                             </div>
 

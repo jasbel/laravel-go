@@ -6,6 +6,7 @@ import (
 	"context"
 	"strings"
 
+	"go.laravel.com/db"
 	"go.laravel.com/inertia"
 	"go.laravel.com/model"
 	"go.laravel.com/numeric"
@@ -32,6 +33,16 @@ type ServiceForm struct {
 	Public                bool             `json:"public"`
 	SortOrder             int64            `json:"sort_order"`
 	Image                 *web.Upload      `json:"image"`
+	// DefaultCommissionAmount paga bolivianos fijos en vez de un porcentaje.
+	DefaultCommissionAmount *numeric.Decimal `json:"default_commission_amount"`
+	// Products es lo máximo que este servicio gasta de cada producto.
+	Products []Recipe `json:"products"`
+}
+
+// Recipe es un producto previsto del servicio.
+type Recipe struct {
+	ProductID int64           `json:"product_id"`
+	Quantity  numeric.Decimal `json:"quantity"`
 }
 
 func (f *ServiceForm) Rules() validation.Rules {
@@ -63,6 +74,19 @@ func (f *ServiceForm) check() (string, string) {
 			return "default_commission_rate", "El porcentaje de comisión debe estar entre 0 y 100."
 		}
 	}
+	if f.DefaultCommissionAmount != nil {
+		if f.DefaultCommissionRate != nil {
+			return "default_commission_amount", "Elige porcentaje o monto fijo, no los dos."
+		}
+		if f.DefaultCommissionAmount.Sign() < 0 || f.DefaultCommissionAmount.Cmp(f.Price) > 0 {
+			return "default_commission_amount", "La comisión fija tiene que estar entre 0 y el precio."
+		}
+	}
+	for _, recipe := range f.Products {
+		if recipe.ProductID <= 0 || recipe.Quantity.Sign() <= 0 {
+			return "products", "Elige el producto y cuánto usa como máximo."
+		}
+	}
 
 	return "", ""
 }
@@ -76,6 +100,7 @@ func (f *ServiceForm) apply(service *models.SalonService) {
 	service.DepositAmount = models.Bolivianos(f.DepositAmount)
 	service.MaterialCost = models.Bolivianos(f.MaterialCost)
 	service.DefaultCommissionRate = f.DefaultCommissionRate
+	service.DefaultCommissionAmount = f.DefaultCommissionAmount
 	service.Active = f.Active
 	service.Public = f.Public
 	service.SortOrder = f.SortOrder
@@ -101,9 +126,20 @@ func Index(r *web.Request) *web.Response {
 		listed[i] = view{SalonService: service, ImageURL: imageURL(r, service)}
 	}
 
+	recipes, err := models.SalonServiceUses(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+	shelf, err := models.SalonShelf(r, models.CurrentUser(r))
+	if err != nil {
+		return web.Fail(err)
+	}
+
 	return inertia.Render("Salon/Services/Index", inertia.Props{
-		"services":   listed,
-		"categories": models.SalonServiceCategories,
+		"serviceUses": recipes,
+		"shelf":       shelf,
+		"services":    listed,
+		"categories":  models.SalonServiceCategories,
 	})
 }
 
@@ -127,7 +163,14 @@ func Store(r *web.Request) *web.Response {
 		service.ImagePath = &path
 	}
 
-	if err := model.Create(r, &service); err != nil {
+	err = db.Transaction(r, func(ctx context.Context) error {
+		if err := model.Create(ctx, &service); err != nil {
+			return err
+		}
+
+		return saveRecipes(ctx, service.ID, form.Products)
+	})
+	if err != nil {
 		discard(r, service.ImagePath)
 
 		return web.Fail(err)
@@ -163,7 +206,14 @@ func Update(r *web.Request) *web.Response {
 		service.ImagePath = &path
 	}
 
-	if err := model.Save(r, &service); err != nil {
+	err = db.Transaction(r, func(ctx context.Context) error {
+		if err := model.Save(ctx, &service); err != nil {
+			return err
+		}
+
+		return saveRecipes(ctx, service.ID, form.Products)
+	})
+	if err != nil {
 		if form.Image != nil {
 			discard(r, service.ImagePath)
 		}
@@ -195,6 +245,24 @@ func Destroy(r *web.Request) *web.Response {
 	inertia.Flash(r, "toast", "Servicio eliminado.")
 
 	return web.RedirectRoute("salon.services.index")
+}
+
+// saveRecipes reemplaza la lista de productos previstos del servicio.
+func saveRecipes(ctx context.Context, serviceID int64, recipes []Recipe) error {
+	if _, err := model.Query[models.SalonServiceProduct]().WhereEq("service_id", serviceID).Delete(ctx); err != nil {
+		return err
+	}
+	for _, recipe := range recipes {
+		if err := model.Create(ctx, &models.SalonServiceProduct{
+			ServiceID: serviceID,
+			ProductID: recipe.ProductID,
+			Quantity:  models.Bolivianos(recipe.Quantity),
+		}); err != nil {
+			return err
+		}
+	}
+
+	return nil
 }
 
 func imageURL(ctx context.Context, service models.SalonService) *string {

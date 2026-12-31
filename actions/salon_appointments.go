@@ -36,6 +36,8 @@ type SalonBooking struct {
 	Manual bool
 	// Deposit es el anticipo que la cajera cobró al agendar a mano.
 	Deposit *SalonCheckoutPayment
+	// NoDeposit es la casilla del panel para agendar sin anticipo.
+	NoDeposit bool
 }
 
 // BookSalonAppointment agenda una cita. Comprueba el horario y escribe la cita
@@ -74,6 +76,9 @@ func BookSalonAppointment(ctx context.Context, booking SalonBooking) (models.Sal
 	}
 	subtotal = models.Bolivianos(subtotal)
 	deposit := settings.Deposit(services)
+	if booking.Manual && booking.NoDeposit {
+		deposit = numeric.Decimal{}
+	}
 
 	// Toda cita se agenda con anticipo: la de la vitrina espera su comprobante y
 	// la del mostrador lo cobra en el acto.
@@ -117,6 +122,8 @@ func BookSalonAppointment(ctx context.Context, booking SalonBooking) (models.Sal
 
 	appointment.DepositRequired = deposit
 	switch {
+	case booking.Manual && booking.NoDeposit:
+		appointment.Status = models.SalonConfirmed
 	case deposit.Sign() <= 0:
 		appointment.Status = models.SalonPending
 	case booking.Manual:
@@ -200,6 +207,7 @@ func BookSalonAppointment(ctx context.Context, booking SalonBooking) (models.Sal
 			ReferenceNote: trimOptional(booking.Deposit.Note),
 			PaidDate:      models.SalonDate(now),
 			PaidAt:        &now,
+			CreatedByID:   salonActor(ctx),
 		}
 
 		return model.Create(ctx, &payment)

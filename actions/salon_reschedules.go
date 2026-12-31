@@ -1,0 +1,98 @@
+package actions
+
+import (
+	"context"
+	"net/http"
+
+	"go.laravel.com/db"
+	"go.laravel.com/model"
+	"go.laravel.com/web"
+
+	"app/models"
+	"app/rules"
+)
+
+// SalonReschedule es a dónde se mueve una cita, y quién la mueve.
+type SalonReschedule struct {
+	Date     string
+	StartMin int64
+	// StylistID en cero la deja con la misma especialista.
+	StylistID int64
+
+	By        *models.User
+	IP        string
+	UserAgent string
+}
+
+type salonSchedule struct {
+	Date    string `json:"date"`
+	Start   string `json:"start"`
+	Stylist string `json:"stylist"`
+}
+
+// RescheduleSalonAppointment mueve una cita abierta a otro día, hora o
+// especialista. El anticipo se queda con ella.
+func RescheduleSalonAppointment(ctx context.Context, appointment *models.SalonAppointment, move SalonReschedule) error {
+	if !appointment.IsOpen() {
+		return web.Errorf(http.StatusConflict, "La cita %s ya no está abierta.", appointment.Code)
+	}
+	if !models.IsSalonDate(move.Date) || move.Date < models.SalonToday(ctx) {
+		return rules.Fail("date", "Elige hoy o un día que venga.")
+	}
+
+	stylistID := move.StylistID
+	if stylistID <= 0 {
+		stylistID = appointment.StylistID
+	}
+	end := move.StartMin + appointment.EndMin - appointment.StartMin
+	if move.Date == appointment.AppointmentDate && move.StartMin == appointment.StartMin && stylistID == appointment.StylistID {
+		return rules.Fail("start", "La cita ya está en ese horario.")
+	}
+
+	stylists, err := salonStylistNames(ctx)
+	if err != nil {
+		return err
+	}
+	before := salonSchedule{appointment.AppointmentDate, models.SalonClock(appointment.StartMin), stylists[appointment.StylistID]}
+	previous := appointment.StylistID
+
+	return db.Transaction(ctx, func(ctx context.Context) error {
+		problem, err := SalonSlotProblem(ctx, stylistID, move.Date, move.StartMin, end, appointment.ID)
+		if err != nil {
+			return err
+		}
+		if problem != "" {
+			return rules.Fail("start", problem)
+		}
+
+		if stylistID != previous {
+			if _, err := model.Query[models.SalonAppointmentItem]().
+				WhereEq("appointment_id", appointment.ID).
+				WhereEq("stylist_id", previous).
+				Update(ctx, db.Values{"stylist_id": stylistID}); err != nil {
+				return err
+			}
+		}
+		if err := model.Update(ctx, appointment, db.Values{
+			"appointment_date": move.Date,
+			"start_min":        move.StartMin,
+			"end_min":          end,
+			"stylist_id":       stylistID,
+		}); err != nil {
+			return err
+		}
+
+		return recordAudit(ctx, auditEntry{
+			Action:       models.AuditSalonReschedule,
+			SubjectType:  models.AuditSubjectSalonAppointment,
+			SubjectID:    appointment.ID,
+			SubjectLabel: appointment.Code + " · " + appointment.ClientName,
+			Reason:       "Cita reagendada",
+			Before:       before,
+			After:        salonSchedule{move.Date, models.SalonClock(move.StartMin), stylists[stylistID]},
+			By:           move.By,
+			IP:           move.IP,
+			UserAgent:    move.UserAgent,
+		})
+	})
+}

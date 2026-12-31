@@ -15,9 +15,23 @@ import (
 	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
 
+	"app/actions"
 	"app/models"
 	"app/rules"
 )
+
+// UsageRange es el período del consumo por especialista que mira la dueña.
+type UsageRange struct {
+	From string `json:"from"`
+	To   string `json:"to"`
+}
+
+func (q *UsageRange) Rules() validation.Rules {
+	return validation.For(q,
+		rule.Field(&q.From, rule.Max(10)),
+		rule.Field(&q.To, rule.Max(10)),
+	)
+}
 
 func Index(r *web.Request) *web.Response {
 	user := models.CurrentUser(r)
@@ -49,6 +63,17 @@ func Index(r *web.Request) *web.Response {
 	}
 	if !user.IsSalonCashier() {
 		props["stockValue"] = models.Bolivianos(value)
+
+		query, err := r.Query[UsageRange]()
+		if err != nil {
+			return web.Fail(err)
+		}
+		from, to := models.SalonRange(r, query.From, query.To)
+		usage, err := actions.SalonProductUsage(r, from, to)
+		if err != nil {
+			return web.Fail(err)
+		}
+		props["usage"], props["from"], props["to"] = usage, from, to
 	}
 
 	return inertia.Render("Salon/Products/Index", props)
@@ -62,7 +87,7 @@ func Show(r *web.Request) *web.Response {
 
 	movements, err := model.Query[models.SalonStockMovement]().
 		WhereEq("product_id", product.ID).
-		With("appointment", "created_by").
+		With("appointment", "created_by", "stylist").
 		OrderByDesc("id").
 		Limit(200).
 		Get(r)
@@ -101,6 +126,9 @@ type ProductForm struct {
 	MinStock     numeric.Decimal `json:"min_stock"`
 	Stock        numeric.Decimal `json:"stock"`
 	Active       bool            `json:"active"`
+	// CommissionKind vacío es un producto que no paga comisión por venderlo.
+	CommissionKind  string          `json:"commission_kind"`
+	CommissionValue numeric.Decimal `json:"commission_value"`
 }
 
 func (f *ProductForm) Rules() validation.Rules {
@@ -111,6 +139,7 @@ func (f *ProductForm) Rules() validation.Rules {
 		rule.Field(&f.Shade, rules.MaxChars(20)).Label("el tono"),
 		rule.Field(&f.Name, rules.Required, rules.MaxChars(120)).Label("el nombre"),
 		rule.Field(&f.Unit, rules.Required, rules.OneOf(models.SalonProductUnits...)).Label("la unidad"),
+		rule.Field(&f.CommissionKind, rules.OneOf(models.SalonSalePercent, models.SalonSaleAmount)).Label("la comisión por venta"),
 	)
 }
 
@@ -120,6 +149,12 @@ func (f *ProductForm) check() (string, string) {
 	}
 	if f.PackageCost.Sign() < 0 || f.PackagePrice.Sign() < 0 || f.MinStock.Sign() < 0 {
 		return "package_cost", "Los montos no pueden ser negativos."
+	}
+	if f.CommissionValue.Sign() < 0 {
+		return "commission_value", "La comisión no puede ser negativa."
+	}
+	if f.CommissionKind == models.SalonSalePercent && f.CommissionValue.Cmp(numeric.FromInt(100)) > 0 {
+		return "commission_value", "El porcentaje de comisión debe estar entre 0 y 100."
 	}
 
 	return "", ""
@@ -138,6 +173,11 @@ func (f *ProductForm) apply(product *models.SalonProduct) {
 	product.Sellable = f.Sellable
 	product.MinStock = models.Bolivianos(f.MinStock)
 	product.Active = f.Active
+	product.CommissionKind, product.CommissionValue = nil, numeric.Decimal{}
+	if f.CommissionKind != "" {
+		product.CommissionKind = &f.CommissionKind
+		product.CommissionValue = models.Bolivianos(f.CommissionValue)
+	}
 }
 
 // Store da de alta un producto. Lo que ya hay en el estante se escribe en

@@ -70,6 +70,8 @@ import (
 	"app/handlers/salonimporttemplates"
 	"app/handlers/salonpayments"
 	"app/handlers/salonproducts"
+	"app/handlers/salonrefunds"
+	"app/handlers/salonreschedules"
 	"app/handlers/salonsalevoids"
 	"app/handlers/salonservices"
 	"app/handlers/salonsettings"
@@ -270,6 +272,8 @@ func Web(route *routing.Router, cfg *config.Config) {
 	salon.Post("/appointments/{appointment}/checkout", saloncheckouts.Store).Name("appointments.checkout")
 	salon.Post("/appointments/{appointment}/payments", salonappointmentpayments.Store).Name("appointments.payments")
 	salon.Post("/appointments/{appointment}/correction", salonappointmentcorrections.Store).Name("appointments.correction")
+	salon.Post("/appointments/{appointment}/reschedule", salonreschedules.Store).Name("appointments.reschedule")
+	salon.Post("/appointments/{appointment}/refunds", salonrefunds.Store).Name("appointments.refunds")
 
 	salon.Get("/products", salonproducts.Index).Name("products.index")
 	salon.Get("/products/{product}", salonproducts.Show).Name("products.show")

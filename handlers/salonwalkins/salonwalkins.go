@@ -12,6 +12,7 @@ import (
 	"go.laravel.com/web"
 
 	"app/actions"
+	"app/handlers/saloncheckouts"
 	"app/models"
 	"app/rules"
 )
@@ -105,7 +106,19 @@ func Index(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
+	serviceUses, err := models.SalonServiceUses(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	settings, err := models.LoadSalonSettings(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+
 	return inertia.Render("Salon/WalkIns/Index", inertia.Props{
+		"serviceUses":     serviceUses,
+		"modelCommission": settings.ModelCommission,
 		"today":           today,
 		"attended":        attended,
 		"sales":           sales,
@@ -120,43 +133,17 @@ func Index(r *web.Request) *web.Response {
 	})
 }
 
-// Line es un servicio que se hizo y quién lo hizo. Price vacío usa el de lista.
-type Line struct {
-	ServiceID int64            `json:"service_id"`
-	StylistID int64            `json:"stylist_id"`
-	Price     *numeric.Decimal `json:"price"`
-}
-
-// Tender es una forma de pago de la clienta.
-type Tender struct {
-	Amount numeric.Decimal `json:"amount"`
-	Method string          `json:"method"`
-}
-
-// Use es producto gastado en la atención: el tinte y cuántos gramos.
-type Use struct {
-	ProductID int64           `json:"product_id"`
-	Quantity  numeric.Decimal `json:"quantity"`
-}
-
-// Sale es producto que la clienta se lleva: cuántos tubos y, si cambió, a cuánto.
-type Sale struct {
-	ProductID int64            `json:"product_id"`
-	Packages  numeric.Decimal  `json:"packages"`
-	Price     *numeric.Decimal `json:"price"`
-}
-
 type WalkInForm struct {
-	Name           string          `json:"name"`
-	Phone          string          `json:"phone"`
-	Source         string          `json:"source"`
-	Items          []Line          `json:"items"`
-	Payments       []Tender        `json:"payments"`
-	Discount       numeric.Decimal `json:"discount"`
-	DiscountReason string          `json:"discount_reason"`
-	Notes          *string         `json:"notes"`
-	Uses           []Use           `json:"uses"`
-	Sales          []Sale          `json:"sales"`
+	Name           string                  `json:"name"`
+	Phone          string                  `json:"phone"`
+	Source         string                  `json:"source"`
+	Items          []saloncheckouts.Line   `json:"items"`
+	Payments       []saloncheckouts.Tender `json:"payments"`
+	Discount       numeric.Decimal         `json:"discount"`
+	DiscountReason string                  `json:"discount_reason"`
+	Notes          *string                 `json:"notes"`
+	Uses           []saloncheckouts.Use    `json:"uses"`
+	Sales          []saloncheckouts.Sale   `json:"sales"`
 }
 
 func (f *WalkInForm) Rules() validation.Rules {
@@ -175,15 +162,6 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	items := make([]actions.SalonCheckoutItem, len(form.Items))
-	for i, line := range form.Items {
-		items[i] = actions.SalonCheckoutItem{
-			ServiceID: line.ServiceID,
-			StylistID: line.StylistID,
-			Price:     line.Price,
-		}
-	}
-
 	payments := make([]actions.SalonCheckoutPayment, 0, len(form.Payments))
 	for _, tender := range form.Payments {
 		if tender.Amount.Sign() <= 0 {
@@ -197,7 +175,7 @@ func Store(r *web.Request) *web.Response {
 		sale, err := actions.SellSalonProducts(r, actions.SalonCounterSale{
 			Name:     form.Name,
 			Phone:    form.Phone,
-			Sales:    productSales(form.Sales),
+			Sales:    saloncheckouts.ProductSales(form.Sales),
 			Payments: payments,
 			Notes:    form.Notes,
 			By:       models.CurrentUser(r),
@@ -215,13 +193,13 @@ func Store(r *web.Request) *web.Response {
 		Name:           form.Name,
 		Phone:          form.Phone,
 		Source:         form.Source,
-		Items:          items,
+		Items:          saloncheckouts.Items(form.Items),
 		Payments:       payments,
 		Discount:       form.Discount,
 		DiscountReason: form.DiscountReason,
 		Notes:          form.Notes,
-		Uses:           productUses(form.Uses),
-		Sales:          productSales(form.Sales),
+		Uses:           saloncheckouts.ProductUses(form.Uses),
+		Sales:          saloncheckouts.ProductSales(form.Sales),
 	})
 	if err != nil {
 		return web.Fail(err)
@@ -230,22 +208,4 @@ func Store(r *web.Request) *web.Response {
 	inertia.Flash(r, "toast", appointment.ClientName+" quedó registrada y cobrada.")
 
 	return web.RedirectRoute("salon.walkins.index")
-}
-
-func productUses(uses []Use) []actions.SalonProductUse {
-	out := make([]actions.SalonProductUse, len(uses))
-	for i, use := range uses {
-		out[i] = actions.SalonProductUse{ProductID: use.ProductID, Quantity: use.Quantity}
-	}
-
-	return out
-}
-
-func productSales(sales []Sale) []actions.SalonProductSale {
-	out := make([]actions.SalonProductSale, len(sales))
-	for i, sale := range sales {
-		out[i] = actions.SalonProductSale{ProductID: sale.ProductID, Packages: sale.Packages, Price: sale.Price}
-	}
-
-	return out
 }

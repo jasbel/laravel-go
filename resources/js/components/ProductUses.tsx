@@ -1,22 +1,31 @@
 import { Plus, Search, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { Input } from '@/components/ui';
+import { Input, Select } from '@/components/ui';
 import { fold, productLabel, quantity, stockLabel } from '@/lib/salon';
-import type { SalonProduct } from '@/types';
+import type { SalonProduct, SalonStylist } from '@/types';
 
 /** Un producto gastado en la atención y cuánto: 45 g de un tinte. */
-export type ProductUse = { productId: number; quantity: string };
+export type ProductUse = {
+    productId: number;
+    quantity: string;
+    /** Quién lo gastó; 0 es quien hizo el servicio. */
+    stylistId: number;
+    /** La línea de la que vino, cuando lo puso la lista del servicio. */
+    lineKey?: number;
+};
 
 /**
  * Lo que se gastó del estante en la atención. La cajera busca el tinte por marca
  * o tono, escribe los gramos y al guardar se descuenta del stock.
  */
 export default function ProductUses({
+    stylists,
     products,
     value,
     onChange,
     error,
 }: {
+    stylists: SalonStylist[];
     products: SalonProduct[];
     value: ProductUse[];
     onChange: (uses: ProductUse[]) => void;
@@ -39,7 +48,7 @@ export default function ProductUses({
     }
 
     function add(product: SalonProduct) {
-        onChange([...value, { productId: product.id, quantity: '' }]);
+        onChange([...value, { productId: product.id, quantity: '', stylistId: 0 }]);
         setSearch('');
     }
 
@@ -49,7 +58,7 @@ export default function ProductUses({
 
     return (
         <div>
-            <p className="mb-2 text-sm font-semibold">Tinte usado</p>
+            <p className="mb-2 text-sm font-semibold">Producto usado</p>
 
             {value.length > 0 && (
                 <ul className="mb-3 divide-y divide-ink/10 border-y border-ink/15">
@@ -65,6 +74,28 @@ export default function ProductUses({
                                 <div className="min-w-0">
                                     <p className="font-semibold">{productLabel(product)}</p>
                                     <p className="text-xs text-ink-soft">Quedan {stockLabel(product)}</p>
+                                    <Select
+                                        aria-label={`Quién usó ${productLabel(product)}`}
+                                        name={use.stylistId ? `uses[${index}][stylist_id]` : undefined}
+                                        value={String(use.stylistId)}
+                                        onChange={(event) =>
+                                            onChange(
+                                                value.map((item, i) =>
+                                                    i === index
+                                                        ? { ...item, stylistId: Number(event.target.value) }
+                                                        : item,
+                                                ),
+                                            )
+                                        }
+                                        className="mt-1"
+                                    >
+                                        <option value="0">Quien hizo el servicio</option>
+                                        {stylists.map((stylist) => (
+                                            <option key={stylist.id} value={stylist.id}>
+                                                {stylist.name}
+                                            </option>
+                                        ))}
+                                    </Select>
                                 </div>
                                 <div className="flex min-w-0 items-center gap-2">
                                     <Input
@@ -106,8 +137,8 @@ export default function ProductUses({
                     autoComplete="off"
                     value={search}
                     onChange={(event) => setSearch(event.target.value)}
-                    placeholder="Buscar tinte por marca o tono (7.1, Igora…)"
-                    aria-label="Buscar tinte usado"
+                    placeholder="Buscar producto por marca o tono (7.1, Igora…)"
+                    aria-label="Buscar producto usado"
                 />
                 {matches.length > 0 && (
                     <ul className="absolute inset-x-0 top-full z-20 mt-1 max-h-72 overflow-y-auto border border-ink/25 bg-paper shadow-lg">

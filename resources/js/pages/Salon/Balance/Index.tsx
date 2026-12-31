@@ -98,6 +98,12 @@ export default function Index({ from, to, report, attendances, closure, settings
                             <Money label="Salió del banco" value={report.bank_out} negate sub />
                             <Money label="Gastos del salón" value={report.operating_expenses} negate />
                             <Money label="Pagado a especialistas" value={report.stylist_payouts} negate />
+                            {Number(report.refunds) > 0 && (
+                                <Money label="Anticipos devueltos" value={report.refunds} negate />
+                            )}
+                            {Number(report.retained_deposits) > 0 && (
+                                <Money label="Anticipos retenidos (canceladas)" value={report.retained_deposits} />
+                            )}
                             {!cashier && (
                                 <Money label="Comisiones devengadas" value={report.commissions_generated} negate />
                             )}
@@ -109,6 +115,21 @@ export default function Index({ from, to, report, attendances, closure, settings
                             </p>
                         )}
                     </Card>
+
+                    {report.by_cashier.length > 0 && (
+                        <Card title="Cobrado por persona">
+                            <ul className="divide-y divide-ink/10">
+                                {report.by_cashier.map((line) => (
+                                    <li key={line.label} className="flex items-center justify-between gap-3 py-3">
+                                        <span className="font-semibold">{line.label}</span>
+                                        <span className="tabular-nums">
+                                            {money(line.amount)} · {line.count} {line.count === 1 ? 'pago' : 'pagos'}
+                                        </span>
+                                    </li>
+                                ))}
+                            </ul>
+                        </Card>
+                    )}
 
                     {(Number(report.product_sales) > 0 || Number(report.dye_cost) > 0) && (
                         <Card title="Productos">
@@ -124,7 +145,7 @@ export default function Index({ from, to, report, attendances, closure, settings
                                 {!cashier && (
                                     <>
                                         <Money label="Costo de lo vendido" value={report.sold_cost} negate sub />
-                                        <Money label="Tinte usado en servicios" value={report.dye_cost} negate sub />
+                                        <Money label="Producto usado en servicios" value={report.dye_cost} negate sub />
                                     </>
                                 )}
                             </dl>

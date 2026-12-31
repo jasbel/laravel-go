@@ -72,16 +72,6 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	items := make([]actions.SalonCheckoutItem, len(form.Items))
-	for i, line := range form.Items {
-		items[i] = actions.SalonCheckoutItem{
-			ServiceID:      line.ServiceID,
-			StylistID:      line.StylistID,
-			Price:          line.Price,
-			CommissionRate: line.CommissionRate,
-		}
-	}
-
 	// Un pago en cero es uno que se quitó de la pantalla.
 	payments := make([]actions.SalonCorrectionPayment, 0, len(form.Payments))
 	for _, tender := range form.Payments {
@@ -92,7 +82,7 @@ func Store(r *web.Request) *web.Response {
 	}
 
 	err = actions.CorrectSalonAppointment(r, &appointment, actions.SalonCorrection{
-		Items:          items,
+		Items:          saloncheckouts.Items(form.Items),
 		Payments:       payments,
 		Discount:       form.Discount,
 		DiscountReason: form.DiscountReason,

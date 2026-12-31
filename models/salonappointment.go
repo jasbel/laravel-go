@@ -165,6 +165,7 @@ type SalonAppointment struct {
 	DiscountReason  *string                `json:"discount_reason"`
 	Total           numeric.Decimal        `json:"total"`
 	PaidAmount      numeric.Decimal        `json:"paid_amount" db:",default"`
+	RefundedAmount  numeric.Decimal        `json:"refunded_amount" db:",default"`
 	Notes           *string                `json:"notes"`
 	CompletedAt     *time.Time             `json:"completed_at"`
 	CancelledAt     *time.Time             `json:"cancelled_at"`
@@ -207,6 +208,31 @@ func (a SalonAppointment) StartsAt() string {
 
 func (a SalonAppointment) EndsAt() string {
 	return SalonClock(a.EndMin)
+}
+
+// Refundable es lo que todavía se le puede devolver a la clienta.
+func (a SalonAppointment) Refundable() numeric.Decimal {
+	left := a.PaidAmount.Sub(a.RefundedAmount)
+	if left.Sign() < 0 {
+		return numeric.Decimal{}
+	}
+
+	return left
+}
+
+// SalonRefund es anticipo devuelto a una clienta que no se atendió.
+type SalonRefund struct {
+	ID            int64           `json:"id"`
+	AppointmentID int64           `json:"appointment_id"`
+	Amount        numeric.Decimal `json:"amount"`
+	Method        string          `json:"method"`
+	Reason        string          `json:"reason"`
+	RefundDate    string          `json:"refund_date"`
+	CreatedByID   *int64          `json:"created_by_id"`
+	CreatedAt     time.Time       `json:"created_at"`
+	UpdatedAt     time.Time       `json:"updated_at"`
+
+	CreatedBy *User `json:"created_by,omitzero" model:"belongs_to"`
 }
 
 // Balance es lo que falta cobrar de la cita.
@@ -265,7 +291,15 @@ type SalonAppointmentItem struct {
 	// cobrar para que una liquidación pasada siga cuadrando.
 	CommissionAmount numeric.Decimal `json:"commission_amount" db:",default"`
 	PayoutID         *int64          `json:"payout_id"`
-	CreatedAt        *time.Time      `json:"created_at"`
+	// LineGroup une la línea de la principal con las de sus asistentes: el
+	// precio del servicio se reparte entre ellas.
+	LineGroup   int64 `json:"line_group" db:",default"`
+	IsAssistant bool  `json:"is_assistant" db:",default"`
+	// IsModel es una atención que no se cobra pero igual paga a la especialista.
+	IsModel bool `json:"is_model" db:",default"`
+	// CommissionFixed manda sobre el porcentaje cuando la línea paga bolivianos.
+	CommissionFixed *numeric.Decimal `json:"commission_fixed"`
+	CreatedAt       *time.Time       `json:"created_at"`
 
 	Appointment *SalonAppointment `json:"appointment,omitzero" model:"belongs_to"`
 	Service     *SalonService     `json:"service,omitzero" model:"belongs_to"`
@@ -288,11 +322,13 @@ type SalonPayment struct {
 	PaidDate     string     `json:"paid_date"`
 	PaidAt       *time.Time `json:"paid_at"`
 	ReviewedByID *int64     `json:"reviewed_by_id"`
+	CreatedByID  *int64     `json:"created_by_id"`
 	CreatedAt    time.Time  `json:"created_at"`
 	UpdatedAt    time.Time  `json:"updated_at"`
 
 	Appointment *SalonAppointment `json:"appointment,omitzero" model:"belongs_to"`
 	ReviewedBy  *User             `json:"reviewed_by,omitzero" model:"belongs_to"`
+	CreatedBy   *User             `json:"created_by,omitzero" model:"belongs_to"`
 }
 
 func (p SalonPayment) HasVoucher() bool {

@@ -1,12 +1,12 @@
-import { Link } from '@inertiajs/react';
+import { Link, router } from '@inertiajs/react';
 import { PackagePlus, Plus, Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import AppLayout from '@/layouts/AppLayout';
 import { EntryForm, ProductForm } from '@/components/SalonStockForms';
-import { Badge, Button, Card, EmptyState, Input, PageHeader, Stat } from '@/components/ui';
+import { Badge, Button, Card, EmptyState, Field, Input, PageHeader, Stat } from '@/components/ui';
 import { money } from '@/lib/format';
-import { fold, productLabel, stockLabel } from '@/lib/salon';
-import type { SalonMethod, SalonProduct } from '@/types';
+import { fold, productLabel, quantity, stockLabel } from '@/lib/salon';
+import type { SalonMethod, SalonProduct, SalonUsageRow } from '@/types';
 
 type Props = {
     products: SalonProduct[];
@@ -14,9 +14,13 @@ type Props = {
     cashier: boolean;
     /** Lo que vale el stock a costo. La cajera no lo recibe. */
     stockValue?: string;
+    /** Consumo por especialista del período; solo para la administradora. */
+    usage?: SalonUsageRow[];
+    from?: string;
+    to?: string;
 };
 
-export default function Index({ products, methods, cashier, stockValue }: Props) {
+export default function Index({ products, methods, cashier, stockValue, usage, from, to }: Props) {
     const [search, setSearch] = useState('');
     const [creating, setCreating] = useState(false);
     const [receiving, setReceiving] = useState<number | null>(null);
@@ -29,29 +33,33 @@ export default function Index({ products, methods, cashier, stockValue }: Props)
         return needle === '' ? products : products.filter((product) => fold(productLabel(product)).includes(needle));
     }, [products, search]);
 
+    function goTo(nextFrom: string, nextTo: string) {
+        router.get('/salon/products', { from: nextFrom, to: nextTo }, { preserveState: true, preserveScroll: true });
+    }
+
     return (
         <AppLayout title="Inventario">
             <PageHeader
-                title="Inventario de tintes"
-                description="Cuánto queda de cada tinte. Se descuenta solo al anotar el tinte usado en una atención."
+                title="Inventario"
+                description="Cuánto queda de cada producto. Se descuenta solo al anotar lo usado en una atención."
                 actions={
                     !cashier && (
                         <Button variant="primary" onClick={() => setCreating((current) => !current)}>
                             <Plus className="size-4" aria-hidden />
-                            Nuevo tinte
+                            Nuevo producto
                         </Button>
                     )
                 }
             />
 
             <div className="mb-6 grid grid-cols-2 gap-4 md:grid-cols-3">
-                <Stat label="Tintes" value={String(active.length)} />
+                <Stat label="Productos" value={String(active.length)} />
                 <Stat label="Por acabarse" value={String(low.length)} />
                 {stockValue !== undefined && <Stat label="Valor del stock" value={money(stockValue)} />}
             </div>
 
             {creating && (
-                <Card title="Nuevo tinte" className="mb-6">
+                <Card title="Nuevo producto" className="mb-6">
                     <ProductForm onDone={() => setCreating(false)} />
                 </Card>
             )}
@@ -66,17 +74,17 @@ export default function Index({ products, methods, cashier, stockValue }: Props)
                     value={search}
                     onChange={(event) => setSearch(event.target.value)}
                     placeholder="Buscar por marca o tono"
-                    aria-label="Buscar tinte"
+                    aria-label="Buscar producto"
                 />
             </div>
 
             {shown.length === 0 ? (
                 <Card>
                     <EmptyState
-                        title={products.length === 0 ? 'Todavía no hay tintes' : 'Ningún tinte coincide'}
+                        title={products.length === 0 ? 'Todavía no hay productos' : 'Ningún producto coincide'}
                         hint={
                             products.length === 0
-                                ? 'Carga cada tinte con su marca, tono y cuántos tubos hay hoy.'
+                                ? 'Carga cada producto con su marca y cuántos envases hay hoy.'
                                 : 'Prueba con la marca o el número del tono.'
                         }
                     />
@@ -93,7 +101,7 @@ export default function Index({ products, methods, cashier, stockValue }: Props)
                                     <Link href={`/salon/products/${product.id}`} className="min-w-0 hover:underline">
                                         <p className="font-semibold">{productLabel(product)}</p>
                                         <p className="mt-0.5 text-sm text-ink-soft">
-                                            Tubo de {Number(product.package_size)} {product.unit}
+                                            Envase de {Number(product.package_size)} {product.unit}
                                             {product.sellable && Number(product.package_price) > 0
                                                 ? ` · se vende a ${money(product.package_price)}`
                                                 : ''}
@@ -133,13 +141,49 @@ export default function Index({ products, methods, cashier, stockValue }: Props)
                                 ) : (
                                     <Button size="sm" className="mt-3" onClick={() => setReceiving(product.id)}>
                                         <PackagePlus className="size-4" aria-hidden />
-                                        Llegaron tubos
+                                        Llegó mercadería
                                     </Button>
                                 )}
                             </li>
                         );
                     })}
                 </ul>
+            )}
+
+            {usage && from && to && (
+                <Card title="Quién gastó qué" className="mt-6">
+                    <div className="mb-4 flex flex-wrap items-end gap-3">
+                        <Field label="Desde">
+                            <Input type="date" value={from} onChange={(event) => goTo(event.target.value, to)} />
+                        </Field>
+                        <Field label="Hasta">
+                            <Input type="date" value={to} onChange={(event) => goTo(from, event.target.value)} />
+                        </Field>
+                    </div>
+                    {usage.length === 0 ? (
+                        <p className="text-sm text-ink-soft">No se anotó producto usado en el período.</p>
+                    ) : (
+                        <ul className="divide-y divide-ink/10 text-sm">
+                            {usage.map((row) => (
+                                <li key={`${row.stylist}-${row.product}`} className="flex justify-between gap-3 py-2">
+                                    <span>
+                                        <span className="font-semibold">{row.stylist}</span>
+                                        <span className="block text-ink-soft">{row.product}</span>
+                                    </span>
+                                    <span className="text-right tabular-nums">
+                                        {quantity(Number(row.used), row.unit)}
+                                        {Number(row.excess) > 0 && (
+                                            <span className="block font-semibold text-thread-dark">
+                                                {quantity(Number(row.excess), row.unit)} de más ·{' '}
+                                                {money(row.excess_cost)}
+                                            </span>
+                                        )}
+                                    </span>
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                </Card>
             )}
         </AppLayout>
     );

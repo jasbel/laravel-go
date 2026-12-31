@@ -6,6 +6,7 @@ const (
 	AuditSalonCorrection = "salon_correction"
 	AuditSalonImport     = "salon_import"
 	AuditSalonSaleVoid   = "salon_sale_void"
+	AuditSalonReschedule = "salon_reschedule"
 
 	AuditSubjectSalonAppointment = "salon_appointment"
 	AuditSubjectSalonImport      = "salon_import"

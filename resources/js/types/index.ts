@@ -341,6 +341,8 @@ export type SalonService = {
     material_cost: string;
     /** Manda sobre el porcentaje de la especialista cuando el servicio paga distinto. */
     default_commission_rate: string | null;
+    /** Lo mismo en bolivianos fijos; va uno u otro. */
+    default_commission_amount: string | null;
     active: boolean;
     public: boolean;
     sort_order: number;
@@ -430,9 +432,11 @@ export type SalonPayment = {
     paid_date: string;
     paid_at: string | null;
     reviewed_by_id: number | null;
+    created_by_id: number | null;
     created_at: string;
     appointment?: SalonAppointment;
     reviewed_by?: User;
+    created_by?: User;
 };
 
 export type SalonAppointmentItem = {
@@ -450,6 +454,11 @@ export type SalonAppointmentItem = {
     /** La comisión ya congelada en bolivianos, para que un balance pasado cuadre. */
     commission_amount: string;
     payout_id: number | null;
+    /** Une la línea de la principal con las de sus asistentes. */
+    line_group: number;
+    is_assistant: boolean;
+    is_model: boolean;
+    commission_fixed: string | null;
     created_at: string | null;
     service?: SalonService;
     stylist?: SalonStylist;
@@ -475,6 +484,7 @@ export type SalonAppointment = {
     discount_reason: string | null;
     total: string;
     paid_amount: string;
+    refunded_amount: string;
     notes: string | null;
     completed_at: string | null;
     cancelled_at: string | null;
@@ -528,6 +538,12 @@ export type SalonCommissionRow = {
     paid_total: string;
     balance: string;
     unsettled: string;
+    product_sales: string;
+    sale_earned: string;
+    models: number;
+    previous: string;
+    advances: string;
+    due: string;
 };
 
 /** Una línea de desglose del balance: cuántas veces salió y cuánto suma. */
@@ -565,6 +581,9 @@ export type SalonReport = {
     bank_out: string;
     commissions_generated: string;
     commissions_by_stylist: SalonReportLine[];
+    refunds: string;
+    retained_deposits: string;
+    by_cashier: SalonReportLine[];
     net_profit: string;
     sources: SalonReportLine[];
     campaigns: SalonReportLine[];
@@ -637,6 +656,10 @@ export type SalonSettings = {
     commission_base: 'net' | 'gross';
     /** El anticipo más chico con el que se agenda una cita. */
     min_deposit: string;
+    model_commission: string;
+    /** 0 es domingo. */
+    pay_week_start: number;
+    whatsapp_group: string;
 };
 
 /** Una caja de un negocio: la de una sección (section) o la de un negocio creado a mano (section null). */
@@ -775,8 +798,31 @@ export type SalonProduct = {
     stock: string;
     min_stock: string;
     active: boolean;
+    commission_kind: 'percent' | 'amount' | null;
+    commission_value: string;
     created_at: string;
     updated_at: string;
+};
+
+export type SalonServiceProduct = { id: number; service_id: number; product_id: number; quantity: string };
+
+export type SalonRefund = {
+    id: number;
+    amount: string;
+    method: SalonMethod;
+    reason: string;
+    refund_date: string;
+    created_at: string;
+    created_by?: User;
+};
+
+export type SalonUsageRow = {
+    stylist: string;
+    product: string;
+    unit: SalonProduct['unit'];
+    used: string;
+    excess: string;
+    excess_cost: string;
 };
 
 export type SalonStockKind = 'purchase' | 'use' | 'sale' | 'adjust';
@@ -797,6 +843,10 @@ export type SalonStockMovement = {
     note: string | null;
     created_by_id: number | null;
     created_at: string;
+    stylist_id: number | null;
+    commission_amount: string;
+    expected_quantity: string | null;
+    stylist?: SalonStylist;
     product?: SalonProduct;
     appointment?: SalonAppointment;
     created_by?: User;

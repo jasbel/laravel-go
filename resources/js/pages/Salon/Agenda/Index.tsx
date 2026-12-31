@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Form, Link, router } from '@inertiajs/react';
-import { CalendarPlus, Check, CircleSlash, MessageCircle, UserX, Wallet, X } from 'lucide-react';
+import { CalendarPlus, Check, CircleSlash, ImageIcon, MessageCircle, UserX, Wallet, X } from 'lucide-react';
+import AgendaImage from '@/components/AgendaImage';
 import ClientSearch from '@/components/ClientSearch';
 import AppLayout from '@/layouts/AppLayout';
 import {
@@ -52,6 +53,9 @@ export default function Index({
     clients,
 }: Props) {
     const [booking, setBooking] = useState(false);
+    const [picture, setPicture] = useState(
+        () => typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('image'),
+    );
 
     function goTo(nextDate: string, nextStylist = stylistId) {
         const query = new URLSearchParams({ date: nextDate });
@@ -68,17 +72,23 @@ export default function Index({
                 title="Agenda"
                 description={salonDay(date)}
                 actions={
-                    booking ? (
-                        <Button onClick={() => setBooking(false)}>
-                            <X className="size-4" aria-hidden />
-                            Cerrar
+                    <>
+                        <Button onClick={() => setPicture((current) => !current)}>
+                            <ImageIcon className="size-4" aria-hidden />
+                            Imagen
                         </Button>
-                    ) : (
-                        <Button variant="primary" onClick={() => setBooking(true)}>
-                            <CalendarPlus className="size-4" aria-hidden />
-                            Nueva cita
-                        </Button>
-                    )
+                        {booking ? (
+                            <Button onClick={() => setBooking(false)}>
+                                <X className="size-4" aria-hidden />
+                                Cerrar
+                            </Button>
+                        ) : (
+                            <Button variant="primary" onClick={() => setBooking(true)}>
+                                <CalendarPlus className="size-4" aria-hidden />
+                                Nueva cita
+                            </Button>
+                        )}
+                    </>
                 }
             />
 
@@ -103,6 +113,15 @@ export default function Index({
                     </div>
                 </div>
             </Card>
+
+            {picture && (
+                <AgendaImage
+                    date={date}
+                    title={settings.name}
+                    appointments={appointments}
+                    group={settings.whatsapp_group}
+                />
+            )}
 
             {booking && (
                 <ManualBooking
@@ -168,7 +187,10 @@ function AppointmentRow({ appointment, settings }: { appointment: SalonAppointme
                     </p>
                     <p className="mt-0.5 text-sm text-ink-soft">
                         {appointment.stylist?.name ?? 'Sin especialista'} ·{' '}
-                        {items.map((item) => item.service_name).join(', ') || 'Sin servicios'}
+                        {items
+                            .filter((item) => !item.is_assistant)
+                            .map((item) => item.service_name)
+                            .join(', ') || 'Sin servicios'}
                     </p>
                     <div className="mt-2 flex flex-wrap gap-1.5">
                         <Badge tone={statusTones[appointment.status]}>{statusLabels[appointment.status]}</Badge>
@@ -288,6 +310,7 @@ function ManualBooking({
     const [chosen, setChosen] = useState<number[]>([]);
     const [method, setMethod] = useState<SalonMethod>('qr');
     const [deposit, setDeposit] = useState('');
+    const [noDeposit, setNoDeposit] = useState(false);
     const [client, setClient] = useState({ name: '', phone: '' });
     const total = services
         .filter((service) => chosen.includes(service.id))
@@ -314,8 +337,8 @@ function ManualBooking({
     return (
         <Card title="Nueva cita a mano">
             <p className="mb-4 text-sm text-ink-soft">
-                Para la clienta que llamó por WhatsApp o que llegó al salón. Toda cita se agenda con anticipo: cóbralo
-                antes de guardar.
+                Para la clienta que llamó por WhatsApp o que llegó al salón. Cobra el anticipo antes de guardar, o marca
+                que va sin anticipo.
             </p>
 
             <Form action="/salon/appointments" method="post" onSuccess={onDone}>
@@ -395,7 +418,22 @@ function ManualBooking({
                             </Field>
                         </div>
 
-                        <fieldset className="border border-ochre/50 bg-ochre/5 p-4">
+                        <label className="flex min-h-11 items-center gap-2 text-sm font-semibold">
+                            <input
+                                type="checkbox"
+                                className="size-5"
+                                checked={noDeposit}
+                                onChange={(event) => setNoDeposit(event.target.checked)}
+                            />
+                            Sin anticipo
+                        </label>
+                        {noDeposit && <input type="hidden" name="no_deposit" value="1" />}
+
+                        <fieldset
+                            className="border border-ochre/50 bg-ochre/5 p-4"
+                            hidden={noDeposit}
+                            disabled={noDeposit}
+                        >
                             <legend className="px-1 text-sm font-semibold text-ink">
                                 Anticipo {chosen.length > 0 && `· mínimo ${money(required)}`}
                             </legend>

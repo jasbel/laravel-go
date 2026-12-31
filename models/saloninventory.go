@@ -11,13 +11,26 @@ import (
 
 // Las clases de producto del inventario. Por ahora el salón controla sus
 // tintes; los demás productos entran después con su propia categoría.
-const SalonProductDyes = "tintes"
+const (
+	SalonProductDyes    = "tintes"
+	SalonProductStyling = "peinado"
+	SalonProductOther   = "otros"
+)
 
-var SalonProductCategories = []string{SalonProductDyes}
+var SalonProductCategories = []string{SalonProductDyes, SalonProductStyling, SalonProductOther}
 
 var SalonProductCategoryLabels = map[string]string{
-	SalonProductDyes: "Tintes",
+	SalonProductDyes:    "Tintes",
+	SalonProductStyling: "Peinado",
+	SalonProductOther:   "Otros",
 }
+
+// Cómo gana quien vende un producto: un porcentaje de lo vendido o un monto por
+// envase. Vacío es que la venta no paga comisión.
+const (
+	SalonSalePercent = "percent"
+	SalonSaleAmount  = "amount"
+)
 
 // En qué se cuenta el stock: el tinte se gasta por gramo, un líquido por
 // mililitro y lo que no se fracciona por unidad.
@@ -63,8 +76,27 @@ type SalonProduct struct {
 	Stock        numeric.Decimal `json:"stock" db:",default"`
 	MinStock     numeric.Decimal `json:"min_stock" db:",default"`
 	Active       bool            `json:"active" db:",default"`
-	CreatedAt    time.Time       `json:"created_at"`
-	UpdatedAt    time.Time       `json:"updated_at"`
+	// CommissionKind y CommissionValue son lo que gana quien lo vende.
+	CommissionKind  *string         `json:"commission_kind"`
+	CommissionValue numeric.Decimal `json:"commission_value" db:",default"`
+	CreatedAt       time.Time       `json:"created_at"`
+	UpdatedAt       time.Time       `json:"updated_at"`
+}
+
+// SaleCommission es lo que gana la especialista por vender esos envases en ese
+// total.
+func (p SalonProduct) SaleCommission(packages, amount numeric.Decimal) numeric.Decimal {
+	if p.CommissionKind == nil {
+		return numeric.Decimal{}
+	}
+	switch *p.CommissionKind {
+	case SalonSalePercent:
+		return Bolivianos(amount.Mul(p.CommissionValue).Div(numeric.FromInt(100), 4))
+	case SalonSaleAmount:
+		return Bolivianos(packages.Mul(p.CommissionValue))
+	default:
+		return numeric.Decimal{}
+	}
 }
 
 // Label es como la cajera lo reconoce en el estante: «Igora Royal 7.1 Rubio ceniza».
@@ -122,9 +154,17 @@ type SalonStockMovement struct {
 	Amount      numeric.Decimal `json:"amount" db:",default"`
 	Note        *string         `json:"note"`
 	CreatedByID *int64          `json:"created_by_id"`
-	CreatedAt   time.Time       `json:"created_at"`
-	UpdatedAt   time.Time       `json:"updated_at"`
+	// StylistID es quién gastó o vendió el producto.
+	StylistID        *int64          `json:"stylist_id"`
+	CommissionAmount numeric.Decimal `json:"commission_amount" db:",default"`
+	PayoutID         *int64          `json:"payout_id"`
+	// ExpectedQuantity es lo que el servicio preveía gastar; nulo cuando el
+	// producto no estaba en la lista del servicio.
+	ExpectedQuantity *numeric.Decimal `json:"expected_quantity"`
+	CreatedAt        time.Time        `json:"created_at"`
+	UpdatedAt        time.Time        `json:"updated_at"`
 
+	Stylist     *SalonStylist     `json:"stylist,omitzero" model:"belongs_to"`
 	Product     *SalonProduct     `json:"product,omitzero" model:"belongs_to"`
 	Appointment *SalonAppointment `json:"appointment,omitzero" model:"belongs_to"`
 	Sale        *SalonSale        `json:"sale,omitzero" model:"belongs_to"`
@@ -134,6 +174,36 @@ type SalonStockMovement struct {
 // Cost es lo que le costó al salón lo que salió del estante en este movimiento.
 func (m SalonStockMovement) Cost() numeric.Decimal {
 	return Bolivianos(m.Quantity.Abs().Mul(m.UnitCost))
+}
+
+// Excess es lo gastado por encima de lo previsto, en la unidad del stock.
+func (m SalonStockMovement) Excess() numeric.Decimal {
+	if m.ExpectedQuantity == nil {
+		return numeric.Decimal{}
+	}
+	over := m.Quantity.Abs().Sub(*m.ExpectedQuantity)
+	if over.Sign() < 0 {
+		return numeric.Decimal{}
+	}
+
+	return over
+}
+
+// SalonServiceProduct es lo máximo que un servicio prevé gastar de un producto.
+type SalonServiceProduct struct {
+	ID        int64           `json:"id"`
+	ServiceID int64           `json:"service_id"`
+	ProductID int64           `json:"product_id"`
+	Quantity  numeric.Decimal `json:"quantity"`
+	CreatedAt time.Time       `json:"created_at"`
+	UpdatedAt time.Time       `json:"updated_at"`
+
+	Product *SalonProduct `json:"product,omitzero" model:"belongs_to"`
+}
+
+// SalonServiceUses son las listas de productos previstos de todos los servicios.
+func SalonServiceUses(ctx context.Context) ([]SalonServiceProduct, error) {
+	return model.Query[SalonServiceProduct]().OrderBy("id").Get(ctx)
 }
 
 // SalonSale es una venta de mostrador: productos que la clienta se lleva sin

@@ -59,6 +59,13 @@ type SalonReport struct {
 	CashOut            numeric.Decimal   `json:"cash_out"`
 	BankOut            numeric.Decimal   `json:"bank_out"`
 
+	// Anticipos devueltos en el rango (ya sumados a las salidas) y lo que el salón
+	// se quedó de citas canceladas o plantones del rango.
+	Refunds          numeric.Decimal `json:"refunds"`
+	RetainedDeposits numeric.Decimal `json:"retained_deposits"`
+	// Cobrado por cada persona, para que cada cajera cuadre lo suyo.
+	ByCashier []SalonReportLine `json:"by_cashier"`
+
 	// Comisiones devengadas del rango: lo que las especialistas ganaron, se les
 	// haya pagado o no. Es gasto del día aunque la plata salga después.
 	CommissionsGenerated numeric.Decimal   `json:"commissions_generated"`
@@ -227,6 +234,51 @@ func SalonFinanceReport(ctx context.Context, from, to string) (SalonReport, erro
 		}
 	}
 
+	refunds, err := model.Query[models.SalonRefund]().WhereBetween("refund_date", from, to).Get(ctx)
+	if err != nil {
+		return report, err
+	}
+	for _, refund := range refunds {
+		report.Refunds = report.Refunds.Add(refund.Amount)
+		if refund.Method == models.SalonCash {
+			report.CashOut = report.CashOut.Add(refund.Amount)
+		} else {
+			report.BankOut = report.BankOut.Add(refund.Amount)
+		}
+	}
+
+	dropped, err := model.Query[models.SalonAppointment]().
+		WhereIn("status", []models.SalonAppointmentStatus{models.SalonCancelled, models.SalonNoShow}).
+		WhereBetween("appointment_date", from, to).
+		Get(ctx)
+	if err != nil {
+		return report, err
+	}
+	for _, appointment := range dropped {
+		report.RetainedDeposits = report.RetainedDeposits.Add(appointment.Refundable())
+	}
+
+	sellers, err := model.Query[models.SalonStockMovement]().
+		WhereEq("kind", models.SalonStockSale).
+		WhereNotNull("stylist_id").
+		WhereBetween("movement_date", from, to).
+		With("stylist").
+		Get(ctx)
+	if err != nil {
+		return report, err
+	}
+	for _, sale := range sellers {
+		report.CommissionsGenerated = report.CommissionsGenerated.Add(sale.CommissionAmount)
+		if sale.CommissionAmount.Sign() > 0 && sale.Stylist != nil {
+			tally(commissions, sale.Stylist.Name, sale.CommissionAmount)
+		}
+	}
+
+	report.ByCashier, err = salonCollectedBy(ctx, payments, salePayments)
+	if err != nil {
+		return report, err
+	}
+
 	report.DiscountsByReason = sortedLines(discounts, nil)
 	report.ExpensesByCategory = sortedLines(expenseTotals, models.SalonExpenseLabels)
 	report.CommissionsByStylist = sortedLines(commissions, nil)
@@ -251,8 +303,57 @@ func SalonFinanceReport(ctx context.Context, from, to string) (SalonReport, erro
 	report.ProductSales = models.Bolivianos(report.ProductSales)
 	report.SoldCost = models.Bolivianos(report.SoldCost)
 	report.DyeCost = models.Bolivianos(report.DyeCost)
+	report.Refunds = models.Bolivianos(report.Refunds)
+	report.RetainedDeposits = models.Bolivianos(report.RetainedDeposits)
 
 	return report, nil
+}
+
+// salonCollectedBy reparte lo que entró según quién lo cobró. Un comprobante QR
+// cuenta para quien lo verificó.
+func salonCollectedBy(ctx context.Context, payments []models.SalonPayment, salePayments []models.SalonSalePayment) ([]SalonReportLine, error) {
+	users, err := model.Query[models.User]().WhereEq("is_admin", true).Get(ctx)
+	if err != nil {
+		return nil, err
+	}
+	names := map[int64]string{}
+	for _, user := range users {
+		names[user.ID] = user.FullName()
+	}
+	name := func(id *int64) string {
+		if id != nil && names[*id] != "" {
+			return names[*id]
+		}
+
+		return "Sin registrar"
+	}
+
+	lines := map[string]*SalonReportLine{}
+	for _, payment := range payments {
+		by := payment.CreatedByID
+		if by == nil {
+			by = payment.ReviewedByID
+		}
+		tally(lines, name(by), payment.Amount)
+	}
+
+	ids := make([]int64, len(salePayments))
+	for i, payment := range salePayments {
+		ids[i] = payment.SaleID
+	}
+	sales, err := model.Query[models.SalonSale]().WhereIn("id", ids).Get(ctx)
+	if err != nil {
+		return nil, err
+	}
+	sellers := map[int64]*int64{}
+	for _, sale := range sales {
+		sellers[sale.ID] = sale.CreatedByID
+	}
+	for _, payment := range salePayments {
+		tally(lines, name(sellers[payment.SaleID]), payment.Amount)
+	}
+
+	return sortedLines(lines, nil), nil
 }
 
 // ForCashier deja del balance lo que la cajera necesita para arquear: lo que

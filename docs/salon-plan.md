@@ -428,3 +428,35 @@ No implementar en el MVP salvo solicitud explícita, pero el esquema ya queda pr
 - Venta de productos de reventa en el mismo ticket e inventario de insumos.
 - Cupones con código para TikTok (`TIKTOK15`) y tarjeta de fidelidad (sellos por visitas).
 - Reporte de ROI cruzando egresos `category = publicidad` vs ventas atribuidas por `source`/`campaign`.
+
+---
+
+## 10. Etapa 2 — Equipo, paquetes, alquiler y avisos
+
+Cuatro bloques, entregados y probados por separado. Sin cuentas para las especialistas en esta etapa.
+
+### 10.1 Caja diaria (hecho el 2026-12-31)
+
+- **Asistente:** el precio se divide (300 = 200 principal + 100 asistente) y cada una gana su % sobre su parte. Es otra fila de `salon_appointment_items` con el mismo `line_group`, `is_assistant`, duración e insumo en cero. No bloquea su horario en la agenda.
+- **Comisión:** porcentaje o monto fijo en Bs. El % del servicio vale para la principal; la asistente usa el de su ficha.
+- **Modelo:** paga 0 y la especialista gana el monto de Ajustes (Bs 40), editable en la línea.
+- **Productos:** cada servicio prevé sus productos; la caja llega llena. Lo gastado de más no se cobra: queda lo previsto, lo real y qué especialista lo gastó (Inventario → «Quién gastó qué»).
+- **Venta de producto:** comisión en % o Bs por unidad, según el producto.
+- **Agenda:** «Sin anticipo» solo desde el panel; reagendar conserva el anticipo.
+- **Reembolsos:** todo o parte, con motivo y quién lo hizo (`salon_refunds`); salen de la caja del día.
+- **Quién cobró:** `salon_payments.created_by_id` y total por persona en el balance.
+- **Pago semanal:** ganado en la semana + pendiente anterior − adelantos. El día de inicio se elige en Ajustes.
+- **Duración:** se escribe en horas:minutos (0:90 → 1:30); la base sigue en minutos.
+- **Imagen de la agenda:** se dibuja en el navegador; copiar, y abrir el grupo de WhatsApp para pegarla.
+
+### 10.2 Paquetes (pendiente)
+
+Precio base (novia) + precio por acompañante, con extras, varias fechas y pagos libres. Comisión proporcional al precio normal, o monto fijo por especialista que propone el catálogo y cada reserva puede cambiar.
+
+### 10.3 Alquiler (pendiente)
+
+Vestidos, accesorios y categorías futuras, siempre fuera del paquete y sin comisión. La garantía es dinero aparte: se devuelve entera o menos daño o atraso, y solo lo retenido es ingreso.
+
+### 10.4 Avisos (pendiente)
+
+Lista en el panel y botón que abre WhatsApp con el texto escrito.

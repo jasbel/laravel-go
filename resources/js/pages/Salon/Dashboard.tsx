@@ -1,9 +1,9 @@
 import { usePage } from '@inertiajs/react';
-import { CalendarDays, Receipt, Scissors, Wallet } from 'lucide-react';
+import { CalendarDays, ImageIcon, Receipt, Scissors, Wallet } from 'lucide-react';
 import AppLayout from '@/layouts/AppLayout';
 import { Badge, Button, Card, EmptyState, PageHeader, Stat } from '@/components/ui';
 import { money } from '@/lib/format';
-import { clock, productLabel, salonDay, statusLabels, statusTones, stockLabel } from '@/lib/salon';
+import { addDays, clock, productLabel, salonDay, statusLabels, statusTones, stockLabel } from '@/lib/salon';
 import type { SalonAppointment, SalonPayment, SalonProduct, SalonReport, SalonSettings, SalonStylist } from '@/types';
 
 type Props = {
@@ -30,6 +30,10 @@ export default function Dashboard({ today, settings, appointments, reviews, styl
                         <Button href="/salon/agenda" variant="primary">
                             <CalendarDays className="size-4" aria-hidden />
                             Agenda
+                        </Button>
+                        <Button href={`/salon/agenda?date=${addDays(today, 1)}&image=1`}>
+                            <ImageIcon className="size-4" aria-hidden />
+                            Imagen de mañana
                         </Button>
                         <Button href="/salon/expenses">
                             <Receipt className="size-4" aria-hidden />
