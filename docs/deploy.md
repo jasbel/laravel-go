@@ -226,10 +226,20 @@ sudo mv /etc/caddy/Caddyfile.hilo /etc/caddy/Caddyfile
 sudo systemctl reload caddy
 ```
 
-En un servidor ya armado `provision.sh` no vuelve a copiarlo: un nombre nuevo,
-como `mariel.asbel.dev`, se suma a mano copiando su bloque de
-`deploy/Caddyfile` al final de `/etc/caddy/Caddyfile`, y después
-`sudo caddy validate --config /etc/caddy/Caddyfile && sudo systemctl reload caddy`.
+En un servidor ya armado `provision.sh` no vuelve a copiarlo, y `npm run deploy`
+tampoco lo toca. Cualquier cambio a `deploy/Caddyfile` (un nombre nuevo como
+`mariel.asbel.dev`, el filtro de un log) se sube con:
+
+```sh
+npm run deploy:caddy
+```
+
+Compara el archivo del repo con `/etc/caddy/Caddyfile` y muestra la diferencia
+(las líneas con «-» están solo en el servidor y se pierden), pregunta, lo valida
+con `caddy validate` en el servidor antes de instalarlo, guarda el anterior en
+`/etc/caddy/Caddyfile.anterior` y recarga Caddy. Si no es válido, el servidor
+sigue con el que tenía. Para volver atrás:
+`sudo cp /etc/caddy/Caddyfile.anterior /etc/caddy/Caddyfile && sudo systemctl reload caddy`.
 
 ### 3. `/etc/default/litestream`
 
@@ -389,8 +399,8 @@ seguridad si un aviso se pierde, no el camino principal: si el webhook no está
 bien configurado los pagos igual se confirman, pero con minutos de retraso.
 
 El secreto viaja en esa URL, así que `deploy/Caddyfile` lo tapa en
-`/var/log/caddy/api.log`. En un servidor ya armado ese bloque `log` se copia a
-mano a `/etc/caddy/Caddyfile`, y los logs viejos todavía lo tienen escrito.
+`/var/log/caddy/api.log`. En un servidor ya armado ese bloque llega con
+`npm run deploy:caddy`, y los logs viejos todavía tienen el secreto escrito.
 
 ## El correo
 

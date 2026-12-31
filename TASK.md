@@ -1,2 +1,59 @@
-Mi primera etapa esta perfecto, ahora necesito agregar otra etapa. 
-se trata del inventariado, entonces necesito poder realizar una manera rapida de subir imagenes de los productos y los administradores de mi negocio puedan subir sin problemas los productos, entonces necesito poder realizar la manera de subir cada productos de manera rapida, entonces necesitamos un plan , mi idea es como se tiene celulares una vez ingresada como administrador, la authenticacion tiene 5dias de vencimiento con posibilidad de refresh token. saca su celular tiene un UX para agregar un producto en primera plana, al pulsar add producto, se abre la interfaz de add product, ahi inicialmente ux para sacar foto (creo que deberia de permiso de sacar foto desde el smarthphone una sola vez). Luego debe darme la posibilidade subir de diferentes perfiles (opcional). nombre y descripcion debemos de tener tambien una manera rapida de hacerlo, por tanto sugiero un seria de nombres predififinos para ayudar con las siguientes camisas, en la descripcion deberia de permitir la edicion por voz. BUeno antes de continuar necesito que aportes como realizarlo mas rapido ?
+para salon de belleza
+---
+
+porcentaje variados.
+boda, novia mas acompaniantes. 
+agregar paquetes.
+ 
+suelen varias los pagos.
+
+peude que se agregue mas servicios.
+
+porcentaje por cada venta.
+
+---
+
+variacion de precio por producto.
+
+porcentaje y precio
+
+ejemplo de dona, se gana x cantidad y siempre se le cobra a la cliente.
+
+servicio puede variar por cliente
+
+---
+
+anticipo, opcional , agregar un boton 
+
+---
+agendar posibilidad de reagendar
+
+---
+servicion agregar por horas
+
+---
+otro: servicio
+garantias y dinero
+alquiler: 
+
+---
+asistente en color, se le da el porcentaje que corresponde
+---
+ agregar en el servicio , posibilidad de tener asistentes, cada uno con su porcentaje
+---
+notificaciones
+
+---
+paquetes, ver en agenda como un vista para saber que se hace hoy
+---
+agrega pestania de solo paquetes
+---
+agregar imagen
+---
+cajera quien lo registro debe estar
+---
+modelos pagan sero pero a especializaste se le paga aprox 40bs por servicio
+---
+hacer un sitio web con los productos servicios y promociones con el subdominio marielbeautyhousemakeup.asbel.dev
+---
+a las especialistas se les paga semanalmente.
