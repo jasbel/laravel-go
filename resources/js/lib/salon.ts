@@ -1,4 +1,13 @@
-import type { SalonAppointmentStatus, SalonMethod, SalonProduct, SalonSource, SalonStockKind } from '@/types';
+import { usePage } from '@inertiajs/react';
+import type {
+    SalonAppointmentStatus,
+    SalonMethod,
+    SalonProduct,
+    SalonService,
+    SalonSource,
+    SalonStockKind,
+    SalonStylist,
+} from '@/types';
 import type { Tone } from '@/lib/format';
 
 /** La hora del salón, la misma que el servidor fija en `models.SalonDate`. */
@@ -173,4 +182,51 @@ export function fold(text: string): string {
         .normalize('NFD')
         .replace(/[\u0300-\u036f]/g, '')
         .toLowerCase();
+}
+
+/** Lo acordado con la especialista por un servicio, si está en su lista. */
+export function serviceTerms(stylist: SalonStylist | undefined, serviceId: number) {
+    return stylist?.services?.find((terms) => terms.service_id === serviceId);
+}
+
+/** Sin lista cargada hace todo. */
+export function doesService(stylist: SalonStylist, serviceId: number): boolean {
+    return !stylist.services?.length || serviceTerms(stylist, serviceId) !== undefined;
+}
+
+/**
+ * Cómo gana por un servicio sin contar lo escrito en la caja, en el orden del
+ * servidor: lo acordado con ella, lo del servicio y su ficha.
+ */
+export function principalTerms(
+    stylist: SalonStylist | undefined,
+    service: SalonService | undefined,
+): { fixed: string | null; rate: string } {
+    const terms = serviceTerms(stylist, service?.id ?? 0);
+    if (terms?.commission_amount != null) {
+        return { fixed: terms.commission_amount, rate: '0' };
+    }
+    if (terms?.commission_rate != null) {
+        return { fixed: null, rate: terms.commission_rate };
+    }
+    if (service?.default_commission_amount != null) {
+        return { fixed: service.default_commission_amount, rate: '0' };
+    }
+
+    return { fixed: null, rate: service?.default_commission_rate ?? stylist?.commission_rate ?? '0' };
+}
+
+/** Cómo gana quien asiste: lo acordado con ella por el servicio o su ficha. */
+export function assistantTerms(stylist: SalonStylist | undefined, serviceId: number) {
+    const terms = serviceTerms(stylist, serviceId);
+    if (terms?.commission_amount != null) {
+        return { fixed: terms.commission_amount, rate: '0' };
+    }
+
+    return { fixed: null, rate: terms?.commission_rate ?? stylist?.commission_rate ?? '0' };
+}
+
+/** Las comisiones son de la administradora: la cajera ni las recibe. */
+export function useSeesCommissions(): boolean {
+    return usePage().props.auth.user?.admin_scope !== 'salon_cashier';
 }

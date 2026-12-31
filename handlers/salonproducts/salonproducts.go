@@ -17,6 +17,7 @@ import (
 	"go.laravel.com/web"
 
 	"app/actions"
+	"app/backoffice"
 	"app/models"
 	"app/rules"
 	"app/services"
@@ -83,7 +84,7 @@ func Index(r *web.Request) *web.Response {
 		props["usage"], props["from"], props["to"] = usage, from, to
 	}
 
-	return inertia.Render("Salon/Products/Index", props)
+	return inertia.Render("Salon/Products/Index", backoffice.SalonProps(r, props))
 }
 
 func Show(r *web.Request) *web.Response {
@@ -116,14 +117,14 @@ func Show(r *web.Request) *web.Response {
 		photo = &url
 	}
 
-	return inertia.Render("Salon/Products/Show", inertia.Props{
+	return inertia.Render("Salon/Products/Show", backoffice.SalonProps(r, inertia.Props{
 		"photo":     photo,
 		"product":   product,
 		"movements": movements,
 		"methods":   models.SalonOutflowMethods,
 		"kinds":     models.SalonStockKindLabels,
 		"cashier":   cashier,
-	})
+	}))
 }
 
 type ProductForm struct {

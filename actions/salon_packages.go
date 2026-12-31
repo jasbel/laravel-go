@@ -382,6 +382,10 @@ func ScheduleSalonPackageSession(ctx context.Context, booking *models.SalonPacka
 				return err
 			}
 
+			if err := checkSalonSkills(ctx, "stylist_id", stylist.ID, []int64{service.ID}); err != nil {
+				return err
+			}
+
 			var override *numeric.Decimal
 			if amount, ok := session.Commissions[line.ID]; ok {
 				if amount.Sign() < 0 || amount.Cmp(line.Price) > 0 {
@@ -485,14 +489,26 @@ func salonSessionCommission(ctx context.Context, packageID *int64, service model
 			return numeric.Decimal{}, nil, err
 		}
 	}
-	// Un servicio que paga monto fijo paga, en paquete, la misma proporción.
-	if service.DefaultCommissionAmount != nil && service.Price.Sign() > 0 {
-		amount := models.Bolivianos(service.DefaultCommissionAmount.Mul(share).Div(service.Price, 4))
+	terms, err := model.Query[models.SalonStylistService]().
+		WhereEq("stylist_id", stylist.ID).
+		WhereEq("service_id", service.ID).
+		First(ctx)
+	if err != nil && !db.IsNotFound(err) {
+		return numeric.Decimal{}, nil, err
+	}
+	// Lo acordado con ella manda sobre lo que paga el servicio.
+	rate, fixed := terms.CommissionRate, terms.CommissionAmount
+	if rate == nil && fixed == nil {
+		rate, fixed = service.DefaultCommissionRate, service.DefaultCommissionAmount
+	}
+	// Un monto fijo paga, en paquete, la misma proporción que la parte del precio.
+	if fixed != nil && service.Price.Sign() > 0 {
+		amount := models.Bolivianos(fixed.Mul(share).Div(service.Price, 4))
 
 		return numeric.Decimal{}, &amount, nil
 	}
-	if service.DefaultCommissionRate != nil {
-		return *service.DefaultCommissionRate, nil, nil
+	if rate != nil {
+		return *rate, nil, nil
 	}
 
 	return stylist.CommissionRate, nil, nil

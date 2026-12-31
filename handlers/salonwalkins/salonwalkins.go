@@ -12,6 +12,7 @@ import (
 	"go.laravel.com/web"
 
 	"app/actions"
+	"app/backoffice"
 	"app/handlers/saloncheckouts"
 	"app/models"
 	"app/rules"
@@ -113,7 +114,7 @@ func Index(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	stylists, err := model.Query[models.SalonStylist]().WhereEq("active", true).OrderBy("name").Get(r)
+	stylists, err := model.Query[models.SalonStylist]().WhereEq("active", true).With("services").OrderBy("name").Get(r)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -138,7 +139,7 @@ func Index(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	return inertia.Render("Salon/WalkIns/Index", inertia.Props{
+	return inertia.Render("Salon/WalkIns/Index", backoffice.SalonProps(r, inertia.Props{
 		"serviceUses":     serviceUses,
 		"modelCommission": settings.ModelCommission,
 		"today":           today,
@@ -152,7 +153,7 @@ func Index(r *web.Request) *web.Response {
 		"sources":         models.SalonSources,
 		"discountReasons": models.SalonDiscountReasons,
 		"methods":         models.SalonPaymentMethods,
-	})
+	}))
 }
 
 type WalkInForm struct {
@@ -215,7 +216,7 @@ func Store(r *web.Request) *web.Response {
 		Name:           form.Name,
 		Phone:          form.Phone,
 		Source:         form.Source,
-		Items:          saloncheckouts.Items(form.Items),
+		Items:          saloncheckouts.ItemsFor(r, form.Items),
 		Payments:       payments,
 		Discount:       form.Discount,
 		DiscountReason: form.DiscountReason,

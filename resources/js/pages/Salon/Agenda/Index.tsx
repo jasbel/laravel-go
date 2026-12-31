@@ -17,7 +17,17 @@ import {
     useConfirm,
 } from '@/components/ui';
 import { money, whatsapp } from '@/lib/format';
-import { addDays, clock, duration, methodLabels, salonDay, sourceLabels, statusLabels, statusTones } from '@/lib/salon';
+import {
+    addDays,
+    clock,
+    doesService,
+    duration,
+    methodLabels,
+    salonDay,
+    sourceLabels,
+    statusLabels,
+    statusTones,
+} from '@/lib/salon';
 import type {
     SalonAppointment,
     SalonClient,
@@ -437,11 +447,13 @@ function ManualBooking({
                             <Field label="Especialista" error={errors.stylist_id}>
                                 <Select name="stylist_id" defaultValue="0">
                                     <option value="0">Cualquiera (la que esté libre)</option>
-                                    {stylists.map((stylist) => (
-                                        <option key={stylist.id} value={stylist.id}>
-                                            {stylist.name}
-                                        </option>
-                                    ))}
+                                    {stylists
+                                        .filter((stylist) => chosen.every((id) => doesService(stylist, id)))
+                                        .map((stylist) => (
+                                            <option key={stylist.id} value={stylist.id}>
+                                                {stylist.name}
+                                            </option>
+                                        ))}
                                 </Select>
                             </Field>
                             <Field label="¿Cómo llegó?" error={errors.source}>

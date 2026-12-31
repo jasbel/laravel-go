@@ -9,6 +9,7 @@ import (
 	"go.laravel.com/web"
 
 	"app/actions"
+	"app/backoffice"
 	"app/models"
 	"app/rules"
 )
@@ -33,10 +34,10 @@ func Index(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	return inertia.Render("Salon/Notices/Index", inertia.Props{
+	return inertia.Render("Salon/Notices/Index", backoffice.SalonProps(r, inertia.Props{
 		"notices": notices,
 		"salon":   settings.Name,
-	})
+	}))
 }
 
 func Store(r *web.Request) *web.Response {

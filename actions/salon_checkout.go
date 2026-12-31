@@ -25,7 +25,8 @@ type SalonCheckoutItem struct {
 	StylistID int64
 	// Price vacío se queda con el precio de lista del servicio.
 	Price *numeric.Decimal
-	// CommissionRate vacío usa el del servicio, y si no tiene, el de la especialista.
+	// CommissionRate vacío usa lo acordado con la especialista por el servicio,
+	// después lo del servicio y al final su ficha.
 	CommissionRate *numeric.Decimal
 	// CommissionAmount paga bolivianos fijos en vez de porcentaje; en una modelo
 	// vacío es el monto de los ajustes.
@@ -40,6 +41,8 @@ type SalonAssistant struct {
 	StylistID      int64
 	Amount         numeric.Decimal
 	CommissionRate *numeric.Decimal
+	// CommissionAmount paga bolivianos fijos en vez de porcentaje.
+	CommissionAmount *numeric.Decimal
 }
 
 // SalonCheckoutPayment es una forma en que la clienta cubrió su cuenta. Son
@@ -99,6 +102,10 @@ func CheckoutSalonAppointment(ctx context.Context, appointment *models.SalonAppo
 
 	settings, err := models.LoadSalonSettings(ctx)
 	if err != nil {
+		return err
+	}
+
+	if err := checkSalonLineSkills(ctx, appointment.ID, checkout.Items); err != nil {
 		return err
 	}
 
@@ -244,13 +251,9 @@ func salonCheckoutLines(ctx context.Context, appointmentID int64, chosen []Salon
 		byID[service.ID] = service
 	}
 
-	stylists, err := model.Query[models.SalonStylist]().Get(ctx)
+	stylists, err := salonStylistsByID(ctx)
 	if err != nil {
 		return nil, numeric.Decimal{}, err
-	}
-	rates := map[int64]numeric.Decimal{}
-	for _, stylist := range stylists {
-		rates[stylist.ID] = stylist.CommissionRate
 	}
 
 	items := make([]models.SalonAppointmentItem, 0, len(chosen))
@@ -261,7 +264,7 @@ func salonCheckoutLines(ctx context.Context, appointmentID int64, chosen []Salon
 		if !ok {
 			return nil, numeric.Decimal{}, rules.Fail("items", "Uno de los servicios de la atención ya no existe.")
 		}
-		rate, working := rates[line.StylistID]
+		stylist, working := stylists[line.StylistID]
 		if !working {
 			return nil, numeric.Decimal{}, rules.Fail("items", "Una de las especialistas de la atención ya no existe.")
 		}
@@ -274,9 +277,11 @@ func salonCheckoutLines(ctx context.Context, appointmentID int64, chosen []Salon
 			}
 		}
 
-		// Manda lo que se escribió en la caja, luego lo que paga el servicio y al
-		// final lo que cobra la especialista.
-		commission := rate
+		// Manda lo que se escribió en la caja, luego lo acordado con la
+		// especialista por este servicio, luego lo que paga el servicio y al final
+		// su ficha.
+		terms, _ := stylist.ServiceTerms(service.ID)
+		commission := stylist.CommissionRate
 		var fixed *numeric.Decimal
 		switch {
 		case line.IsModel:
@@ -289,6 +294,10 @@ func salonCheckoutLines(ctx context.Context, appointmentID int64, chosen []Salon
 			fixed, commission = line.CommissionAmount, numeric.Decimal{}
 		case line.CommissionRate != nil:
 			commission = *line.CommissionRate
+		case terms.CommissionAmount != nil:
+			fixed, commission = terms.CommissionAmount, numeric.Decimal{}
+		case terms.CommissionRate != nil:
+			commission = *terms.CommissionRate
 		case service.DefaultCommissionAmount != nil:
 			fixed, commission = service.DefaultCommissionAmount, numeric.Decimal{}
 		case service.DefaultCommissionRate != nil:
@@ -304,7 +313,7 @@ func salonCheckoutLines(ctx context.Context, appointmentID int64, chosen []Salon
 			return nil, numeric.Decimal{}, rules.Fail("items", "Una atención a modelo no se reparte con asistentes.")
 		}
 
-		assistants, shared, err := salonAssistantLines(line, rates)
+		assistants, shared, err := salonAssistantLines(line, stylists)
 		if err != nil {
 			return nil, numeric.Decimal{}, err
 		}
@@ -342,11 +351,11 @@ func salonCheckoutLines(ctx context.Context, appointmentID int64, chosen []Salon
 
 // salonAssistantLines arma las líneas de las asistentes de un servicio y suma la
 // parte del precio que se llevan. No ocupan agenda ni cargan insumo.
-func salonAssistantLines(line SalonCheckoutItem, rates map[int64]numeric.Decimal) ([]models.SalonAppointmentItem, numeric.Decimal, error) {
+func salonAssistantLines(line SalonCheckoutItem, stylists map[int64]models.SalonStylist) ([]models.SalonAppointmentItem, numeric.Decimal, error) {
 	lines := make([]models.SalonAppointmentItem, 0, len(line.Assistants))
 	shared := numeric.Decimal{}
 	for _, assistant := range line.Assistants {
-		rate, working := rates[assistant.StylistID]
+		stylist, working := stylists[assistant.StylistID]
 		if !working {
 			return nil, shared, rules.Fail("items", "Elige quién asistió en el servicio.")
 		}
@@ -357,19 +366,34 @@ func salonAssistantLines(line SalonCheckoutItem, rates map[int64]numeric.Decimal
 		if amount.Sign() <= 0 {
 			return nil, shared, rules.Fail("items", "Escribe qué parte del precio le toca a la asistente.")
 		}
-		if assistant.CommissionRate != nil {
+		// La asistente no necesita tener el servicio en su lista para ayudar.
+		terms, _ := stylist.ServiceTerms(line.ServiceID)
+		rate := stylist.CommissionRate
+		var fixed *numeric.Decimal
+		switch {
+		case assistant.CommissionAmount != nil:
+			fixed, rate = assistant.CommissionAmount, numeric.Decimal{}
+		case assistant.CommissionRate != nil:
 			rate = *assistant.CommissionRate
+		case terms.CommissionAmount != nil:
+			fixed, rate = terms.CommissionAmount, numeric.Decimal{}
+		case terms.CommissionRate != nil:
+			rate = *terms.CommissionRate
 		}
 		if !isSalonRate(rate) {
 			return nil, shared, rules.Fail("items", "El porcentaje de comisión debe estar entre 0 y 100.")
 		}
+		if fixed != nil && fixed.Sign() < 0 {
+			return nil, shared, rules.Fail("items", "La comisión fija no puede ser negativa.")
+		}
 
 		lines = append(lines, models.SalonAppointmentItem{
-			StylistID:      assistant.StylistID,
-			ListPrice:      amount,
-			NetPrice:       amount,
-			CommissionRate: rate,
-			IsAssistant:    true,
+			StylistID:       assistant.StylistID,
+			ListPrice:       amount,
+			NetPrice:        amount,
+			CommissionRate:  rate,
+			CommissionFixed: fixed,
+			IsAssistant:     true,
 		})
 		shared = shared.Add(amount)
 	}

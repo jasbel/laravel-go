@@ -54,7 +54,7 @@ func (f *StylistForm) apply(stylist *models.SalonStylist) {
 
 func Index(r *web.Request) *web.Response {
 	stylists, err := model.Query[models.SalonStylist]().
-		With("hours").
+		With("hours", "services").
 		OrderByDesc("active").
 		OrderBy("name").
 		Get(r)
@@ -74,7 +74,17 @@ func Index(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
+	salonServices, err := model.Query[models.SalonService]().
+		WhereEq("active", true).
+		OrderBy("sort_order").
+		OrderBy("name").
+		Get(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+
 	return inertia.Render("Salon/Stylists/Index", inertia.Props{
+		"services": salonServices,
 		"stylists": stylists,
 		"blocks":   blocks,
 		"weekdays": models.SalonWeekdayNames,

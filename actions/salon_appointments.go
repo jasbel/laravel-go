@@ -158,6 +158,10 @@ func BookSalonAppointment(ctx context.Context, booking SalonBooking) (models.Sal
 		}
 		appointment.StylistID = stylistID
 
+		if err := checkSalonSkills(ctx, "stylist_id", stylistID, booking.ServiceIDs); err != nil {
+			return err
+		}
+
 		problem, err := SalonSlotProblem(ctx, stylistID, booking.Date, appointment.StartMin, appointment.EndMin, 0)
 		if err != nil {
 			return err
@@ -487,7 +491,7 @@ func salonStylistFor(ctx context.Context, booking SalonBooking, start, end int64
 		return booking.StylistID, nil
 	}
 	if booking.Manual {
-		return salonFreeStylist(ctx, booking.Date, start, end)
+		return salonFreeStylist(ctx, booking, start, end)
 	}
 
 	available, err := SalonAvailableSlots(ctx, SalonSlotRequest{
@@ -510,8 +514,9 @@ func salonStylistFor(ctx context.Context, booking SalonBooking, start, end int64
 // salonFreeStylist elige para el mostrador a la especialista libre en ese rato:
 // entre las que pueden, la que tiene menos citas ese día. La hora la escribió la
 // cajera, así que no tiene por qué caer en el paso de la vitrina.
-func salonFreeStylist(ctx context.Context, day string, start, end int64) (int64, error) {
-	stylists, err := model.Query[models.SalonStylist]().WhereEq("active", true).OrderBy("name").Get(ctx)
+func salonFreeStylist(ctx context.Context, booking SalonBooking, start, end int64) (int64, error) {
+	day := booking.Date
+	stylists, err := model.Query[models.SalonStylist]().WhereEq("active", true).With("services").OrderBy("name").Get(ctx)
 	if err != nil {
 		return 0, err
 	}
@@ -530,6 +535,9 @@ func salonFreeStylist(ctx context.Context, day string, start, end int64) (int64,
 
 	chosen := int64(0)
 	for _, stylist := range stylists {
+		if !salonDoesAll(stylist, booking.ServiceIDs) {
+			continue
+		}
 		problem, err := SalonSlotProblem(ctx, stylist.ID, day, start, end, 0)
 		if err != nil {
 			return 0, err

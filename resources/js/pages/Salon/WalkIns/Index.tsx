@@ -8,7 +8,7 @@ import SalonLines, { linePrice, newLine, syncUses, type ServiceLine } from '@/co
 import AppLayout from '@/layouts/AppLayout';
 import { Badge, Button, Card, EmptyState, Field, Input, PageHeader, Stat } from '@/components/ui';
 import { money } from '@/lib/format';
-import { clock, methodLabels, productLabel, salonDay, sourceLabels } from '@/lib/salon';
+import { clock, doesService, methodLabels, productLabel, salonDay, sourceLabels } from '@/lib/salon';
 import type {
     SalonAppointment,
     SalonClient,
@@ -123,13 +123,14 @@ function WalkInForm({
     const serviceById = useMemo(() => new Map(services.map((service) => [service.id, service])), [services]);
 
     const categories = useMemo(() => {
+        const attending = stylists.find((stylist) => stylist.id === stylistId);
         const groups = new Map<string, SalonService[]>();
-        for (const service of services) {
+        for (const service of services.filter((option) => !attending || doesService(attending, option.id))) {
             groups.set(service.category, [...(groups.get(service.category) ?? []), service]);
         }
 
         return [...groups.entries()];
-    }, [services]);
+    }, [services, stylists, stylistId]);
 
     const subtotal = lines.reduce((sum, line) => sum + linePrice(line, serviceById.get(line.serviceId)), 0);
     // El descuento es de los servicios; los productos se cobran a su precio.

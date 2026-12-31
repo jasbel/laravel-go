@@ -53,8 +53,11 @@ func Store(r *web.Request) *web.Response {
 		return web.Invalid("start", "Escribe la hora, como 09:30.")
 	}
 	overrides := map[int64]numeric.Decimal{}
-	for _, override := range form.Commissions {
-		overrides[override.LineID] = override.Amount
+	// El monto de una sesión lo escribe solo la administradora.
+	if !models.CurrentUser(r).IsSalonCashier() {
+		for _, override := range form.Commissions {
+			overrides[override.LineID] = override.Amount
+		}
 	}
 
 	appointment, err := actions.ScheduleSalonPackageSession(r, &booking, actions.SalonPackageSession{

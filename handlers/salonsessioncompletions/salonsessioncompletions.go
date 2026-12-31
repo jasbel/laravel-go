@@ -36,10 +36,19 @@ func Store(r *web.Request) *web.Response {
 	for _, line := range form.Lines {
 		for _, assistant := range line.Assistants {
 			assistants[line.ItemID] = append(assistants[line.ItemID], actions.SalonAssistant{
-				StylistID:      assistant.StylistID,
-				Amount:         assistant.Amount,
-				CommissionRate: assistant.CommissionRate,
+				StylistID:        assistant.StylistID,
+				Amount:           assistant.Amount,
+				CommissionRate:   assistant.CommissionRate,
+				CommissionAmount: assistant.CommissionAmount,
 			})
+		}
+	}
+
+	if models.CurrentUser(r).IsSalonCashier() {
+		for _, helpers := range assistants {
+			for i := range helpers {
+				helpers[i].CommissionRate, helpers[i].CommissionAmount = nil, nil
+			}
 		}
 	}
 

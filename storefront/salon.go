@@ -64,14 +64,22 @@ type SalonStylistCard struct {
 	Name      string  `json:"name"`
 	Specialty *string `json:"specialty"`
 	Color     string  `json:"color"`
+	// ServiceIDs son los servicios que hace; vacío es que hace todos.
+	ServiceIDs []int64 `json:"service_ids"`
 }
 
 func NewSalonStylist(stylist models.SalonStylist) SalonStylistCard {
+	services := make([]int64, len(stylist.Services))
+	for i, terms := range stylist.Services {
+		services[i] = terms.ServiceID
+	}
+
 	return SalonStylistCard{
-		ID:        stylist.ID,
-		Name:      stylist.Name,
-		Specialty: stylist.Specialty,
-		Color:     stylist.Color,
+		ServiceIDs: services,
+		ID:         stylist.ID,
+		Name:       stylist.Name,
+		Specialty:  stylist.Specialty,
+		Color:      stylist.Color,
 	}
 }
 

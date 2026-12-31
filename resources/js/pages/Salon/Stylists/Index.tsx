@@ -1,22 +1,24 @@
 import { useState } from 'react';
 import { Form } from '@inertiajs/react';
-import { CalendarOff, Clock, MessageCircle, Pencil, Trash2, UserPlus, X } from 'lucide-react';
+import { CalendarOff, Clock, MessageCircle, Pencil, Scissors, Trash2, UserPlus, X } from 'lucide-react';
 import AppLayout from '@/layouts/AppLayout';
 import { Badge, Button, Card, EmptyState, Field, Input, PageHeader, Select, useConfirm } from '@/components/ui';
-import { whatsapp } from '@/lib/format';
+import { money, whatsapp } from '@/lib/format';
 import { clock, salonDay, salonToday, weekdays } from '@/lib/salon';
-import type { SalonBlock, SalonStylist, SalonStylistHours } from '@/types';
+import type { SalonBlock, SalonService, SalonStylist, SalonStylistHours, SalonStylistService } from '@/types';
 
 type Props = {
     stylists: SalonStylist[];
     blocks: SalonBlock[];
     weekdays: string[];
+    services: SalonService[];
 };
 
-export default function Index({ stylists, blocks }: Props) {
+export default function Index({ stylists, blocks, services }: Props) {
     const [editing, setEditing] = useState<SalonStylist | null>(null);
     const [creating, setCreating] = useState(false);
     const [hoursFor, setHoursFor] = useState<SalonStylist | null>(null);
+    const [servicesFor, setServicesFor] = useState<number | null>(null);
     const confirmDelete = useConfirm('¿Eliminar a esta especialista?');
     const confirmBlock = useConfirm('¿Quitar este bloqueo?');
 
@@ -82,7 +84,10 @@ export default function Index({ stylists, blocks }: Props) {
                                     </p>
                                     <p className="mt-0.5 text-sm text-ink-soft">
                                         {stylist.specialty ?? 'Sin especialidad anotada'} · Comisión{' '}
-                                        {Number(stylist.commission_rate)} %
+                                        {Number(stylist.commission_rate)} % ·{' '}
+                                        {stylist.services?.length
+                                            ? `${stylist.services.length} servicios anotados`
+                                            : 'Hace todos los servicios'}
                                     </p>
                                     <div className="mt-2 flex flex-wrap gap-1.5">
                                         {stylist.active ? (
@@ -114,6 +119,13 @@ export default function Index({ stylists, blocks }: Props) {
                                     </Button>
                                     <Button
                                         size="sm"
+                                        onClick={() => setServicesFor(servicesFor === stylist.id ? null : stylist.id)}
+                                    >
+                                        <Scissors className="size-4" aria-hidden />
+                                        Servicios
+                                    </Button>
+                                    <Button
+                                        size="sm"
                                         variant="ghost"
                                         onClick={() => {
                                             setCreating(false);
@@ -141,6 +153,14 @@ export default function Index({ stylists, blocks }: Props) {
 
                             {hoursFor?.id === stylist.id && (
                                 <HoursForm stylist={stylist} onDone={() => setHoursFor(null)} />
+                            )}
+
+                            {servicesFor === stylist.id && (
+                                <ServicesForm
+                                    stylist={stylist}
+                                    services={services}
+                                    onDone={() => setServicesFor(null)}
+                                />
                             )}
                         </Card>
                     );
@@ -312,6 +332,127 @@ function StylistForm({ stylist, onDone }: { stylist: SalonStylist | null; onDone
                 )}
             </Form>
         </Card>
+    );
+}
+
+type Pay = 'usual' | 'rate' | 'amount';
+type Choice = { on: boolean; pay: Pay; value: string };
+
+function choiceOf(terms?: SalonStylistService): Choice {
+    if (terms?.commission_amount != null) {
+        return { on: true, pay: 'amount', value: String(Number(terms.commission_amount)) };
+    }
+    if (terms?.commission_rate != null) {
+        return { on: true, pay: 'rate', value: String(Number(terms.commission_rate)) };
+    }
+
+    return { on: terms !== undefined, pay: 'usual', value: '' };
+}
+
+function ServicesForm({
+    stylist,
+    services,
+    onDone,
+}: {
+    stylist: SalonStylist;
+    services: SalonService[];
+    onDone: () => void;
+}) {
+    const [choices, setChoices] = useState<Record<number, Choice>>(() =>
+        Object.fromEntries(
+            services.map((service) => [
+                service.id,
+                choiceOf(stylist.services?.find((terms) => terms.service_id === service.id)),
+            ]),
+        ),
+    );
+    const chosen = services.filter((service) => choices[service.id].on);
+
+    function update(id: number, patch: Partial<Choice>) {
+        setChoices((current) => ({ ...current, [id]: { ...current[id], ...patch } }));
+    }
+
+    return (
+        <div className="mt-5 border-t border-ink/15 pt-5">
+            <p className="font-display text-base font-semibold">Qué hace {stylist.name} y cuánto gana</p>
+            <p className="mt-1 mb-3 text-sm text-ink-soft">
+                Marca solo lo que sabe hacer. Sin ninguno marcado, hace todos. «Lo habitual» es lo que diga el servicio
+                o, si no dice nada, su {Number(stylist.commission_rate)} %.
+            </p>
+            <Form
+                action={`/salon/stylists/${stylist.id}/services`}
+                method="patch"
+                onSuccess={onDone}
+                options={{ preserveScroll: true }}
+            >
+                {({ errors, processing }) => (
+                    <div className="space-y-3">
+                        {services.map((service) => {
+                            const choice = choices[service.id];
+                            const name = `services[${chosen.indexOf(service)}]`;
+
+                            return (
+                                <div
+                                    key={service.id}
+                                    className="grid grid-cols-2 items-center gap-2 border-b border-ink/10 pb-3 sm:grid-cols-[1fr_11rem_7rem]"
+                                >
+                                    <label className="col-span-2 flex min-h-11 items-center gap-3 text-sm font-semibold sm:col-span-1">
+                                        <input
+                                            type="checkbox"
+                                            checked={choice.on}
+                                            onChange={(event) => update(service.id, { on: event.target.checked })}
+                                            className="size-5 accent-thread"
+                                        />
+                                        <span>
+                                            {service.name}
+                                            <span className="ml-2 font-normal text-ink-soft">
+                                                {money(service.price)}
+                                            </span>
+                                        </span>
+                                    </label>
+                                    {choice.on && (
+                                        <>
+                                            <input type="hidden" name={`${name}[service_id]`} value={service.id} />
+                                            <Select
+                                                aria-label={`Cómo gana por ${service.name}`}
+                                                value={choice.pay}
+                                                onChange={(event) =>
+                                                    update(service.id, { pay: event.target.value as Pay, value: '' })
+                                                }
+                                            >
+                                                <option value="usual">Lo habitual</option>
+                                                <option value="rate">Porcentaje (%)</option>
+                                                <option value="amount">Monto fijo (Bs)</option>
+                                            </Select>
+                                            {choice.pay !== 'usual' && (
+                                                <Input
+                                                    aria-label={`Cuánto gana por ${service.name}`}
+                                                    type="number"
+                                                    inputMode="decimal"
+                                                    min="0"
+                                                    max={choice.pay === 'rate' ? '100' : service.price}
+                                                    step="0.01"
+                                                    required
+                                                    name={`${name}[commission_${choice.pay}]`}
+                                                    value={choice.value}
+                                                    onChange={(event) =>
+                                                        update(service.id, { value: event.target.value })
+                                                    }
+                                                />
+                                            )}
+                                        </>
+                                    )}
+                                </div>
+                            );
+                        })}
+                        {errors.services && <p className="text-xs font-semibold text-thread-dark">{errors.services}</p>}
+                        <Button type="submit" variant="primary" disabled={processing}>
+                            {processing ? 'Guardando…' : 'Guardar servicios'}
+                        </Button>
+                    </div>
+                )}
+            </Form>
+        </div>
     );
 }
 

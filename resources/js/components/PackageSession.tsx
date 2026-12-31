@@ -2,9 +2,10 @@ import { Form, Link, usePage } from '@inertiajs/react';
 import { Check, Trash2, UserPlus } from 'lucide-react';
 import { useState } from 'react';
 import ProductUses, { type ProductUse } from '@/components/ProductUses';
-import { newLine, recipeUses, type AssistantLine } from '@/components/SalonLines';
+import { AssistantPay, newLine, recipeUses, type AssistantLine } from '@/components/SalonLines';
 import { Button, Card, Field, Input, Select, useConfirm } from '@/components/ui';
 import { money } from '@/lib/format';
+import { assistantTerms } from '@/lib/salon';
 import type {
     SalonAppointment,
     SalonPackageBooking,
@@ -72,7 +73,9 @@ export default function PackageSession({
                             <span className="block text-ink-soft">
                                 {item.stylist?.name}
                                 {item.is_assistant && ' · asistente'}
-                                {appointment.status === 'completed' && ` · gana ${money(item.commission_amount)}`}
+                                {owner &&
+                                    appointment.status === 'completed' &&
+                                    ` · gana ${money(item.commission_amount)}`}
                             </span>
                         </span>
                         <span className="tabular-nums">{money(item.list_price)}</span>
@@ -135,24 +138,15 @@ export default function PackageSession({
                                                         required
                                                     />
                                                 </Field>
-                                                <Field label="Su %">
-                                                    <Input
-                                                        name={assistant.rate ? `${prefix}[commission_rate]` : undefined}
-                                                        type="number"
-                                                        inputMode="decimal"
-                                                        min="0"
-                                                        max="100"
-                                                        step="0.01"
-                                                        value={assistant.rate}
-                                                        onChange={(event) =>
-                                                            update(item.id, position, { rate: event.target.value })
-                                                        }
-                                                        placeholder={
-                                                            stylists.find((s) => s.id === assistant.stylistId)
-                                                                ?.commission_rate
-                                                        }
-                                                    />
-                                                </Field>
+                                                <AssistantPay
+                                                    assistant={assistant}
+                                                    usual={assistantTerms(
+                                                        stylists.find((s) => s.id === assistant.stylistId),
+                                                        item.service_id ?? 0,
+                                                    )}
+                                                    name={prefix}
+                                                    onChange={(patch) => update(item.id, position, patch)}
+                                                />
                                                 <Button
                                                     variant="ghost"
                                                     size="sm"

@@ -9,6 +9,7 @@ import (
 	"go.laravel.com/web"
 
 	"app/actions"
+	"app/backoffice"
 	"app/models"
 	"app/rules"
 )
@@ -112,19 +113,20 @@ func Show(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	stylists, err := model.Query[models.SalonStylist]().WhereEq("active", true).OrderBy("name").Get(r)
+	stylists, err := model.Query[models.SalonStylist]().WhereEq("active", true).With("services").OrderBy("name").Get(r)
 	if err != nil {
 		return web.Fail(err)
 	}
 	proposed := []models.SalonPackageCommission{}
-	if booking.PackageID != nil {
+	// Los montos propuestos son de la administradora.
+	if booking.PackageID != nil && !models.CurrentUser(r).IsSalonCashier() {
 		proposed, err = model.Query[models.SalonPackageCommission]().WhereEq("package_id", *booking.PackageID).Get(r)
 		if err != nil {
 			return web.Fail(err)
 		}
 	}
 
-	return inertia.Render("Salon/Packages/Show", inertia.Props{
+	return inertia.Render("Salon/Packages/Show", backoffice.SalonProps(r, inertia.Props{
 		"booking":       listed(booking),
 		"services":      catalog,
 		"stylists":      stylists,
@@ -132,5 +134,5 @@ func Show(r *web.Request) *web.Response {
 		"methods":       models.SalonPaymentMethods,
 		"refundMethods": models.SalonOutflowMethods,
 		"today":         models.SalonToday(r),
-	})
+	}))
 }

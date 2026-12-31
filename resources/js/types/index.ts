@@ -375,6 +375,16 @@ export type SalonStylist = {
     created_at: string;
     updated_at: string;
     hours?: SalonStylistHours[];
+    /** Lo que hace; sin lista hace todo. */
+    services?: SalonStylistService[];
+};
+
+export type SalonStylistService = {
+    id: number;
+    stylist_id: number;
+    service_id: number;
+    commission_rate: string | null;
+    commission_amount: string | null;
 };
 
 /** Un rato en que no se atiende. Sin especialista cierra todo el salón. */

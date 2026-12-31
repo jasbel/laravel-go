@@ -48,15 +48,14 @@ func TestSalonAssistantTakesPartOfThePriceAtHerOwnRate(t *testing.T) {
 	lia := salonStylist(client, "Lía", 9*60, 18*60)
 
 	client.ActingAs(&cashier).Post("/salon/walkins", url.Values{
-		"name":                                     {"Ana"},
-		"source":                                   {models.SalonSourceWalkIn},
-		"items[0][service_id]":                     {fmt.Sprint(color.ID)},
-		"items[0][stylist_id]":                     {fmt.Sprint(rosa.ID)},
-		"items[0][assistants][0][stylist_id]":      {fmt.Sprint(lia.ID)},
-		"items[0][assistants][0][amount]":          {"100"},
-		"items[0][assistants][0][commission_rate]": {"30"},
-		"payments[0][method]":                      {models.SalonCash},
-		"payments[0][amount]":                      {"300"},
+		"name":                                {"Ana"},
+		"source":                              {models.SalonSourceWalkIn},
+		"items[0][service_id]":                {fmt.Sprint(color.ID)},
+		"items[0][stylist_id]":                {fmt.Sprint(rosa.ID)},
+		"items[0][assistants][0][stylist_id]": {fmt.Sprint(lia.ID)},
+		"items[0][assistants][0][amount]":     {"100"},
+		"payments[0][method]":                 {models.SalonCash},
+		"payments[0][amount]":                 {"300"},
 	}).AssertRedirect("/salon/walkins")
 
 	appointment, err := model.Query[models.SalonAppointment]().With("items", "payments").First(client.Context())
@@ -69,7 +68,7 @@ func TestSalonAssistantTakesPartOfThePriceAtHerOwnRate(t *testing.T) {
 	principal, assistant := appointment.Items[0], appointment.Items[1]
 	salonAmount(t, "parte de la principal", principal.NetPrice, "200")
 	salonAmount(t, "comisión de la principal", principal.CommissionAmount, "80")
-	salonAmount(t, "comisión de la asistente", assistant.CommissionAmount, "30")
+	salonAmount(t, "comisión de la asistente", assistant.CommissionAmount, "40")
 	salonAmount(t, "total", appointment.Total, "300")
 	if !assistant.IsAssistant || assistant.DurationMinutes != 0 || assistant.LineGroup != principal.LineGroup {
 		t.Fatalf("la línea de la asistente quedó mal: %+v", assistant)

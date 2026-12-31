@@ -90,6 +90,9 @@ export default function SalonBooking({ config }: { config: SalonConfig }) {
     const services = config.services.filter((service) => chosen.includes(service.id));
     const minutes = services.reduce((sum, service) => sum + service.duration_minutes, 0);
     const total = services.reduce((sum, service) => sum + Number(service.price), 0);
+    const able = config.stylists.filter(
+        (stylist) => !stylist.service_ids?.length || chosen.every((id) => stylist.service_ids?.includes(id)),
+    );
     // Toda reserva pide anticipo: la seña de cada servicio, nunca menos que el
     // mínimo del salón y nunca más que la cuenta. Es la misma regla del servidor.
     const deposit = Math.min(
@@ -122,6 +125,8 @@ export default function SalonBooking({ config }: { config: SalonConfig }) {
     }, [step, date, stylistId, chosen]);
 
     function toggle(id: number) {
+        // La elegida puede no hacer lo que se suma: se vuelve a «cualquiera».
+        setStylistId(0);
         setChosen((current) => (current.includes(id) ? current.filter((value) => value !== id) : [...current, id]));
     }
 
@@ -238,7 +243,7 @@ export default function SalonBooking({ config }: { config: SalonConfig }) {
                             </button>
                         </li>
 
-                        {config.stylists.map((stylist) => (
+                        {able.map((stylist) => (
                             <li key={stylist.id}>
                                 <button
                                     type="button"

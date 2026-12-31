@@ -3,6 +3,7 @@ package actions
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -83,7 +84,7 @@ func SalonAvailableSlots(ctx context.Context, req SalonSlotRequest) (SalonAvaila
 	}
 	availability.DepositRequired = settings.Deposit(services)
 
-	stylists, err := salonCandidates(ctx, req.StylistID)
+	stylists, err := salonCandidates(ctx, req.StylistID, req.ServiceIDs)
 	if err != nil {
 		return SalonAvailability{}, err
 	}
@@ -287,16 +288,23 @@ func salonServices(ctx context.Context, ids []int64) ([]models.SalonService, err
 }
 
 // salonCandidates son las especialistas que pueden atender: la elegida, o todas las
-// que aceptan reservas por internet.
-func salonCandidates(ctx context.Context, stylistID int64) ([]models.SalonStylist, error) {
-	query := model.Query[models.SalonStylist]().WhereEq("active", true)
+// que aceptan reservas por internet; siempre solo las que hacen todo lo pedido.
+func salonCandidates(ctx context.Context, stylistID int64, serviceIDs []int64) ([]models.SalonStylist, error) {
+	query := model.Query[models.SalonStylist]().WhereEq("active", true).With("services")
 	if stylistID > 0 {
 		query = query.WhereEq("id", stylistID)
 	} else {
 		query = query.WhereEq("accepts_online_booking", true)
 	}
 
-	return query.OrderBy("name").Get(ctx)
+	stylists, err := query.OrderBy("name").Get(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	return slices.DeleteFunc(stylists, func(stylist models.SalonStylist) bool {
+		return !salonDoesAll(stylist, serviceIDs)
+	}), nil
 }
 
 func salonHoursByStylist(ctx context.Context, weekday int64) (map[int64]models.SalonStylistHours, error) {

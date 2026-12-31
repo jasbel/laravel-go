@@ -4,7 +4,7 @@ import { useState } from 'react';
 import AppLayout from '@/layouts/AppLayout';
 import { Badge, Button, Card, Field, Input, PageHeader, Select, Stat, useConfirm } from '@/components/ui';
 import { money, whatsapp } from '@/lib/format';
-import { clock, duration, methodLabels, salonDay, statusLabels, statusTones } from '@/lib/salon';
+import { clock, duration, methodLabels, salonDay, statusLabels, statusTones, useSeesCommissions } from '@/lib/salon';
 import type {
     SalonMethod,
     SalonPackageBooking,
@@ -327,6 +327,7 @@ function SessionForm({
     const [chosen, setChosen] = useState<number[]>([]);
     const [stylistId, setStylistId] = useState(stylists[0]?.id ?? 0);
     const [commissions, setCommissions] = useState<Record<number, string>>({});
+    const owner = useSeesCommissions();
     const mine = pending.filter((line) => line.person === person);
     const picked = mine.filter((line) => chosen.includes(line.id));
     const minutes = picked.reduce(
@@ -396,7 +397,7 @@ function SessionForm({
                                             {line.service_name}
                                             <span className="ml-auto tabular-nums">{money(line.price)}</span>
                                         </label>
-                                        {checked && (
+                                        {owner && checked && (
                                             <Field label="Comisión fija (Bs)" className="ml-7">
                                                 <Input
                                                     type="number"

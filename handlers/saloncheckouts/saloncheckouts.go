@@ -36,6 +36,8 @@ type Assistant struct {
 	StylistID      int64            `json:"stylist_id"`
 	Amount         numeric.Decimal  `json:"amount"`
 	CommissionRate *numeric.Decimal `json:"commission_rate"`
+	// CommissionAmount paga bolivianos fijos en vez de porcentaje.
+	CommissionAmount *numeric.Decimal `json:"commission_amount"`
 }
 
 // Tender es una de las formas en que la clienta cubrió su cuenta.
@@ -104,7 +106,7 @@ func Store(r *web.Request) *web.Response {
 	}
 
 	err = actions.CheckoutSalonAppointment(r, &appointment, actions.SalonCheckout{
-		Items:          Items(form.Items),
+		Items:          ItemsFor(r, form.Items),
 		Payments:       payments,
 		Discount:       form.Discount,
 		DiscountReason: form.DiscountReason,
@@ -128,9 +130,10 @@ func Items(lines []Line) []actions.SalonCheckoutItem {
 		assistants := make([]actions.SalonAssistant, len(line.Assistants))
 		for j, assistant := range line.Assistants {
 			assistants[j] = actions.SalonAssistant{
-				StylistID:      assistant.StylistID,
-				Amount:         assistant.Amount,
-				CommissionRate: assistant.CommissionRate,
+				StylistID:        assistant.StylistID,
+				Amount:           assistant.Amount,
+				CommissionRate:   assistant.CommissionRate,
+				CommissionAmount: assistant.CommissionAmount,
 			}
 		}
 		items[i] = actions.SalonCheckoutItem{
@@ -142,6 +145,17 @@ func Items(lines []Line) []actions.SalonCheckoutItem {
 			IsModel:          line.IsModel,
 			Assistants:       assistants,
 		}
+	}
+
+	return items
+}
+
+// ItemsFor son las líneas como las puede escribir quien cobra: la cajera no
+// pone comisiones.
+func ItemsFor(r *web.Request, lines []Line) []actions.SalonCheckoutItem {
+	items := Items(lines)
+	if models.CurrentUser(r).IsSalonCashier() {
+		return actions.WithoutSalonCommissions(items)
 	}
 
 	return items

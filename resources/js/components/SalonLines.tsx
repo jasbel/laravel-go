@@ -2,11 +2,11 @@ import { Plus, Trash2, UserPlus } from 'lucide-react';
 import { Button, Field, Input, Select } from '@/components/ui';
 import type { ProductUse } from '@/components/ProductUses';
 import { money } from '@/lib/format';
-import { duration } from '@/lib/salon';
+import { assistantTerms, doesService, duration, principalTerms, useSeesCommissions } from '@/lib/salon';
 import type { SalonAppointmentItem, SalonService, SalonServiceProduct, SalonStylist } from '@/types';
 
 /** Quien ayudó en un servicio y qué parte del precio le toca. */
-export type AssistantLine = { stylistId: number; amount: string; rate: string };
+export type AssistantLine = { stylistId: number; amount: string; rate: string; fixed?: string };
 
 /** Un servicio de la caja: cuál, quién, a cuánto y cómo se reparte. */
 export type ServiceLine = {
@@ -55,13 +55,18 @@ export function linesFromItems(items: SalonAppointmentItem[], correction: boolea
 
             return newLine(serviceId, item.stylist_id, {
                 price: item.is_model ? '' : String(price),
-                rate: fixed ? '' : String(Number(item.commission_rate)),
+                // A la cajera las comisiones no le llegan.
+                rate: fixed || item.commission_rate === undefined ? '' : String(Number(item.commission_rate)),
                 fixed: fixed ? String(Number(item.commission_fixed)) : '',
                 model: item.is_model,
                 assistants: assistants.map((other) => ({
                     stylistId: other.stylist_id,
                     amount: String(Number(other.list_price)),
-                    rate: String(Number(other.commission_rate)),
+                    rate:
+                        other.commission_fixed == null && other.commission_rate !== undefined
+                            ? String(Number(other.commission_rate))
+                            : '',
+                    fixed: other.commission_fixed == null ? '' : String(Number(other.commission_fixed)),
                 })),
             });
         });
@@ -144,18 +149,22 @@ export function commissionsOf(
         }
         const shared = line.assistants.reduce((sum, assistant) => sum + (Number(assistant.amount) || 0), 0);
         const own = linePrice(line, service) - shared;
-        const fixed = line.fixed || (line.rate ? '' : (service?.default_commission_amount ?? ''));
+        const usual = principalTerms(stylists.get(line.stylistId), service);
+        const fixed = line.fixed || (line.rate ? '' : (usual.fixed ?? ''));
         if (fixed !== '') {
             add(line.stylistId, Number(fixed));
         } else {
-            const rate = Number(
-                line.rate || service?.default_commission_rate || stylists.get(line.stylistId)?.commission_rate || 0,
-            );
-            add(line.stylistId, (own * factor * rate) / 100);
+            add(line.stylistId, (own * factor * Number(line.rate || usual.rate)) / 100);
         }
         for (const assistant of line.assistants) {
-            const rate = Number(assistant.rate || stylists.get(assistant.stylistId)?.commission_rate || 0);
-            add(assistant.stylistId, ((Number(assistant.amount) || 0) * factor * rate) / 100);
+            const theirs = assistantTerms(stylists.get(assistant.stylistId), line.serviceId);
+            const flat = assistant.fixed || (assistant.rate ? '' : (theirs.fixed ?? ''));
+            if (flat !== '') {
+                add(assistant.stylistId, Number(flat));
+            } else {
+                const rate = Number(assistant.rate || theirs.rate);
+                add(assistant.stylistId, ((Number(assistant.amount) || 0) * factor * rate) / 100);
+            }
         }
     }
 
@@ -183,9 +192,20 @@ export default function SalonLines({
     editRate?: boolean;
 }) {
     const serviceById = new Map(services.map((service) => [service.id, service]));
+    const owner = useSeesCommissions();
 
     function update(index: number, patch: Partial<ServiceLine>) {
         onChange(lines.map((line, i) => (i === index ? { ...line, ...patch } : line)));
+    }
+
+    // Al cambiar de servicio, si quien estaba no lo hace pasa a la primera que sí.
+    function pick(index: number, serviceId: number) {
+        const current = stylists.find((option) => option.id === lines[index].stylistId);
+        const next =
+            current && doesService(current, serviceId)
+                ? current
+                : stylists.find((option) => doesService(option, serviceId));
+        update(index, { serviceId, stylistId: next?.id ?? lines[index].stylistId });
     }
 
     function updateAssistant(index: number, position: number, patch: Partial<AssistantLine>) {
@@ -202,7 +222,15 @@ export default function SalonLines({
                 const service = serviceById.get(line.serviceId);
                 const name = `items[${index}]`;
                 const shared = line.assistants.reduce((sum, assistant) => sum + (Number(assistant.amount) || 0), 0);
-                const paysFixed = !line.rate && service?.default_commission_amount != null;
+                const usual = principalTerms(
+                    stylists.find((option) => option.id === line.stylistId),
+                    service,
+                );
+                const paysFixed = !line.rate && usual.fixed !== null;
+                // La ya elegida se queda aunque su lista haya cambiado después.
+                const able = stylists.filter(
+                    (option) => option.id === line.stylistId || doesService(option, line.serviceId),
+                );
 
                 return (
                     <li key={line.key} className="space-y-3 py-3">
@@ -211,7 +239,7 @@ export default function SalonLines({
                                 <Field label="Servicio">
                                     <Select
                                         value={String(line.serviceId)}
-                                        onChange={(event) => update(index, { serviceId: Number(event.target.value) })}
+                                        onChange={(event) => pick(index, Number(event.target.value))}
                                         name={`${name}[service_id]`}
                                         required
                                     >
@@ -238,7 +266,7 @@ export default function SalonLines({
                                     name={`${name}[stylist_id]`}
                                     required
                                 >
-                                    {stylists.map((option) => (
+                                    {able.map((option) => (
                                         <option key={option.id} value={option.id}>
                                             {option.name}
                                         </option>
@@ -252,18 +280,20 @@ export default function SalonLines({
                                 <>
                                     <input type="hidden" name={`${name}[is_model]`} value="1" />
                                     <p className="self-center text-sm text-ink-soft">Modelo: no paga.</p>
-                                    <Field label="Gana ella (Bs)">
-                                        <Input
-                                            type="number"
-                                            inputMode="decimal"
-                                            min="0"
-                                            step="0.01"
-                                            value={line.fixed}
-                                            onChange={(event) => update(index, { fixed: event.target.value })}
-                                            name={line.fixed ? `${name}[commission_amount]` : undefined}
-                                            placeholder={modelCommission}
-                                        />
-                                    </Field>
+                                    {owner && (
+                                        <Field label="Gana ella (Bs)">
+                                            <Input
+                                                type="number"
+                                                inputMode="decimal"
+                                                min="0"
+                                                step="0.01"
+                                                value={line.fixed}
+                                                onChange={(event) => update(index, { fixed: event.target.value })}
+                                                name={line.fixed ? `${name}[commission_amount]` : undefined}
+                                                placeholder={modelCommission}
+                                            />
+                                        </Field>
+                                    )}
                                 </>
                             ) : (
                                 <>
@@ -280,6 +310,7 @@ export default function SalonLines({
                                         />
                                     </Field>
                                     {editRate &&
+                                        owner &&
                                         (line.fixed || paysFixed ? (
                                             <Field label="Comisión (Bs)">
                                                 <Input
@@ -290,7 +321,7 @@ export default function SalonLines({
                                                     value={line.fixed}
                                                     onChange={(event) => update(index, { fixed: event.target.value })}
                                                     name={line.fixed ? `${name}[commission_amount]` : undefined}
-                                                    placeholder={service?.default_commission_amount ?? '0.00'}
+                                                    placeholder={usual.fixed ?? '0.00'}
                                                 />
                                             </Field>
                                         ) : (
@@ -304,7 +335,7 @@ export default function SalonLines({
                                                     value={line.rate}
                                                     onChange={(event) => update(index, { rate: event.target.value })}
                                                     name={line.rate ? `${name}[commission_rate]` : undefined}
-                                                    placeholder="La que toca"
+                                                    placeholder={String(Number(usual.rate))}
                                                 />
                                             </Field>
                                         ))}
@@ -357,24 +388,15 @@ export default function SalonLines({
                                             name={`${prefix}[amount]`}
                                         />
                                     </Field>
-                                    <Field label="Su %">
-                                        <Input
-                                            type="number"
-                                            inputMode="decimal"
-                                            min="0"
-                                            max="100"
-                                            step="0.01"
-                                            value={assistant.rate}
-                                            onChange={(event) =>
-                                                updateAssistant(index, position, { rate: event.target.value })
-                                            }
-                                            name={assistant.rate ? `${prefix}[commission_rate]` : undefined}
-                                            placeholder={
-                                                stylists.find((option) => option.id === assistant.stylistId)
-                                                    ?.commission_rate
-                                            }
-                                        />
-                                    </Field>
+                                    <AssistantPay
+                                        assistant={assistant}
+                                        usual={assistantTerms(
+                                            stylists.find((option) => option.id === assistant.stylistId),
+                                            line.serviceId,
+                                        )}
+                                        name={prefix}
+                                        onChange={(patch) => updateAssistant(index, position, patch)}
+                                    />
                                     <Button
                                         variant="ghost"
                                         size="sm"
@@ -448,5 +470,44 @@ export default function SalonLines({
                 </li>
             )}
         </ul>
+    );
+}
+
+/** Lo que gana quien asiste: en % o en bolivianos, según lo acordado. */
+export function AssistantPay({
+    assistant,
+    usual,
+    name,
+    onChange,
+}: {
+    assistant: AssistantLine;
+    usual: { fixed: string | null; rate: string };
+    name: string;
+    onChange: (patch: Partial<AssistantLine>) => void;
+}) {
+    const owner = useSeesCommissions();
+    const flat = Boolean(assistant.fixed) || (!assistant.rate && usual.fixed !== null);
+    if (!owner) {
+        return null;
+    }
+
+    return (
+        <Field label={flat ? 'Gana (Bs)' : 'Su %'}>
+            <Input
+                type="number"
+                inputMode="decimal"
+                min="0"
+                max={flat ? undefined : '100'}
+                step="0.01"
+                value={(flat ? assistant.fixed : assistant.rate) ?? ''}
+                onChange={(event) => onChange(flat ? { fixed: event.target.value } : { rate: event.target.value })}
+                name={
+                    (flat ? assistant.fixed : assistant.rate)
+                        ? `${name}[${flat ? 'commission_amount' : 'commission_rate'}]`
+                        : undefined
+                }
+                placeholder={String(Number(flat ? usual.fixed : usual.rate))}
+            />
+        </Field>
     );
 }

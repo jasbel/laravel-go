@@ -12,6 +12,7 @@ import (
 	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
 
+	"app/backoffice"
 	"app/models"
 	"app/rules"
 )
@@ -74,10 +75,10 @@ func Show(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	return inertia.Render("Salon/Clients/Show", inertia.Props{
+	return inertia.Render("Salon/Clients/Show", backoffice.SalonProps(r, inertia.Props{
 		"client":       client,
 		"appointments": appointments,
-	})
+	}))
 }
 
 type ClientForm struct {

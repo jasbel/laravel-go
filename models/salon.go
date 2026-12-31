@@ -167,6 +167,40 @@ type SalonStylist struct {
 	UpdatedAt            time.Time       `json:"updated_at"`
 
 	Hours []SalonStylistHours `json:"hours,omitzero" model:"has_many,foreign_key=stylist_id"`
+	// Services hay que cargarlo antes de preguntar Does o ServiceTerms.
+	Services []SalonStylistService `json:"services,omitzero" model:"has_many,foreign_key=stylist_id"`
+}
+
+// ServiceTerms es lo acordado con ella para un servicio, si está en su lista.
+func (s SalonStylist) ServiceTerms(serviceID int64) (SalonStylistService, bool) {
+	for _, terms := range s.Services {
+		if terms.ServiceID == serviceID {
+			return terms, true
+		}
+	}
+
+	return SalonStylistService{}, false
+}
+
+// Does reporta si hace el servicio. Sin lista cargada hace todo, para que nadie
+// desaparezca de la agenda antes de que la dueña anote sus servicios.
+func (s SalonStylist) Does(serviceID int64) bool {
+	_, listed := s.ServiceTerms(serviceID)
+
+	return listed || len(s.Services) == 0
+}
+
+// SalonStylistService es un servicio que una especialista hace y lo que gana por
+// él: un porcentaje o un monto fijo. Sin ninguno, gana lo que diga el servicio o
+// su ficha.
+type SalonStylistService struct {
+	ID               int64            `json:"id"`
+	StylistID        int64            `json:"stylist_id"`
+	ServiceID        int64            `json:"service_id"`
+	CommissionRate   *numeric.Decimal `json:"commission_rate"`
+	CommissionAmount *numeric.Decimal `json:"commission_amount"`
+	CreatedAt        time.Time        `json:"created_at"`
+	UpdatedAt        time.Time        `json:"updated_at"`
 }
 
 func (s SalonStylist) WhatsApp() string {

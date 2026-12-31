@@ -117,6 +117,14 @@ func CorrectSalonAppointment(ctx context.Context, appointment *models.SalonAppoi
 		return err
 	}
 
+	oldItems, err := model.Query[models.SalonAppointmentItem]().WhereEq("appointment_id", appointment.ID).OrderBy("id").Get(ctx)
+	if err != nil {
+		return err
+	}
+	if correction.By.IsSalonCashier() {
+		correction.Items = keepSalonCommissions(correction.Items, oldItems)
+	}
+
 	items, subtotal, err := salonCheckoutLines(ctx, appointment.ID, correction.Items, settings)
 	if err != nil {
 		return err
@@ -140,10 +148,6 @@ func CorrectSalonAppointment(ctx context.Context, appointment *models.SalonAppoi
 	subtotal = models.Bolivianos(subtotal.Add(sold))
 	total := models.Bolivianos(subtotal.Sub(discount))
 
-	oldItems, err := model.Query[models.SalonAppointmentItem]().WhereEq("appointment_id", appointment.ID).OrderBy("id").Get(ctx)
-	if err != nil {
-		return err
-	}
 	oldPayments, err := model.Query[models.SalonPayment]().
 		WhereEq("appointment_id", appointment.ID).
 		WhereEq("status", models.SalonPaymentPaid).

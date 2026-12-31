@@ -15,6 +15,7 @@ import {
     statusLabels,
     statusTones,
     stockLabel,
+    useSeesCommissions,
 } from '@/lib/salon';
 import { CorrectionHistory } from '@/components/SalonCorrections';
 import ProductSales, { salesTotal, type ProductSale } from '@/components/ProductSales';
@@ -478,6 +479,7 @@ function CheckoutCard({
     used: SalonStockMovement[];
     serviceUses: SalonServiceProduct[];
 }) {
+    const owner = useSeesCommissions();
     const items = appointment.items ?? [];
     const paidPayments = (appointment.payments ?? []).filter((payment) => payment.status === 'paid');
     const [lines, setLines] = useState<ServiceLine[]>(() => linesFromItems(items, correction));
@@ -580,7 +582,7 @@ function CheckoutCard({
             <p className="mb-4 text-sm text-ink-soft">
                 {correction
                     ? 'Deja la atención como debió quedar. Las comisiones se recalculan, y si alguna ya se pagó la diferencia queda en el saldo de la especialista. Si el día ya se cerró, hay que volver a cerrarlo.'
-                    : 'Confirmá los servicios que se hicieron, cambiá a la especialista que los hizo y anotá con qué pagó la clienta. Al cobrar, la comisión de cada una queda congelada.'}
+                    : 'Confirmá los servicios que se hicieron, cambiá a la especialista que los hizo y anotá con qué pagó la clienta. '}
             </p>
 
             <Form
@@ -755,21 +757,23 @@ function CheckoutCard({
                                 )}
                             </div>
 
-                            <div className="border-t border-ink/15 pt-4">
-                                <p className="mb-2 text-xs font-semibold tracking-wider text-ink-soft uppercase">
-                                    Lo que gana cada especialista
-                                </p>
-                                <ul className="space-y-1 text-sm">
-                                    {commissions.map((commission) => (
-                                        <li key={commission.id} className="flex justify-between gap-3">
-                                            <span>{commission.name}</span>
-                                            <span className="font-semibold tabular-nums">
-                                                {money(commission.amount.toFixed(2))}
-                                            </span>
-                                        </li>
-                                    ))}
-                                </ul>
-                            </div>
+                            {owner && (
+                                <div className="border-t border-ink/15 pt-4">
+                                    <p className="mb-2 text-xs font-semibold tracking-wider text-ink-soft uppercase">
+                                        Lo que gana cada especialista
+                                    </p>
+                                    <ul className="space-y-1 text-sm">
+                                        {commissions.map((commission) => (
+                                            <li key={commission.id} className="flex justify-between gap-3">
+                                                <span>{commission.name}</span>
+                                                <span className="font-semibold tabular-nums">
+                                                    {money(commission.amount.toFixed(2))}
+                                                </span>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                </div>
+                            )}
                         </div>
 
                         <Field label="Nota de la atención (opcional)" error={errors.notes}>

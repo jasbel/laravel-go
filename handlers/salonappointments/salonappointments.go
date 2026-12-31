@@ -12,6 +12,7 @@ import (
 	"go.laravel.com/web"
 
 	"app/actions"
+	"app/backoffice"
 	"app/models"
 	"app/rules"
 	"app/services"
@@ -53,7 +54,7 @@ func Index(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	stylists, err := model.Query[models.SalonStylist]().WhereEq("active", true).OrderBy("name").Get(r)
+	stylists, err := model.Query[models.SalonStylist]().WhereEq("active", true).With("services").OrderBy("name").Get(r)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -77,7 +78,7 @@ func Index(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	return inertia.Render("Salon/Agenda/Index", inertia.Props{
+	return inertia.Render("Salon/Agenda/Index", backoffice.SalonProps(r, inertia.Props{
 		"clients":      clients,
 		"date":         day,
 		"stylistId":    filters.StylistID,
@@ -88,7 +89,7 @@ func Index(r *web.Request) *web.Response {
 		"sources":      models.SalonSources,
 		"methods":      models.SalonPaymentMethods,
 		"storefront":   services.From(r).StorefrontURL,
-	})
+	}))
 }
 
 // ManualBooking es la cita que el salón carga a mano: la que llegó por WhatsApp
@@ -169,7 +170,7 @@ func Show(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	stylists, err := model.Query[models.SalonStylist]().WhereEq("active", true).OrderBy("name").Get(r)
+	stylists, err := model.Query[models.SalonStylist]().WhereEq("active", true).With("services").OrderBy("name").Get(r)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -249,7 +250,7 @@ func Show(r *web.Request) *web.Response {
 		booking = &found
 	}
 
-	return inertia.Render("Salon/Appointments/Show", inertia.Props{
+	return inertia.Render("Salon/Appointments/Show", backoffice.SalonProps(r, inertia.Props{
 		"packageBooking":  booking,
 		"serviceUses":     serviceUses,
 		"refunds":         refunds,
@@ -265,7 +266,7 @@ func Show(r *web.Request) *web.Response {
 		"discountReasons": models.SalonDiscountReasons,
 		"methods":         models.SalonPaymentMethods,
 		"today":           models.SalonToday(r),
-	})
+	}))
 }
 
 // StatusChange es la acción de un toque que la agenda aplica a una cita.

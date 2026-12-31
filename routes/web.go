@@ -96,6 +96,7 @@ import (
 	"app/handlers/salonstockentries"
 	"app/handlers/salonstylisthours"
 	"app/handlers/salonstylists"
+	"app/handlers/salonstylistservices"
 	"app/handlers/salonwalkins"
 	"app/handlers/sandboxpayments"
 	"app/handlers/sessions"
@@ -379,6 +380,7 @@ func Web(route *routing.Router, cfg *config.Config) {
 	})
 
 	salonOwner.Patch("/stylists/{stylist}/hours", salonstylisthours.Update).Name("stylists.hours")
+	salonOwner.Patch("/stylists/{stylist}/services", salonstylistservices.Update).Name("stylists.services")
 	salonOwner.Post("/blocks", salonblocks.Store).Name("blocks.store")
 	salonOwner.Delete("/blocks/{block}", salonblocks.Destroy).Name("blocks.destroy")
 

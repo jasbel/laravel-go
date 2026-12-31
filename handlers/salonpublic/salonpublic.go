@@ -39,6 +39,7 @@ func Config(r *web.Request) *web.Response {
 	stylists, err := model.Query[models.SalonStylist]().
 		WhereEq("active", true).
 		WhereEq("accepts_online_booking", true).
+		With("services").
 		OrderBy("name").
 		Get(r)
 	if err != nil {

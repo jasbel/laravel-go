@@ -66,6 +66,23 @@ func RescheduleSalonAppointment(ctx context.Context, appointment *models.SalonAp
 		}
 
 		if stylistID != previous {
+			items, err := model.Query[models.SalonAppointmentItem]().
+				WhereEq("appointment_id", appointment.ID).
+				WhereEq("stylist_id", previous).
+				Get(ctx)
+			if err != nil {
+				return err
+			}
+			var moved []int64
+			for _, item := range items {
+				if item.ServiceID != nil && !item.IsAssistant {
+					moved = append(moved, *item.ServiceID)
+				}
+			}
+			if err := checkSalonSkills(ctx, "stylist_id", stylistID, moved); err != nil {
+				return err
+			}
+
 			if _, err := model.Query[models.SalonAppointmentItem]().
 				WhereEq("appointment_id", appointment.ID).
 				WhereEq("stylist_id", previous).
