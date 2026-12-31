@@ -174,11 +174,18 @@ type SalonAppointment struct {
 	// PackageBookingID marca una sesión de paquete: se cobra por el paquete.
 	PackageBookingID *int64  `json:"package_booking_id"`
 	PersonLabel      *string `json:"person_label"`
+	// Las marcas de los avisos; vacías mientras falte mirar o mandar.
+	SeenAt             *time.Time `json:"seen_at"`
+	ReminderSentAt     *time.Time `json:"reminder_sent_at"`
+	StylistNotifiedAt  *time.Time `json:"stylist_notified_at"`
+	MovedFromStylistID *int64     `json:"moved_from_stylist_id"`
 
-	Client   *SalonClient           `json:"client,omitzero" model:"belongs_to"`
-	Stylist  *SalonStylist          `json:"stylist,omitzero" model:"belongs_to"`
-	Items    []SalonAppointmentItem `json:"items,omitzero" model:"has_many,foreign_key=appointment_id"`
-	Payments []SalonPayment         `json:"payments,omitzero" model:"has_many,foreign_key=appointment_id"`
+	Client  *SalonClient  `json:"client,omitzero" model:"belongs_to"`
+	Stylist *SalonStylist `json:"stylist,omitzero" model:"belongs_to"`
+	// MovedFrom es quien tenía la cita antes de moverla.
+	MovedFrom *SalonStylist          `json:"moved_from,omitzero" model:"belongs_to,foreign_key=moved_from_stylist_id"`
+	Items     []SalonAppointmentItem `json:"items,omitzero" model:"has_many,foreign_key=appointment_id"`
+	Payments  []SalonPayment         `json:"payments,omitzero" model:"has_many,foreign_key=appointment_id"`
 }
 
 func NewSalonCode(id int64) string {

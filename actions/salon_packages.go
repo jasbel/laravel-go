@@ -438,6 +438,8 @@ func ScheduleSalonPackageSession(ctx context.Context, booking *models.SalonPacka
 			PackageBookingID: &booking.ID,
 			PersonLabel:      &person,
 		}
+		now := date.Now(ctx)
+		appointment.SeenAt = &now
 		if err := model.Create(ctx, &appointment); err != nil {
 			return err
 		}
@@ -759,7 +761,7 @@ func CancelSalonPackage(ctx context.Context, booking *models.SalonPackageBooking
 		if _, err := model.Query[models.SalonAppointment]().
 			WhereEq("package_booking_id", booking.ID).
 			WhereIn("status", open).
-			Update(ctx, db.Values{"status": models.SalonCancelled, "cancelled_at": now}); err != nil {
+			Update(ctx, db.Values{"status": models.SalonCancelled, "cancelled_at": now, "stylist_notified_at": nil}); err != nil {
 			return err
 		}
 

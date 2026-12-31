@@ -78,12 +78,22 @@ func RescheduleSalonAppointment(ctx context.Context, appointment *models.SalonAp
 				}
 			}
 		}
-		if err := model.Update(ctx, appointment, db.Values{
+		values := db.Values{
 			"appointment_date": move.Date,
 			"start_min":        move.StartMin,
 			"end_min":          end,
 			"stylist_id":       stylistID,
-		}); err != nil {
+			// Lo recordado y lo avisado era del horario anterior.
+			"reminder_sent_at":    nil,
+			"stylist_notified_at": nil,
+		}
+		switch {
+		case appointment.MovedFromStylistID != nil && *appointment.MovedFromStylistID == stylistID:
+			values["moved_from_stylist_id"] = nil
+		case stylistID != previous && appointment.StylistNotifiedAt != nil:
+			values["moved_from_stylist_id"] = previous
+		}
+		if err := model.Update(ctx, appointment, values); err != nil {
 			return err
 		}
 

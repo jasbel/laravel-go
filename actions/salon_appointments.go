@@ -121,6 +121,10 @@ func BookSalonAppointment(ctx context.Context, booking SalonBooking) (models.Sal
 	}
 
 	appointment.DepositRequired = deposit
+	// Lo que se agenda desde el panel ya lo vio quien lo anotó.
+	if booking.Manual {
+		appointment.SeenAt = &now
+	}
 	switch {
 	case booking.Manual && booking.NoDeposit:
 		appointment.Status = models.SalonConfirmed
@@ -374,11 +378,19 @@ func CancelSalonAppointment(ctx context.Context, appointment *models.SalonAppoin
 
 	now := date.Now(ctx)
 
-	return model.Update(ctx, appointment, db.Values{
+	values := db.Values{
 		"status":             models.SalonCancelled,
 		"cancelled_at":       now,
 		"deposit_expires_at": nil,
-	})
+		// La especialista tiene que enterarse de que ya no va.
+		"stylist_notified_at": nil,
+	}
+	// Salvo que nunca fuera firme: de esa no supo nada.
+	if appointment.Status == models.SalonPendingDeposit {
+		values["stylist_notified_at"] = now
+	}
+
+	return model.Update(ctx, appointment, values)
 }
 
 // MarkSalonNoShow anota que la clienta no llegó. Libera el horario y le suma un

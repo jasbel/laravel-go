@@ -1,5 +1,5 @@
 import { usePage } from '@inertiajs/react';
-import { CalendarDays, ImageIcon, Receipt, Scissors, Wallet } from 'lucide-react';
+import { CalendarDays, ImageIcon, Receipt, Scissors, Wallet, Bell } from 'lucide-react';
 import AppLayout from '@/layouts/AppLayout';
 import { Badge, Button, Card, EmptyState, PageHeader, Stat } from '@/components/ui';
 import { money } from '@/lib/format';
@@ -18,7 +18,8 @@ type Props = {
 };
 
 export default function Dashboard({ today, settings, appointments, reviews, stylists, report, lowStock }: Props) {
-    const salonCash = usePage().props.cash.some((register) => register.section === 'salon');
+    const { cash, salonNotices } = usePage().props;
+    const salonCash = cash.some((register) => register.section === 'salon');
 
     return (
         <AppLayout title="Panel del salón">
@@ -27,6 +28,10 @@ export default function Dashboard({ today, settings, appointments, reviews, styl
                 description={`Lo que pasa hoy, ${salonDay(today)}.`}
                 actions={
                     <>
+                        <Button href="/salon/notices">
+                            <Bell className="size-4" aria-hidden />
+                            Avisos{salonNotices > 0 && ` (${salonNotices})`}
+                        </Button>
                         <Button href="/salon/agenda" variant="primary">
                             <CalendarDays className="size-4" aria-hidden />
                             Agenda

@@ -471,6 +471,13 @@ Cuatro bloques, entregados y probados por separado. Sin cuentas para las especia
 
 Siempre fuera del paquete y sin comisión. El CSV de atenciones no incluye alquileres.
 
-### 10.4 Avisos (pendiente)
+### 10.4 Avisos (hecho el 2026-12-31)
 
-Lista en el panel y botón que abre WhatsApp con el texto escrito.
+Pantalla «Avisos» (menú «Más» y Panel) con contador. Cada botón abre WhatsApp con el texto escrito y marca el aviso; también se puede marcar sin escribir.
+
+- **Comprobantes por revisar** y **reservas nuevas** de la vitrina (lo agendado en el panel nace visto).
+- **Recordar** las citas de mañana.
+- **Avisar a especialistas:** cita nueva, movida o cancelada. Si cambió de especialista, también a la anterior (`moved_from_stylist_id`).
+- Una cita que espera su seña no se recuerda ni se avisa.
+- Reagendar reinicia recordatorio y aviso. Las citas anteriores a la migración nacen atendidas.
+- Los usuarios propios de especialistas quedan fuera.

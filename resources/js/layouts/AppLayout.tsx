@@ -33,6 +33,7 @@ import {
     X,
     Gift,
     Shirt,
+    Bell,
 } from 'lucide-react';
 
 type Destination = { href: string; label: string; icon: ComponentType<{ className?: string }> };
@@ -93,6 +94,7 @@ const salonDaily: Destination[] = [
 ];
 
 const salonSetup: Destination[] = [
+    { href: '/salon/notices', label: 'Avisos', icon: Bell },
     { href: '/salon/packages', label: 'Paquetes', icon: Gift },
     { href: '/salon/rentals', label: 'Alquiler', icon: Shirt },
     { href: '/salon/commissions', label: 'Comisiones', icon: HandCoins },
@@ -137,6 +139,20 @@ function matches(href: string, currentUrl: string): boolean {
     return path === target || path.startsWith(`${target}/`);
 }
 
+function Count({ value, className = 'ml-auto' }: { value: number; className?: string }) {
+    if (value === 0) {
+        return null;
+    }
+
+    return (
+        <span
+            className={`${className} min-w-5 rounded-full bg-thread px-1.5 text-center text-[11px] leading-5 font-bold text-paper`}
+        >
+            {value > 99 ? '99+' : value}
+        </span>
+    );
+}
+
 export default function AppLayout({ title, children }: { title: string; children: ReactNode }) {
     const { url, props, flash } = usePage();
     const user = props.auth.user;
@@ -177,7 +193,8 @@ export default function AppLayout({ title, children }: { title: string; children
     const setup = inSalon
         ? salonSetup.filter(
               (destination) =>
-                  !cashier || ['/salon/clients', '/salon/packages', '/salon/rentals'].includes(destination.href),
+                  !cashier ||
+                  ['/salon/notices', '/salon/clients', '/salon/packages', '/salon/rentals'].includes(destination.href),
           )
         : inPerfumes
           ? [...perfumesSetup, ...(perfumesCash ? [{ ...cashHub, href: perfumesCash.href, label: 'Caja' }] : [])]
@@ -195,6 +212,7 @@ export default function AppLayout({ title, children }: { title: string; children
                     : []),
             ];
     const nav = [...daily, ...setup];
+    const notices = inSalon ? (props.salonNotices ?? 0) : 0;
     const inSetup = setup.some((destination) => matches(destination.href, url));
     const brandName = inSalon
         ? 'Salón'
@@ -282,6 +300,7 @@ export default function AppLayout({ title, children }: { title: string; children
                             >
                                 <Icon className="size-4" aria-hidden />
                                 {label}
+                                {href === '/salon/notices' && <Count value={notices} />}
                             </Link>
                         );
                     })}
@@ -409,6 +428,7 @@ export default function AppLayout({ title, children }: { title: string; children
                                     >
                                         <Icon className="size-5 shrink-0 text-ink-soft" aria-hidden />
                                         {label}
+                                        {href === '/salon/notices' && <Count value={notices} />}
                                     </Link>
                                 );
                             })}
@@ -474,7 +494,10 @@ export default function AppLayout({ title, children }: { title: string; children
                         inSetup || menu ? 'text-paper' : 'text-paper/55'
                     }`}
                 >
-                    <MoreHorizontal className="size-5" aria-hidden />
+                    <span className="relative">
+                        <MoreHorizontal className="size-5" aria-hidden />
+                        {notices > 0 && <Count value={notices} className="absolute -top-1.5 left-4" />}
+                    </span>
                     Más
                     <span
                         className={`block h-0.5 w-6 ${inSetup && !menu ? 'bg-thread' : 'bg-transparent'}`}

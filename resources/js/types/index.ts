@@ -990,3 +990,14 @@ export type SalonRental = {
     lines?: SalonRentalLine[];
     payments?: SalonRentalPayment[];
 };
+
+export type SalonNoticeAppointment = SalonAppointment & { moved_from?: SalonStylist };
+
+export type SalonNotices = {
+    tomorrow: string;
+    new_bookings: SalonNoticeAppointment[];
+    vouchers: SalonPayment[];
+    reminders: SalonNoticeAppointment[];
+    stylists: SalonNoticeAppointment[];
+    released: SalonNoticeAppointment[];
+};

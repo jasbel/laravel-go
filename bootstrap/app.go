@@ -12,6 +12,7 @@ import (
 	"go.laravel.com/middleware"
 	"go.laravel.com/web"
 
+	"app/actions"
 	"app/backoffice"
 	"app/commands"
 	"app/customerauth"
@@ -171,11 +172,23 @@ func share(r *web.Request) (inertia.Props, error) {
 		cash = append(cash, register.Link())
 	}
 
+	// Los avisos pendientes del salón, para el contador del menú.
+	notices := 0
+	user := models.CurrentUser(r)
+	if user != nil && user.CanAccessSection(models.SectionSalon) && r.Is("salon", "salon/*") {
+		pending, err := actions.PendingSalonNotices(r)
+		if err != nil {
+			return nil, err
+		}
+		notices = pending.Count()
+	}
+
 	return inertia.Props{
-		"cash":      cash,
-		"name":      config.From(r).App.Name,
-		"status":    r.Session().Get("status"),
-		"auth.user": models.CurrentUser(r),
+		"salonNotices": notices,
+		"cash":         cash,
+		"name":         config.From(r).App.Name,
+		"status":       r.Session().Get("status"),
+		"auth.user":    models.CurrentUser(r),
 		// El backoffice arma las direcciones de las fotos con esta base, que pasa
 		// de /storage al dominio de R2 según donde esté el disco público.
 		"assets": services.From(r).AssetBase,

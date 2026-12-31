@@ -24,6 +24,8 @@ declare module '@inertiajs/core' {
         /** El dominio de la vitrina, donde el cliente abre su pedido. */
         storefront: string;
         salonHost: boolean;
+        /** Avisos del salón sin atender. */
+        salonNotices: number;
         name: string;
         status?: string | null;
         errors: Record<string, string>;
