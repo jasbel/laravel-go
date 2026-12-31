@@ -59,6 +59,9 @@ en `vitrina/src/lib/types.ts` (`SalonConfig`, `SalonPackagePublic`, `Offer`,
 
 ## Fallback
 
-Si `/api/salon/config` no responde, el sitio muestra los datos de ejemplo de
-`vitrina/src/lib/beauty-mock.ts` (que sí incluyen ofertas y productos, como
-avance de la UI). `PUBLIC_BEAUTY_MOCK=1` fuerza el mock aunque la API responda.
+`vitrina/.env` tiene `PUBLIC_BEAUTY_MOCK=1`: mientras la dueña no cargue su
+catálogo real en el panel, el sitio muestra a propósito los datos de ejemplo de
+`vitrina/src/lib/beauty-mock.ts` (con ofertas y productos, como avance de la UI).
+Cuando el catálogo real esté listo, se borra esa línea de `.env` y se vuelve a
+desplegar: `getBeautyCatalog()` volverá a leer `/api/salon/config` primero y el
+mock quedará solo como salvavidas si la API no responde.

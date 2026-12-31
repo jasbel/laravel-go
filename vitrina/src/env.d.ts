@@ -27,8 +27,8 @@ interface ImportMetaEnv {
     readonly PUBLIC_PERFUMES_URL?: string;
     /**
      * Fuerza los datos de ejemplo del sitio del salón (src/lib/beauty-mock.ts) aunque
-     * la API ya publique /api/salon/catalog. Pensado para desarrollo: sin ella la
-     * API manda, y el mock solo aparece mientras el endpoint no exista.
+     * la API ya publique el catálogo. Activado en .env mientras la dueña no cargue
+     * su catálogo real; se quita de .env y se vuelve a desplegar cuando esté listo.
      */
     readonly PUBLIC_BEAUTY_MOCK?: string;
 }
