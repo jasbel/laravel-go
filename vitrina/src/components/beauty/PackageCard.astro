@@ -1,0 +1,55 @@
+---
+import BeautyImage from './BeautyImage.astro';
+import PriceTag from './PriceTag.astro';
+import { money, whatsappTo } from '../../lib/format';
+import type { BeautyPackage } from '../../lib/types';
+
+type Props = { pack: BeautyPackage; whatsapp: string | null; index?: number };
+
+const { pack, whatsapp, index = 0 } = Astro.props;
+const shown = pack.offer?.price ?? pack.price;
+const cta = whatsappTo(
+    whatsapp,
+    `Hola, quiero reservar el paquete «${pack.name}» (${money(shown)}). ¿Qué horarios tienen?`,
+);
+---
+
+<article class="reveal group flex flex-col border border-oro/30 bg-nude/50 sm:flex-row" style={`--i: ${index % 6}`}>
+    <div class="relative aspect-[3/4] shrink-0 overflow-hidden bg-nude sm:aspect-auto sm:w-44 md:w-52">
+        <BeautyImage src={pack.image} alt={pack.name} />
+    </div>
+    <div class="flex flex-1 flex-col p-5 md:p-6">
+        <h3 class="font-bella text-3xl leading-tight font-semibold text-espresso">{pack.name}</h3>
+        {pack.description && <p class="mt-2 text-sm text-espresso-suave">{pack.description}</p>}
+        <ul class="mt-4 space-y-1.5 text-sm text-espresso">
+            {
+                pack.services.map((item) => (
+                    <li class="flex items-baseline gap-2">
+                        <svg class="size-3 shrink-0 translate-y-px text-oro" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                            <path d="M12 2l1.9 6.1L20 10l-6.1 1.9L12 18l-1.9-6.1L4 10l6.1-1.9z" />
+                        </svg>
+                        <span>
+                            {item.name}
+                            {item.quantity > 1 && <span class="text-espresso-suave"> × {item.quantity}</span>}
+                        </span>
+                    </li>
+                ))
+            }
+        </ul>
+        <div class="mt-5 flex flex-wrap items-end justify-between gap-x-3 gap-y-2 border-t border-oro/30 pt-4">
+            <PriceTag price={pack.price} offer={pack.offer} size="lg" />
+            {
+                cta && (
+                    <a
+                        href={cta}
+                        target="_blank"
+                        rel="noreferrer"
+                        class="inline-flex min-h-11 items-center gap-1.5 bg-rosa px-5 text-sm font-semibold text-porcelana transition-colors hover:bg-rosa-hondo"
+                    >
+                        Reservar paquete
+                    </a>
+                )
+            }
+        </div>
+    </div>
+</article>

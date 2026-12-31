@@ -72,6 +72,11 @@ func RescheduleSalonAppointment(ctx context.Context, appointment *models.SalonAp
 				Update(ctx, db.Values{"stylist_id": stylistID}); err != nil {
 				return err
 			}
+			if appointment.PackageBookingID != nil {
+				if err := repriceSalonSession(ctx, appointment, stylistID); err != nil {
+					return err
+				}
+			}
 		}
 		if err := model.Update(ctx, appointment, db.Values{
 			"appointment_date": move.Date,

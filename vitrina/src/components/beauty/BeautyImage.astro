@@ -1,0 +1,36 @@
+---
+import { asset } from '../../lib/format';
+
+type Props = { src: string | null | undefined; alt: string };
+
+const { src, alt } = Astro.props;
+const initials = alt
+    .split(/\s+/)
+    .filter((word) => /[a-záéíóúñü]/i.test(word))
+    .slice(0, 2)
+    .map((word) => word[0]?.toUpperCase() ?? '')
+    .join('');
+---
+
+{
+    src ? (
+        <img
+            src={asset(src)}
+            alt={alt}
+            loading="lazy"
+            decoding="async"
+            class="h-full w-full object-cover"
+        />
+    ) : (
+        <div
+            class="flex h-full w-full flex-col items-center justify-center gap-3 bg-gradient-to-br from-nude via-porcelana to-nude-profundo text-espresso/50"
+            role="img"
+            aria-label={`${alt} (sin foto aún)`}
+        >
+            <span class="font-bella text-5xl font-medium italic md:text-6xl">{initials}</span>
+            <svg class="size-4 text-oro" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M12 2l1.9 6.1L20 10l-6.1 1.9L12 18l-1.9-6.1L4 10l6.1-1.9z" />
+            </svg>
+        </div>
+    )
+}

@@ -53,7 +53,7 @@ export function inShop(path: string, shop: Shop | null): string {
 }
 
 /** Las secciones que una tienda de marca no tiene: son de la tienda general. */
-export const generalOnly = ['/juguetes', '/bazar', '/perfumes', '/salon'];
+export const generalOnly = ['/juguetes', '/bazar', '/perfumes', '/salon', '/belleza'];
 
 /**
  * La perfumería vive en su propio dominio (perfumes.asbel.dev), servida por esta
@@ -71,6 +71,18 @@ export const perfumesUrl = (import.meta.env.PUBLIC_PERFUMES_URL ?? '').replace(/
 
 /** Lo único que atiende el dominio de la perfumería: sus páginas, la compra y la cuenta. */
 export const perfumesPaths = ['/perfumes', '/carrito', '/checkout', '/pago', '/pedidos', '/cuenta', '/404', '/503'];
+
+/**
+ * El salón de belleza también vive en su propio dominio
+ * (marielbeautyhousemakeup.asbel.dev), servido por esta misma vitrina.
+ * En desarrollo se entra por marielbeautyhousemakeup.localhost.
+ */
+export function isBeautySite(url: URL): boolean {
+    return shopDomain(url).startsWith('marielbeautyhousemakeup.');
+}
+
+/** Lo único que atiende el dominio del salón: su catálogo y las páginas de error. */
+export const beautyPaths = ['/belleza', '/404', '/503'];
 
 export function within(pathname: string, paths: string[]): boolean {
     return paths.some((path) => pathname === path || pathname.startsWith(`${path}/`));

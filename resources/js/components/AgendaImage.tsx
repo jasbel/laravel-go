@@ -34,7 +34,7 @@ function rowsOf(
         rows.push({ text: name, size: 28, bold: true, gap: 26 });
         for (const appointment of group) {
             rows.push({
-                text: `${clock(appointment.start_min)}–${clock(appointment.end_min)}  ${appointment.client_name}`,
+                text: `${clock(appointment.start_min)}–${clock(appointment.end_min)}  ${appointment.client_name}${appointment.person_label ? ` (${appointment.person_label})` : ''}`,
                 size: 24,
                 bold: true,
                 gap: 12,
@@ -47,7 +47,9 @@ function rowsOf(
             if (showPhone && appointment.client_phone) {
                 rows.push({ text: `Cel. ${appointment.client_phone}`, size: 22, color: '#555555' });
             }
-            if (showMoney) {
+            if (showMoney && appointment.package_booking_id) {
+                rows.push({ text: 'Paquete: se cobra aparte', size: 22, color: '#555555' });
+            } else if (showMoney) {
                 const balance = Math.max(Number(appointment.total) - Number(appointment.paid_amount), 0);
                 rows.push({
                     text: `Total ${money(appointment.total)} · falta ${money(balance)}`,

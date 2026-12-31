@@ -1,6 +1,7 @@
 ---
 import Salon from '../../layouts/Salon.astro';
 import SalonBooking from '../../components/react/SalonBooking.tsx';
+import SalonPackages from '../../components/SalonPackages.astro';
 import { api } from '../../lib/api';
 import { ApiError } from '../../lib/errors';
 import type { SalonConfig } from '../../lib/types';
@@ -32,6 +33,8 @@ try {
         <div class="mt-7">
             <SalonBooking client:load config={config} />
         </div>
+
+        <SalonPackages config={config} />
     </div>
 
     <p slot="footer" class="mt-2">

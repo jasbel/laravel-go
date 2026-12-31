@@ -41,6 +41,22 @@ func NewSalonService(ctx context.Context, service models.SalonService) SalonServ
 	return card
 }
 
+func NewSalonPackage(ctx context.Context, pack models.SalonPackage) SalonPackageCard {
+	card := SalonPackageCard{
+		ID:          pack.ID,
+		Name:        pack.Name,
+		Description: pack.Description,
+		Price:       pack.BasePrice,
+		PersonPrice: pack.PersonPrice,
+	}
+	if pack.ImagePath != nil {
+		url := services.Asset(ctx, *pack.ImagePath)
+		card.Image = &url
+	}
+
+	return card
+}
+
 // SalonStylistCard es una especialista como la elige la clienta: su nombre y lo que
 // hace mejor. El celular y la comisión se quedan adentro.
 type SalonStylistCard struct {
@@ -73,6 +89,18 @@ type SalonConfig struct {
 	BookingDays     int64 `json:"booking_days"`
 	// MinDeposit es el anticipo más chico con el que se reserva.
 	MinDeposit numeric.Decimal `json:"min_deposit"`
+	// Packages son los paquetes que se muestran; se reservan por WhatsApp.
+	Packages []SalonPackageCard `json:"packages"`
+}
+
+// SalonPackageCard es un paquete como lo ve la clienta.
+type SalonPackageCard struct {
+	ID          int64           `json:"id"`
+	Name        string          `json:"name"`
+	Description *string         `json:"description"`
+	Image       *string         `json:"image"`
+	Price       numeric.Decimal `json:"price"`
+	PersonPrice numeric.Decimal `json:"person_price"`
 }
 
 // SalonQR son los datos con los que la clienta paga su seña. Es información

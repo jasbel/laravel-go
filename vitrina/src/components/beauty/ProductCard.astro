@@ -1,0 +1,49 @@
+---
+import BeautyImage from './BeautyImage.astro';
+import PriceTag from './PriceTag.astro';
+import { money, whatsappTo } from '../../lib/format';
+import type { BeautyProduct } from '../../lib/types';
+
+type Props = { product: BeautyProduct; whatsapp: string | null; index?: number };
+
+const { product, whatsapp, index = 0 } = Astro.props;
+const shown = product.offer?.price ?? product.price;
+const meta = [product.line, product.shade].filter(Boolean).join(' · ');
+const cta = whatsappTo(
+    whatsapp,
+    `Hola, me interesa el producto «${product.name}» (${money(shown)}). ¿Está disponible?`,
+);
+---
+
+<article class="reveal group flex flex-col" style={`--i: ${index % 8}`}>
+    <div class="relative aspect-[4/5] overflow-hidden rounded-2xl bg-nude">
+        <BeautyImage src={product.image} alt={product.name} />
+        <span class="tag absolute top-3 left-3 rounded-full border-espresso/20 bg-porcelana/95 text-espresso">
+            {product.brand}
+        </span>
+        {
+            product.offer && (
+                <span class="tag absolute top-3 right-3 rounded-full border-rosa bg-rosa text-porcelana">Oferta</span>
+            )
+        }
+    </div>
+    <div class="mt-3 flex flex-1 flex-col px-1">
+        <h3 class="font-bella text-xl leading-tight font-semibold text-espresso">{product.name}</h3>
+        {meta && <p class="mt-0.5 text-xs text-espresso-suave">{meta}</p>}
+        <div class="mt-auto flex flex-wrap items-end justify-between gap-x-3 gap-y-2 pt-3">
+            <PriceTag price={product.price} offer={product.offer} />
+            {
+                cta && (
+                    <a
+                        href={cta}
+                        target="_blank"
+                        rel="noreferrer"
+                        class="inline-flex min-h-10 items-center border border-espresso/25 px-3.5 text-xs font-semibold text-espresso transition-colors hover:border-oro hover:bg-oro hover:text-porcelana"
+                    >
+                        Consultar
+                    </a>
+                )
+            }
+        </div>
+    </div>
+</article>

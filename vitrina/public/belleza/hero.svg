@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 640" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#eeddd2"/>
+      <stop offset="1" stop-color="#e0c6b4"/>
+    </linearGradient>
+  </defs>
+  <rect width="480" height="640" fill="url(#bg)"/>
+
+  <circle cx="240" cy="290" r="185" stroke="#a5814e" stroke-width="1.5" opacity="0.85"/>
+  <circle cx="240" cy="290" r="146" stroke="#a5814e" stroke-width="1" opacity="0.45"/>
+
+  <g stroke="#8d4c43" stroke-width="1.6" opacity="0.75">
+    <g transform="rotate(0 240 245)"><ellipse cx="240" cy="170" rx="34" ry="76"/></g>
+    <g transform="rotate(60 240 245)"><ellipse cx="240" cy="170" rx="34" ry="76"/></g>
+    <g transform="rotate(120 240 245)"><ellipse cx="240" cy="170" rx="34" ry="76"/></g>
+    <g transform="rotate(180 240 245)"><ellipse cx="240" cy="170" rx="34" ry="76"/></g>
+    <g transform="rotate(240 240 245)"><ellipse cx="240" cy="170" rx="34" ry="76"/></g>
+    <g transform="rotate(300 240 245)"><ellipse cx="240" cy="170" rx="34" ry="76"/></g>
+  </g>
+  <circle cx="240" cy="245" r="20" fill="#b26a5e"/>
+  <circle cx="240" cy="245" r="9" fill="#8d4c43"/>
+
+  <path d="M240 322 C 238 380 244 430 238 500" stroke="#a5814e" stroke-width="1.6"/>
+  <path d="M238 420 C 210 410 196 388 194 362 C 220 366 236 388 238 420 Z" stroke="#a5814e" stroke-width="1.4"/>
+  <path d="M239 460 C 268 452 284 430 286 404 C 258 408 242 428 239 460 Z" stroke="#a5814e" stroke-width="1.4"/>
+
+  <g fill="#b26a5e">
+    <path transform="translate(118 132)" d="M0 -14 C 1.2 -4.6 4.6 -1.2 14 0 C 4.6 1.2 1.2 4.6 0 14 C -1.2 4.6 -4.6 1.2 -14 0 C -4.6 -1.2 -1.2 -4.6 0 -14 Z"/>
+    <path transform="translate(372 110) scale(0.8)" d="M0 -14 C 1.2 -4.6 4.6 -1.2 14 0 C 4.6 1.2 1.2 4.6 0 14 C -1.2 4.6 -4.6 1.2 -14 0 C -4.6 -1.2 -1.2 -4.6 0 -14 Z"/>
+    <path transform="translate(96 372) scale(0.65)" d="M0 -14 C 1.2 -4.6 4.6 -1.2 14 0 C 4.6 1.2 1.2 4.6 0 14 C -1.2 4.6 -4.6 1.2 -14 0 C -4.6 -1.2 -1.2 -4.6 0 -14 Z"/>
+    <path transform="translate(382 416) scale(0.55)" d="M0 -14 C 1.2 -4.6 4.6 -1.2 14 0 C 4.6 1.2 1.2 4.6 0 14 C -1.2 4.6 -4.6 1.2 -14 0 C -4.6 -1.2 -1.2 -4.6 0 -14 Z"/>
+  </g>
+
+  <g stroke="#a5814e" stroke-width="1.2" opacity="0.9">
+    <line x1="150" y1="560" x2="330" y2="560"/>
+    <line x1="180" y1="576" x2="300" y2="576" opacity="0.55"/>
+  </g>
+  <text x="240" y="606" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="30" font-style="italic" fill="#2b1f19" letter-spacing="2">Mariel</text>
+</svg>

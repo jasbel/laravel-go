@@ -68,12 +68,21 @@ import (
 	"app/handlers/salonexpenses"
 	"app/handlers/salonimports"
 	"app/handlers/salonimporttemplates"
+	"app/handlers/salonpackagebookings"
+	"app/handlers/salonpackagecancellations"
+	"app/handlers/salonpackagelines"
+	"app/handlers/salonpackagepayments"
+	"app/handlers/salonpackagerefunds"
+	"app/handlers/salonpackages"
+	"app/handlers/salonpackagesessions"
 	"app/handlers/salonpayments"
 	"app/handlers/salonproducts"
 	"app/handlers/salonrefunds"
 	"app/handlers/salonreschedules"
 	"app/handlers/salonsalevoids"
 	"app/handlers/salonservices"
+	"app/handlers/salonsessioncompletions"
+	"app/handlers/salonsessionreopenings"
 	"app/handlers/salonsettings"
 	"app/handlers/salonstockcounts"
 	"app/handlers/salonstockentries"
@@ -275,6 +284,16 @@ func Web(route *routing.Router, cfg *config.Config) {
 	salon.Post("/appointments/{appointment}/reschedule", salonreschedules.Store).Name("appointments.reschedule")
 	salon.Post("/appointments/{appointment}/refunds", salonrefunds.Store).Name("appointments.refunds")
 
+	salon.Post("/appointments/{appointment}/completion", salonsessioncompletions.Store).Name("appointments.completion")
+	salon.Get("/packages", salonpackagebookings.Index).Name("package-bookings.index")
+	salon.Post("/packages", salonpackagebookings.Store).Name("package-bookings.store")
+	salon.Get("/packages/{booking}", salonpackagebookings.Show).Name("package-bookings.show")
+	salon.Post("/packages/{booking}/payments", salonpackagepayments.Store).Name("package-bookings.payments")
+	salon.Post("/packages/{booking}/sessions", salonpackagesessions.Store).Name("package-bookings.sessions")
+	salon.Post("/packages/{booking}/lines", salonpackagelines.Store).Name("package-bookings.lines")
+	salon.Delete("/packages/{booking}/lines/{line}", salonpackagelines.Destroy).Name("package-bookings.lines.destroy")
+	salon.Post("/packages/{booking}/cancellation", salonpackagecancellations.Store).Name("package-bookings.cancellation")
+	salon.Post("/packages/{booking}/refunds", salonpackagerefunds.Store).Name("package-bookings.refunds")
 	salon.Get("/products", salonproducts.Index).Name("products.index")
 	salon.Get("/products/{product}", salonproducts.Show).Name("products.show")
 	salon.Post("/products/{product}/entries", salonstockentries.Store).Name("products.entries")
@@ -315,6 +334,12 @@ func Web(route *routing.Router, cfg *config.Config) {
 	salonOwner.Post("/products", salonproducts.Store).Name("products.store")
 	salonOwner.Patch("/products/{product}", salonproducts.Update).Name("products.update")
 	salonOwner.Post("/products/{product}/counts", salonstockcounts.Store).Name("products.counts")
+
+	salonOwner.Post("/appointments/{appointment}/reopening", salonsessionreopenings.Store).Name("appointments.reopening")
+	salonOwner.Get("/package-catalog", salonpackages.Index).Name("packages.catalog")
+	salonOwner.Post("/package-catalog", salonpackages.Store).Name("packages.store")
+	salonOwner.Patch("/package-catalog/{package}", salonpackages.Update).Name("packages.update")
+	salonOwner.Delete("/package-catalog/{package}", salonpackages.Destroy).Name("packages.destroy")
 
 	salonOwner.Resource("services", routing.Resource{
 		Index:   salonservices.Index,

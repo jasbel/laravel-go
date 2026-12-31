@@ -1,0 +1,27 @@
+---
+type Props = { number: string; title: string; href?: string; label?: string };
+
+const { number, title, href, label } = Astro.props;
+---
+
+<div class="flex items-end justify-between gap-4">
+    <div>
+        <p class="flex items-center gap-2 text-[11px] font-semibold tracking-[0.3em] text-oro uppercase">
+            <svg class="size-3.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M12 2l1.9 6.1L20 10l-6.1 1.9L12 18l-1.9-6.1L4 10l6.1-1.9z" />
+            </svg>
+            {number}
+        </p>
+        <h2 class="mt-2 font-bella text-4xl leading-tight font-semibold text-espresso">{title}</h2>
+    </div>
+    {
+        href && label && (
+            <a
+                href={href}
+                class="pb-1 text-sm font-semibold text-rosa-hondo underline-offset-4 transition-colors hover:text-rosa hover:underline"
+            >
+                {label} →
+            </a>
+        )
+    }
+</div>

@@ -1,0 +1,45 @@
+---
+import BeautyHouse from '../../layouts/BeautyHouse.astro';
+import ServiceCard from '../../components/beauty/ServiceCard.astro';
+import { getBeautyCatalog, servicesByCategory } from '../../lib/beauty';
+
+const catalog = await getBeautyCatalog();
+const groups = [...servicesByCategory(catalog.services)];
+---
+
+<BeautyHouse
+    title="Servicios"
+    description={`Maquillaje, peinado, uñas y tratamientos en ${catalog.salon.name}. Elige tu servicio y reserva tu hora por WhatsApp.`}
+    salon={catalog.salon}
+>
+    <div class="mx-auto max-w-6xl px-5 py-12 md:px-6 md:py-16">
+        <header class="reveal">
+            <p class="text-[11px] font-semibold tracking-[0.3em] text-oro uppercase">El catálogo</p>
+            <h1 class="mt-3 font-bella text-5xl leading-tight font-medium text-espresso md:text-6xl">Servicios</h1>
+            <p class="mt-4 max-w-lg text-base text-espresso-suave">
+                Todo el salón a la vista. El precio es de lista; si un servicio tiene promoción, verás la oferta al lado.
+            </p>
+        </header>
+
+        {
+            groups.map(([category, services], groupIndex) => (
+                <section class="mt-14" aria-labelledby={`cat-${groupIndex}`}>
+                    <div class="flex items-baseline gap-4">
+                        <h2 id={`cat-${groupIndex}`} class="font-bella text-3xl font-semibold text-espresso italic">
+                            {category}
+                        </h2>
+                        <span class="h-px flex-1 bg-oro/40" aria-hidden="true" />
+                        <span class="text-xs font-semibold tracking-[0.2em] text-espresso-suave uppercase">
+                            {services.length} {services.length === 1 ? 'servicio' : 'servicios'}
+                        </span>
+                    </div>
+                    <div class="mt-8 grid gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
+                        {services.map((service, index) => (
+                            <ServiceCard service={service} whatsapp={catalog.salon.whatsapp} index={index} />
+                        ))}
+                    </div>
+                </section>
+            ))
+        }
+    </div>
+</BeautyHouse>

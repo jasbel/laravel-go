@@ -1,0 +1,37 @@
+---
+import BeautyHouse from '../../layouts/BeautyHouse.astro';
+import PackageCard from '../../components/beauty/PackageCard.astro';
+import { getBeautyCatalog } from '../../lib/beauty';
+
+const catalog = await getBeautyCatalog();
+---
+
+<BeautyHouse
+    title="Paquetes"
+    description={`Paquetes de ${catalog.salon.name}: novia, XV años y más, combinando servicios a precio especial. Reserva por WhatsApp.`}
+    salon={catalog.salon}
+>
+    <div class="mx-auto max-w-6xl px-5 py-12 md:px-6 md:py-16">
+        <header class="reveal">
+            <p class="text-[11px] font-semibold tracking-[0.3em] text-oro uppercase">Combos con precio especial</p>
+            <h1 class="mt-3 font-bella text-5xl leading-tight font-medium text-espresso md:text-6xl">Paquetes</h1>
+            <p class="mt-4 max-w-lg text-base text-espresso-suave">
+                Servicios pensados para ir juntos, de novia a plan de amigas. Cada paquete lista lo que incluye.
+            </p>
+        </header>
+
+        {
+            catalog.packages.length > 0 ? (
+                <div class="mt-10 grid gap-6 md:grid-cols-2">
+                    {catalog.packages.map((pack, index) => (
+                        <PackageCard pack={pack} whatsapp={catalog.salon.whatsapp} index={index} />
+                    ))}
+                </div>
+            ) : (
+                <p class="mt-10 border border-oro/30 bg-nude/50 p-8 text-center text-espresso-suave">
+                    Todavía no hay paquetes publicados. Escríbenos por WhatsApp y armamos uno contigo.
+                </p>
+            )
+        }
+    </div>
+</BeautyHouse>

@@ -1,0 +1,172 @@
+---
+import BeautyHouse from '../../layouts/BeautyHouse.astro';
+import PackageCard from '../../components/beauty/PackageCard.astro';
+import ProductCard from '../../components/beauty/ProductCard.astro';
+import PriceTag from '../../components/beauty/PriceTag.astro';
+import SectionHeader from '../../components/beauty/SectionHeader.astro';
+import ServiceCard from '../../components/beauty/ServiceCard.astro';
+import { getBeautyCatalog } from '../../lib/beauty';
+import { whatsappTo } from '../../lib/format';
+import type { BeautyPackage, BeautyService } from '../../lib/types';
+
+const catalog = await getBeautyCatalog();
+const { salon } = catalog;
+const wa = whatsappTo(salon.whatsapp, 'Hola, quiero reservar una cita en el salón.');
+const featured = catalog.services[0];
+
+const promos = (
+    [
+        ...catalog.packages.filter((pack) => pack.offer).map((pack) => ({ kind: 'Paquete' as const, item: pack })),
+        ...catalog.services.filter((service) => service.offer).map((service) => ({ kind: 'Servicio' as const, item: service })),
+    ]).slice(0, 6);
+const promoHref = (item: BeautyPackage | BeautyService) =>
+    'services' in item ? '/belleza/paquetes' : '/belleza/servicios';
+
+---
+
+<BeautyHouse
+    title="Inicio"
+    description={`Maquillaje, peinado y uñas en ${salon.name}. Mira servicios, paquetes y promociones, y reserva tu hora por WhatsApp.`}
+    salon={salon}
+>
+    <section class="relative overflow-hidden">
+        <div class="absolute -top-24 -right-32 size-96 rounded-full bg-nude blur-3xl" aria-hidden="true" />
+        <div class="relative mx-auto grid max-w-6xl gap-12 px-5 pt-12 pb-16 md:grid-cols-[1.1fr_0.9fr] md:items-center md:px-6 md:pt-16 md:pb-20">
+            <div>
+                <p class="reveal flex items-center gap-2 text-[11px] font-semibold tracking-[0.3em] text-oro uppercase" style="--i: 0">
+                    <svg class="size-3.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                        <path d="M12 2l1.9 6.1L20 10l-6.1 1.9L12 18l-1.9-6.1L4 10l6.1-1.9z" />
+                    </svg>
+                    Salón de belleza
+                </p>
+                <h1 class="reveal mt-4 font-bella text-5xl leading-[1.05] font-medium text-espresso md:text-7xl" style="--i: 1">
+                    Realza tu <em class="text-rosa-hondo italic">belleza</em> natural
+                </h1>
+                <p class="reveal mt-5 max-w-md text-base text-espresso-suave md:text-lg" style="--i: 2">
+                    Maquillaje, peinado y uñas por especialistas. Elige lo que te gusta, escríbenos por WhatsApp y reserva
+                    tu hora.
+                </p>
+                <div class="reveal mt-8 flex flex-wrap gap-3" style="--i: 3">
+                    {wa && (
+                        <a
+                            href={wa}
+                            target="_blank"
+                            rel="noreferrer"
+                            class="btn bg-rosa text-porcelana hover:bg-rosa-hondo"
+                        >
+                            Reservar por WhatsApp
+                        </a>
+                    )}
+                    <a
+                        href="/belleza/servicios"
+                        class="btn border border-espresso/25 text-espresso transition-colors hover:border-rosa hover:text-rosa-hondo"
+                    >
+                        Ver servicios
+                    </a>
+                </div>
+            </div>
+            <div class="reveal relative md:justify-self-end" style="--i: 2">
+                <div class="aspect-[3/4] w-64 overflow-hidden rounded-t-full rounded-b-2xl bg-nude md:w-80">
+                    <img
+                        src="/belleza/hero.svg"
+                        alt=""
+                        class="h-full w-full object-cover"
+                        loading="eager"
+                        fetchpriority="high"
+                    />
+                </div>
+                {
+                    promos[0] && (
+                        <a
+                            href={promoHref(promos[0].item)}
+                            class="absolute bottom-14 -left-4 -rotate-4 border border-oro/50 bg-porcelana px-4 py-3 shadow-lg shadow-espresso/10 transition-transform hover:scale-105 md:-left-12"
+                        >
+                            <span class="block text-[10px] font-semibold tracking-[0.2em] text-oro uppercase">
+                                {promos[0].kind} en oferta
+                            </span>
+                            <span class="mt-1 block font-bella text-xl leading-tight font-semibold text-espresso">
+                                {promos[0].item.name}
+                            </span>
+                        </a>
+                    )
+                }
+            </div>
+        </div>
+    </section>
+
+    {
+        promos.length > 0 && (
+            <section class="mx-auto max-w-6xl px-5 py-10 md:px-6">
+                <SectionHeader number="01 · Promociones" title="Ofertas vigentes" href="/belleza/paquetes" label="Ver paquetes" />
+                <div class="no-scrollbar mt-8 flex snap-x gap-5 overflow-x-auto pb-2 md:grid md:grid-cols-3 md:overflow-visible">
+                    {promos.map((promo, index) => (
+                        <a
+                            href={promoHref(promo.item)}
+                            class="reveal group w-72 shrink-0 snap-start border border-oro/30 bg-nude/50 p-5 transition-colors hover:bg-nude md:w-auto"
+                            style={`--i: ${index % 3}`}
+                        >
+                            <span class="tag border-espresso/25 text-espresso-suave">{promo.kind}</span>
+                            <h3 class="mt-3 font-bella text-2xl leading-tight font-semibold text-espresso">
+                                {promo.item.name}
+                            </h3>
+                            <div class="mt-3">
+                                <PriceTag price={promo.item.price} offer={promo.item.offer} />
+                            </div>
+                        </a>
+                    ))}
+                </div>
+            </section>
+        )
+    }
+
+    <section class="mx-auto max-w-6xl px-5 py-10 md:px-6">
+        <SectionHeader number="02 · Servicios" title="Lo que hacemos" href="/belleza/servicios" label="Ver todos" />
+        <div class="mt-8 grid gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
+            {catalog.services.slice(0, 6).map((service, index) => (
+                <ServiceCard service={service} whatsapp={salon.whatsapp} index={index} />
+            ))}
+        </div>
+    </section>
+
+    <section class="mx-auto max-w-6xl px-5 py-10 md:px-6">
+        <SectionHeader number="03 · Paquetes" title="Combos con precio especial" href="/belleza/paquetes" label="Ver todos" />
+        <div class="mt-8 grid gap-6 md:grid-cols-2">
+            {catalog.packages.slice(0, 2).map((pack, index) => (
+                <PackageCard pack={pack} whatsapp={salon.whatsapp} index={index} />
+            ))}
+        </div>
+    </section>
+
+    <section class="mx-auto max-w-6xl px-5 py-10 md:px-6">
+        <SectionHeader number="04 · Productos" title="Para tu nécessaire" href="/belleza/productos" label="Ver todos" />
+        <div class="mt-8 grid gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-4">
+            {catalog.products.slice(0, 4).map((product, index) => (
+                <ProductCard product={product} whatsapp={salon.whatsapp} index={index} />
+            ))}
+        </div>
+    </section>
+
+    <section class="bg-espresso text-porcelana">
+        <div class="mx-auto flex max-w-6xl flex-col items-center gap-5 px-5 py-16 text-center md:px-6 md:py-20">
+            <p class="reveal text-[11px] font-semibold tracking-[0.3em] text-oro uppercase">Tu cita te espera</p>
+            <h2 class="reveal max-w-xl font-bella text-4xl leading-tight font-medium md:text-5xl" style="--i: 1">
+                ¿Lista para <em class="text-nude-profundo italic">brillar</em>?
+            </h2>
+            <p class="reveal max-w-md text-sm text-porcelana/75 md:text-base" style="--i: 2">
+                {featured && `Prueba un ${featured.name.toLowerCase()} o escríbenos por lo que necesites.`} Reservar toma un
+                mensaje.
+            </p>
+            {wa && (
+                <a
+                    href={wa}
+                    target="_blank"
+                    rel="noreferrer"
+                    class="reveal btn bg-rosa text-porcelana hover:bg-rosa-hondo"
+                    style="--i: 3"
+                >
+                    Reservar por WhatsApp
+                </a>
+            )}
+        </div>
+    </section>
+</BeautyHouse>

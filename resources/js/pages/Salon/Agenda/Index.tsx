@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Form, Link, router } from '@inertiajs/react';
-import { CalendarPlus, Check, CircleSlash, ImageIcon, MessageCircle, UserX, Wallet, X } from 'lucide-react';
+import { CalendarPlus, Check, CircleSlash, ImageIcon, MessageCircle, UserX, Wallet, X, Gift } from 'lucide-react';
 import AgendaImage from '@/components/AgendaImage';
 import ClientSearch from '@/components/ClientSearch';
 import AppLayout from '@/layouts/AppLayout';
@@ -56,6 +56,16 @@ export default function Index({
     const [picture, setPicture] = useState(
         () => typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('image'),
     );
+
+    const [onlyPackages, setOnlyPackages] = useState(false);
+    const hasPackages = appointments.some((appointment) => appointment.package_booking_id);
+    // En la pestaña de paquetes las sesiones van juntas por evento.
+    const listed =
+        hasPackages && onlyPackages
+            ? appointments
+                  .filter((appointment) => appointment.package_booking_id)
+                  .sort((a, b) => a.package_booking_id! - b.package_booking_id! || a.start_min - b.start_min)
+            : appointments;
 
     function goTo(nextDate: string, nextStylist = stylistId) {
         const query = new URLSearchParams({ date: nextDate });
@@ -137,6 +147,17 @@ export default function Index({
             )}
 
             <div className={`space-y-3 ${booking ? 'mt-6' : ''}`}>
+                {hasPackages && (
+                    <div className="flex gap-2">
+                        <Button variant={onlyPackages ? 'secondary' : 'primary'} onClick={() => setOnlyPackages(false)}>
+                            Todas
+                        </Button>
+                        <Button variant={onlyPackages ? 'primary' : 'secondary'} onClick={() => setOnlyPackages(true)}>
+                            <Gift className="size-4" aria-hidden />
+                            Paquetes
+                        </Button>
+                    </div>
+                )}
                 {appointments.length === 0 ? (
                     <Card>
                         <EmptyState
@@ -145,7 +166,7 @@ export default function Index({
                         />
                     </Card>
                 ) : (
-                    appointments.map((appointment) => (
+                    listed.map((appointment) => (
                         <AppointmentRow key={appointment.id} appointment={appointment} settings={settings} />
                     ))
                 )}
@@ -195,6 +216,9 @@ function AppointmentRow({ appointment, settings }: { appointment: SalonAppointme
                     <div className="mt-2 flex flex-wrap gap-1.5">
                         <Badge tone={statusTones[appointment.status]}>{statusLabels[appointment.status]}</Badge>
                         <Badge tone="ink">{sourceLabels[appointment.source]}</Badge>
+                        {appointment.package_booking_id && (
+                            <Badge tone="ochre">Paquete · {appointment.person_label}</Badge>
+                        )}
                         {appointment.campaign && <Badge tone="denim">{appointment.campaign}</Badge>}
                     </div>
                 </div>
@@ -215,11 +239,24 @@ function AppointmentRow({ appointment, settings }: { appointment: SalonAppointme
                     </Button>
                 )}
 
-                {appointment.status !== 'completed' && (
+                {appointment.status !== 'completed' && !appointment.package_booking_id && (
                     <Button size="sm" variant="primary" href={`/salon/appointments/${appointment.id}`}>
                         <Wallet className="size-4" aria-hidden />
                         Cobrar
                     </Button>
+                )}
+
+                {appointment.status !== 'completed' && appointment.package_booking_id && (
+                    <>
+                        <Button size="sm" variant="primary" href={`/salon/appointments/${appointment.id}`}>
+                            <Check className="size-4" aria-hidden />
+                            Marcar hecha
+                        </Button>
+                        <Button size="sm" href={`/salon/packages/${appointment.package_booking_id}`}>
+                            <Gift className="size-4" aria-hidden />
+                            Ver paquete
+                        </Button>
+                    </>
                 )}
 
                 {(appointment.status === 'pending' || appointment.status === 'pending_deposit') &&

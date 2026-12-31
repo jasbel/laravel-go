@@ -45,6 +45,15 @@ func Config(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
+	packages, err := model.Query[models.SalonPackage]().
+		WhereEq("active", true).
+		WhereEq("public", true).
+		OrderBy("name").
+		Get(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+
 	config := storefront.SalonConfig{
 		Name:            settings.Name,
 		Address:         settings.Address,
@@ -54,6 +63,10 @@ func Config(r *web.Request) *web.Response {
 		MinDeposit:      settings.MinDeposit,
 		Services:        make([]storefront.SalonServiceCard, 0, len(services)),
 		Stylists:        make([]storefront.SalonStylistCard, 0, len(stylists)),
+		Packages:        make([]storefront.SalonPackageCard, 0, len(packages)),
+	}
+	for _, pack := range packages {
+		config.Packages = append(config.Packages, storefront.NewSalonPackage(r, pack))
 	}
 	for _, service := range services {
 		config.Services = append(config.Services, storefront.NewSalonService(r, service))

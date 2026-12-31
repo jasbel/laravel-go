@@ -72,7 +72,18 @@ func Index(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
+	packagePayments, err := model.Query[models.SalonPackagePayment]().
+		WhereEq("paid_date", today).
+		WhereEq("is_refund", false).
+		Get(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+
 	totals := DayTotals{Count: int64(len(attended))}
+	for _, payment := range packagePayments {
+		totals.add(payment.Method, payment.Amount)
+	}
 	for _, payment := range payments {
 		totals.add(payment.Method, payment.Amount)
 	}

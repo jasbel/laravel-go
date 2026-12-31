@@ -240,7 +240,17 @@ func Show(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
+	var booking *models.SalonPackageBooking
+	if appointment.PackageBookingID != nil {
+		found, err := model.Find[models.SalonPackageBooking](r, *appointment.PackageBookingID)
+		if err != nil {
+			return web.Fail(err)
+		}
+		booking = &found
+	}
+
 	return inertia.Render("Salon/Appointments/Show", inertia.Props{
+		"packageBooking":  booking,
 		"serviceUses":     serviceUses,
 		"refunds":         refunds,
 		"refundMethods":   models.SalonOutflowMethods,

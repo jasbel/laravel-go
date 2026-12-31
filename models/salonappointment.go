@@ -171,6 +171,9 @@ type SalonAppointment struct {
 	CancelledAt     *time.Time             `json:"cancelled_at"`
 	CreatedAt       time.Time              `json:"created_at"`
 	UpdatedAt       time.Time              `json:"updated_at"`
+	// PackageBookingID marca una sesión de paquete: se cobra por el paquete.
+	PackageBookingID *int64  `json:"package_booking_id"`
+	PersonLabel      *string `json:"person_label"`
 
 	Client   *SalonClient           `json:"client,omitzero" model:"belongs_to"`
 	Stylist  *SalonStylist          `json:"stylist,omitzero" model:"belongs_to"`
@@ -237,6 +240,10 @@ type SalonRefund struct {
 
 // Balance es lo que falta cobrar de la cita.
 func (a SalonAppointment) Balance() numeric.Decimal {
+	// La deuda de una sesión de paquete vive en la reserva del paquete.
+	if a.PackageBookingID != nil {
+		return numeric.Decimal{}
+	}
 	balance := a.Total.Sub(a.PaidAmount)
 	if balance.Sign() < 0 {
 		return numeric.Decimal{}

@@ -438,3 +438,63 @@ export type PlacedSalonAppointment = {
     appointment: SalonAppointment;
     token: string;
 };
+
+/* Sitio propio del salón (marielbeautyhousemakeup.asbel.dev): catálogo para
+   mirar y reserva por WhatsApp. El contrato de /api/salon/catalog está en
+   docs/beauty-catalog.md; los montos viajan como texto, como todo Decimal. */
+
+export type Offer = {
+    /** Precio de la oferta; el precio real del servicio o paquete queda al lado, tachado. */
+    price: string;
+    /** Rótulo corto de la promoción, como «Promo de enero». */
+    label: string | null;
+    /** Último día de la oferta, como «2027-01-31»; null no vence. */
+    ends_at: string | null;
+};
+
+export type BeautyService = {
+    id: number;
+    name: string;
+    category: string;
+    description: string | null;
+    image: string | null;
+    duration_minutes: number;
+    price: string;
+    offer: Offer | null;
+};
+
+/** Un paquete combina servicios del salón con un precio propio, como «Novia + 3 acompañantes». */
+export type BeautyPackage = {
+    id: number;
+    name: string;
+    description: string | null;
+    image: string | null;
+    services: { name: string; quantity: number }[];
+    price: string;
+    offer: Offer | null;
+};
+
+export type BeautyProduct = {
+    id: number;
+    name: string;
+    brand: string;
+    line: string | null;
+    shade: string | null;
+    category: string;
+    image: string | null;
+    price: string;
+    offer: Offer | null;
+};
+
+export type BeautyCatalog = {
+    salon: {
+        name: string;
+        address: string;
+        /** Número de WhatsApp en dígitos, con país (59170000000). */
+        whatsapp: string;
+        instagram: string | null;
+    };
+    services: BeautyService[];
+    packages: BeautyPackage[];
+    products: BeautyProduct[];
+};

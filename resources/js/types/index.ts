@@ -486,6 +486,8 @@ export type SalonAppointment = {
     paid_amount: string;
     refunded_amount: string;
     notes: string | null;
+    package_booking_id: number | null;
+    person_label: string | null;
     completed_at: string | null;
     cancelled_at: string | null;
     created_at: string;
@@ -863,4 +865,66 @@ export type SalonSale = {
     created_at: string;
     lines?: SalonStockMovement[];
     payments?: { id: number; amount: string; method: SalonMethod; paid_date: string }[];
+};
+
+export type SalonPackageService = { id: number; package_id: number; service_id: number; for_companion: boolean };
+
+export type SalonPackageCommission = {
+    id: number;
+    package_id: number;
+    service_id: number;
+    stylist_id: number;
+    amount: string;
+};
+
+export type SalonPackage = {
+    id: number;
+    name: string;
+    description: string | null;
+    base_price: string;
+    person_price: string;
+    active: boolean;
+    public: boolean;
+    image_url?: string | null;
+    services?: SalonPackageService[];
+    commissions?: SalonPackageCommission[];
+};
+
+export type SalonPackageLine = {
+    id: number;
+    person: string;
+    service_id: number | null;
+    service_name: string;
+    price: string;
+    is_extra: boolean;
+    appointment_id: number | null;
+};
+
+export type SalonPackagePayment = {
+    id: number;
+    amount: string;
+    method: SalonMethod;
+    is_refund: boolean;
+    note: string | null;
+    paid_date: string;
+    created_by?: { name: string };
+};
+
+export type SalonPackageBooking = {
+    id: number;
+    code: string;
+    package_name: string;
+    client_name: string;
+    client_phone: string;
+    event_date: string;
+    companions: number;
+    total: string;
+    paid_amount: string;
+    refunded_amount: string;
+    balance: string;
+    status: 'booked' | 'cancelled';
+    notes: string | null;
+    lines?: SalonPackageLine[];
+    payments?: SalonPackagePayment[];
+    appointments?: SalonAppointment[];
 };

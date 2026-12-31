@@ -1,6 +1,7 @@
 @import 'tailwindcss';
 @import '@fontsource-variable/bricolage-grotesque';
 @import '@fontsource-variable/hanken-grotesk';
+@import '@fontsource-variable/cormorant-garamond';
 
 /* Hilo's atelier palette: warm paper, denim ink and a cochineal thread. */
 @theme {
@@ -17,6 +18,17 @@
     --color-ink-soft: #63594e;
     --color-moss: #2f6b4f;
     --color-ochre: #8a5409;
+
+    /* Mariel Beauty House, el subdominio del salón: porcelana, nude y oro viejo. */
+    --font-bella: 'Cormorant Garamond Variable', Georgia, serif;
+    --color-porcelana: #f8f1ea;
+    --color-nude: #eeddd2;
+    --color-nude-profundo: #e0c6b4;
+    --color-rosa: #b26a5e;
+    --color-rosa-hondo: #8d4c43;
+    --color-oro: #a5814e;
+    --color-espresso: #2b1f19;
+    --color-espresso-suave: #7d6a5f;
 
     --animate-rise: rise 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) both;
     --animate-breathe: breathe 1.8s ease-in-out infinite;

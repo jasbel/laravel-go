@@ -25,6 +25,12 @@ interface ImportMetaEnv {
     readonly PUBLIC_SHOP_DOMAIN?: string;
     /** Dominio propio de la perfumería (https://perfumes.asbel.dev). Vacío, la muestra la tienda general. */
     readonly PUBLIC_PERFUMES_URL?: string;
+    /**
+     * Fuerza los datos de ejemplo del sitio del salón (src/lib/beauty-mock.ts) aunque
+     * la API ya publique /api/salon/catalog. Pensado para desarrollo: sin ella la
+     * API manda, y el mock solo aparece mientras el endpoint no exista.
+     */
+    readonly PUBLIC_BEAUTY_MOCK?: string;
 }
 
 declare namespace App {

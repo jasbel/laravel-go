@@ -1,5 +1,5 @@
 import { defineMiddleware } from 'astro:middleware';
-import { generalOnly, isPerfumesSite, perfumesPaths, perfumesUrl, resolveShop, within } from './lib/shop';
+import { beautyPaths, generalOnly, isBeautySite, isPerfumesSite, perfumesPaths, perfumesUrl, resolveShop, within } from './lib/shop';
 
 export const onRequest = defineMiddleware(async (context, next) => {
     // Los archivos de la vitrina no necesitan saber de qué marca son.
@@ -27,6 +27,18 @@ export const onRequest = defineMiddleware(async (context, next) => {
         }
 
         return within(pathname, perfumesPaths) ? next() : context.redirect('/', 302);
+    }
+
+    // El salón tiene su propio dominio: solo atiende su catálogo y sus errores.
+    if (isBeautySite(context.url)) {
+        context.locals.shop = null;
+        context.locals.perfumes = false;
+
+        if (pathname === '/') {
+            return next(`/belleza${search}`);
+        }
+
+        return within(pathname, beautyPaths) ? next() : context.redirect('/', 302);
     }
 
     const shop = await resolveShop(context.url);

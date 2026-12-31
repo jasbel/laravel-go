@@ -28,9 +28,11 @@ import SalonLines, {
     syncUses,
     type ServiceLine,
 } from '@/components/SalonLines';
+import PackageSession from '@/components/PackageSession';
 import type {
     AuditLog,
     SalonAppointment,
+    SalonPackageBooking,
     SalonProduct,
     SalonRefund,
     SalonService,
@@ -57,6 +59,8 @@ type Props = {
     serviceUses: SalonServiceProduct[];
     refunds: SalonRefund[];
     refundMethods: string[];
+    /** La reserva, cuando la cita es una sesión de paquete. */
+    packageBooking: SalonPackageBooking | null;
 };
 
 const COLLECTABLE = ['pending_deposit', 'pending', 'confirmed', 'in_progress'];
@@ -76,6 +80,7 @@ export default function Show({
     serviceUses,
     refunds,
     refundMethods,
+    packageBooking,
 }: Props) {
     const [correcting, setCorrecting] = useState(false);
     const spent = used.filter((movement) => movement.kind === 'use');
@@ -112,16 +117,30 @@ export default function Show({
                 }
             />
 
-            <div className="mb-6 grid grid-cols-2 gap-4 md:grid-cols-4">
-                <Stat label="Total" value={money(appointment.total)} />
-                <Stat label="Cobrado" value={money(appointment.paid_amount)} />
-                <Stat label="Saldo" value={money(balance)} />
-                <Stat label="Seña pedida" value={money(appointment.deposit_required)} />
-            </div>
+            {!packageBooking && (
+                <div className="mb-6 grid grid-cols-2 gap-4 md:grid-cols-4">
+                    <Stat label="Total" value={money(appointment.total)} />
+                    <Stat label="Cobrado" value={money(appointment.paid_amount)} />
+                    <Stat label="Saldo" value={money(balance)} />
+                    <Stat label="Seña pedida" value={money(appointment.deposit_required)} />
+                </div>
+            )}
 
             <div className="grid items-start gap-6 lg:grid-cols-3">
                 <div className="space-y-6 lg:col-span-2">
-                    {(collectable && !upcoming) || correcting ? (
+                    {packageBooking && (
+                        <PackageSession
+                            appointment={appointment}
+                            booking={packageBooking}
+                            stylists={stylists}
+                            products={products}
+                            used={used}
+                            serviceUses={serviceUses}
+                            today={today}
+                        />
+                    )}
+
+                    {packageBooking ? null : (collectable && !upcoming) || correcting ? (
                         <CheckoutCard
                             key={correcting ? 'correction' : 'checkout'}
                             appointment={appointment}
@@ -195,7 +214,7 @@ export default function Show({
                         </>
                     )}
 
-                    {appointment.status === 'completed' && !correcting && (
+                    {!packageBooking && appointment.status === 'completed' && !correcting && (
                         <Card title="¿Se cobró mal?">
                             {correctionBlock ? (
                                 <p className="text-sm text-ink-soft">{correctionBlock}</p>
@@ -223,11 +242,13 @@ export default function Show({
                             <RefundCard appointment={appointment} refunds={refunds} methods={refundMethods} />
                         )}
 
-                    {upcoming && <AdvanceCard appointmentId={appointment.id} balance={balance} methods={methods} />}
+                    {!packageBooking && upcoming && (
+                        <AdvanceCard appointmentId={appointment.id} balance={balance} methods={methods} />
+                    )}
 
                     {deposit && <DepositReview paymentId={deposit.id} amount={deposit.amount} />}
 
-                    <Card title="Pagos de esta cita">
+                    <Card title="Pagos de esta cita" className={packageBooking ? 'hidden' : ''}>
                         {payments.length === 0 ? (
                             <p className="text-sm text-ink-soft">Todavía no entró nada por esta cita.</p>
                         ) : (

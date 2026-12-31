@@ -449,9 +449,15 @@ Cuatro bloques, entregados y probados por separado. Sin cuentas para las especia
 - **Duración:** se escribe en horas:minutos (0:90 → 1:30); la base sigue en minutos.
 - **Imagen de la agenda:** se dibuja en el navegador; copiar, y abrir el grupo de WhatsApp para pegarla.
 
-### 10.2 Paquetes (pendiente)
+### 10.2 Paquetes (hecho el 2026-12-31)
 
-Precio base (novia) + precio por acompañante, con extras, varias fechas y pagos libres. Comisión proporcional al precio normal, o monto fijo por especialista que propone el catálogo y cada reserva puede cambiar.
+- **Catálogo** (dueña): precio de la novia + precio por acompañante, qué incluye cada una, foto, y monto fijo por especialista opcional.
+- **Reserva:** guarda una línea por persona y servicio con su parte del precio (proporcional al precio normal; el redondeo cae en la última). Cambiar el catálogo no toca reservas. Se puede sumar acompañantes y extras.
+- **Sesiones:** cada una es una cita normal (`package_booking_id`, `person_label`) de una persona con una especialista. No se cobra: se marca como hecha, con asistentes y producto gastado, y ahí se congelan las comisiones. La dueña puede reabrirla si no se pagó.
+- **Comisión:** monto escrito en la sesión, o el del paquete para esa especialista, o proporcional a la parte.
+- **Plata:** pagos libres y devoluciones en `salon_package_payments`; entran al balance, al arqueo y a «cobrado por persona».
+- **Cancelar:** libera las citas abiertas y permite devolver.
+- **Público:** la página del salón muestra los paquetes marcados, con botón de WhatsApp.
 
 ### 10.3 Alquiler (pendiente)
 

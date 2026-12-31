@@ -1,0 +1,58 @@
+---
+// Los paquetes de boda: se muestran con precio «desde» y se coordinan por WhatsApp,
+// porque las fechas y las acompañantes se conversan.
+import type { SalonConfig } from '../lib/types';
+
+type Package = {
+    id: number;
+    name: string;
+    description: string | null;
+    image: string | null;
+    price: string;
+    person_price: string;
+};
+
+interface Props {
+    config: SalonConfig & { packages?: Package[] };
+}
+
+const { config } = Astro.props;
+const bs = (value: string) => `Bs ${Number(value).toLocaleString('es-BO')}`;
+const ask = (name: string) =>
+    `${config.whatsapp}?text=${encodeURIComponent(`Hola, quiero información del paquete ${name}.`)}`;
+---
+
+{
+    (config.packages?.length ?? 0) > 0 && (
+        <section class="mt-10" aria-labelledby="paquetes">
+            <h2 id="paquetes" class="font-display text-2xl font-extrabold tracking-tight">
+                Paquetes para novias y eventos
+            </h2>
+            <ul class="mt-4 space-y-5">
+                {config.packages!.map((pack) => (
+                    <li class="border border-ink/15">
+                        {pack.image && (
+                            <img src={pack.image} alt={pack.name} loading="lazy" class="aspect-video w-full object-cover" />
+                        )}
+                        <div class="p-4">
+                            <h3 class="text-lg font-bold">{pack.name}</h3>
+                            {pack.description && <p class="mt-1 text-ink-soft">{pack.description}</p>}
+                            <p class="mt-2 font-semibold">
+                                Desde {bs(pack.price)}
+                                {Number(pack.person_price) > 0 && ` · ${bs(pack.person_price)} por acompañante`}
+                            </p>
+                            {config.whatsapp && (
+                                <a
+                                    href={ask(pack.name)}
+                                    class="mt-3 flex min-h-12 items-center justify-center border border-ink px-4 font-semibold"
+                                >
+                                    Preguntar por WhatsApp
+                                </a>
+                            )}
+                        </div>
+                    </li>
+                ))}
+            </ul>
+        </section>
+    )
+}

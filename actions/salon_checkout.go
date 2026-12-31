@@ -81,6 +81,9 @@ func CheckoutSalonAppointment(ctx context.Context, appointment *models.SalonAppo
 	if appointment.AppointmentDate > models.SalonToday(ctx) {
 		return web.Errorf(http.StatusConflict, "La cita %s es del %s: todavía no se puede dar por atendida. Si la clienta adelanta plata, regístrala como pago a cuenta.", appointment.Code, appointment.AppointmentDate)
 	}
+	if appointment.PackageBookingID != nil {
+		return web.Errorf(http.StatusConflict, "La cita %s es de un paquete: márcala como hecha; se cobra en la reserva.", appointment.Code)
+	}
 	if len(checkout.Items) == 0 {
 		return rules.Fail("items", "Deja al menos un servicio en la atención.")
 	}
@@ -454,6 +457,9 @@ func isSalonMethod(method string) bool {
 func TakeSalonAdvance(ctx context.Context, appointment *models.SalonAppointment, advance SalonCheckoutPayment) error {
 	if !appointment.IsOpen() {
 		return web.Errorf(http.StatusConflict, "La cita %s ya no recibe pagos a cuenta.", appointment.Code)
+	}
+	if appointment.PackageBookingID != nil {
+		return web.Errorf(http.StatusConflict, "La cita %s es de un paquete: el pago se anota en la reserva.", appointment.Code)
 	}
 
 	amount := models.Bolivianos(advance.Amount)

@@ -1,0 +1,82 @@
+---
+import BeautyHouse from '../../layouts/BeautyHouse.astro';
+import ProductCard from '../../components/beauty/ProductCard.astro';
+import { getBeautyCatalog } from '../../lib/beauty';
+
+const catalog = await getBeautyCatalog();
+const category = Astro.url.searchParams.get('categoria') ?? '';
+const brand = Astro.url.searchParams.get('marca') ?? '';
+
+const categories = [...new Set(catalog.products.map((product) => product.category))];
+const brands = [...new Set(catalog.products.map((product) => product.brand))];
+const products = catalog.products.filter(
+    (product) => (!category || product.category === category) && (!brand || product.brand === brand),
+);
+
+const filterHref = (change: { categoria?: string; marca?: string }) => {
+    const params = new URLSearchParams();
+    const nextCategory = change.categoria !== undefined ? change.categoria : category;
+    const nextBrand = change.marca !== undefined ? change.marca : brand;
+    if (nextCategory) params.set('categoria', nextCategory);
+    if (nextBrand) params.set('marca', nextBrand);
+    const query = params.toString();
+
+    return `/belleza/productos${query ? `?${query}` : ''}`;
+};
+
+const chipClass = (active: boolean) =>
+    [
+        'inline-flex min-h-10 items-center border px-4 text-xs font-semibold transition-colors',
+        active
+            ? 'border-espresso bg-espresso text-porcelana'
+            : 'border-espresso/25 text-espresso hover:border-oro hover:text-oro',
+    ].join(' ');
+---
+
+<BeautyHouse
+    title="Productos"
+    description={`Productos de maquillaje, piel y uñas disponibles en ${catalog.salon.name}. Consulta por WhatsApp lo que te interese.`}
+    salon={catalog.salon}
+>
+    <div class="mx-auto max-w-6xl px-5 py-12 md:px-6 md:py-16">
+        <header class="reveal">
+            <p class="text-[11px] font-semibold tracking-[0.3em] text-oro uppercase">Para llevar a casa</p>
+            <h1 class="mt-3 font-bella text-5xl leading-tight font-medium text-espresso md:text-6xl">Productos</h1>
+            <p class="mt-4 max-w-lg text-base text-espresso-suave">
+                Lo mismo que usamos en el salón, para tu neceser. Por ahora se consulta y se compra en el salón: pregunta
+                por WhatsApp y te lo apartamos.
+            </p>
+        </header>
+
+        <div class="mt-8 flex flex-wrap gap-2" role="group" aria-label="Filtrar por categoría">
+            <a href={filterHref({ categoria: '' })} class={chipClass(!category)}>{category ? 'Todas' : 'Categorías'}</a>
+            {categories.map((name) => (
+                <a href={filterHref({ categoria: name })} class={chipClass(category === name)} aria-current={category === name ? 'true' : undefined}>
+                    {name}
+                </a>
+            ))}
+        </div>
+        <div class="mt-3 flex flex-wrap gap-2" role="group" aria-label="Filtrar por marca">
+            <a href={filterHref({ marca: '' })} class={chipClass(!brand)}>{brand ? 'Todas' : 'Marcas'}</a>
+            {brands.map((name) => (
+                <a href={filterHref({ marca: name })} class={chipClass(brand === name)} aria-current={brand === name ? 'true' : undefined}>
+                    {name}
+                </a>
+            ))}
+        </div>
+
+        {
+            products.length > 0 ? (
+                <div class="mt-10 grid gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-4">
+                    {products.map((product, index) => (
+                        <ProductCard product={product} whatsapp={catalog.salon.whatsapp} index={index} />
+                    ))}
+                </div>
+            ) : (
+                <p class="mt-10 border border-oro/30 bg-nude/50 p-8 text-center text-espresso-suave">
+                    No hay productos con ese filtro. Prueba con otra categoría o marca.
+                </p>
+            )
+        }
+    </div>
+</BeautyHouse>

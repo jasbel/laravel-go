@@ -54,6 +54,9 @@ func CheckSalonCorrection(ctx context.Context, user *models.User, appointment mo
 	if appointment.Status != models.SalonCompleted {
 		return web.Errorf(http.StatusConflict, "Solo se corrige una atención ya cobrada.")
 	}
+	if appointment.PackageBookingID != nil {
+		return web.Errorf(http.StatusConflict, "Es una sesión de paquete: se reabre en vez de corregirse.")
+	}
 
 	return checkSalonCashierDay(ctx, user, appointment.AppointmentDate)
 }

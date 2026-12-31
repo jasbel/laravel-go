@@ -1,0 +1,41 @@
+---
+import { day, money } from '../../lib/format';
+import type { Offer } from '../../lib/types';
+
+type Props = { price: string; offer?: Offer | null; size?: 'md' | 'lg' };
+
+const { price, offer = null, size = 'md' } = Astro.props;
+const hasOffer = offer !== null && Number(offer.price) < Number(price);
+const big = size === 'lg';
+---
+
+{
+    hasOffer && offer ? (
+        <p class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+            <span
+                class:list={[
+                    'font-bella font-semibold text-rosa-hondo tabular-nums',
+                    big ? 'text-4xl' : 'text-2xl',
+                ]}
+            >
+                {money(offer.price)}
+            </span>
+            <span class:list={['text-espresso-suave line-through tabular-nums', big ? 'text-lg' : 'text-sm']}>
+                {money(price)}
+            </span>
+        </p>
+    ) : (
+        <p class:list={['font-bella font-semibold text-espresso tabular-nums', big ? 'text-4xl' : 'text-2xl']}>
+            {money(price)}
+        </p>
+    )
+}
+{
+    hasOffer && offer && (offer.label || offer.ends_at) && (
+        <p class="mt-1 text-[11px] font-semibold tracking-[0.14em] text-oro uppercase">
+            {offer.label}
+            {offer.label && offer.ends_at && ' · '}
+            {offer.ends_at && `Válido hasta ${day(offer.ends_at)}`}
+        </p>
+    )
+}
