@@ -21,23 +21,18 @@ const cta = whatsappTo(
     <div class="flex flex-1 flex-col p-5 md:p-6">
         <h3 class="font-bella text-3xl leading-tight font-semibold text-espresso">{pack.name}</h3>
         {pack.description && <p class="mt-2 text-sm text-espresso-suave">{pack.description}</p>}
-        <ul class="mt-4 space-y-1.5 text-sm text-espresso">
-            {
-                pack.services.map((item) => (
-                    <li class="flex items-baseline gap-2">
-                        <svg class="size-3 shrink-0 translate-y-px text-oro" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                            <path d="M12 2l1.9 6.1L20 10l-6.1 1.9L12 18l-1.9-6.1L4 10l6.1-1.9z" />
-                        </svg>
-                        <span>
-                            {item.name}
-                            {item.quantity > 1 && <span class="text-espresso-suave"> × {item.quantity}</span>}
-                        </span>
-                    </li>
-                ))
-            }
-        </ul>
         <div class="mt-5 flex flex-wrap items-end justify-between gap-x-3 gap-y-2 border-t border-oro/30 pt-4">
-            <PriceTag price={pack.price} offer={pack.offer} size="lg" />
+            <div>
+                <PriceTag price={pack.price} offer={pack.offer} size="lg" />
+                {
+                    Number(pack.person_price) > 0 && (
+                        <p class="mt-1 text-sm text-espresso-suave">
+                            Cada acompañante suma{' '}
+                            <span class="font-semibold text-espresso tabular-nums">{money(pack.person_price)}</span>
+                        </p>
+                    )
+                }
+            </div>
             {
                 cta && (
                     <a

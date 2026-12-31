@@ -12,7 +12,6 @@ import type { BeautyPackage, BeautyService } from '../../lib/types';
 const catalog = await getBeautyCatalog();
 const { salon } = catalog;
 const wa = whatsappTo(salon.whatsapp, 'Hola, quiero reservar una cita en el salón.');
-const featured = catalog.services[0];
 
 const promos = (
     [
@@ -28,6 +27,7 @@ const promoHref = (item: BeautyPackage | BeautyService) =>
     title="Inicio"
     description={`Maquillaje, peinado y uñas en ${salon.name}. Mira servicios, paquetes y promociones, y reserva tu hora por WhatsApp.`}
     salon={salon}
+    showProducts={catalog.products.length > 0}
 >
     <section class="relative overflow-hidden">
         <div class="absolute -top-24 -right-32 size-96 rounded-full bg-nude blur-3xl" aria-hidden="true" />
@@ -128,23 +128,31 @@ const promoHref = (item: BeautyPackage | BeautyService) =>
         </div>
     </section>
 
-    <section class="mx-auto max-w-6xl px-5 py-10 md:px-6">
-        <SectionHeader number="03 · Paquetes" title="Combos con precio especial" href="/belleza/paquetes" label="Ver todos" />
-        <div class="mt-8 grid gap-6 md:grid-cols-2">
-            {catalog.packages.slice(0, 2).map((pack, index) => (
-                <PackageCard pack={pack} whatsapp={salon.whatsapp} index={index} />
-            ))}
-        </div>
-    </section>
+    {
+        catalog.packages.length > 0 && (
+            <section class="mx-auto max-w-6xl px-5 py-10 md:px-6">
+                <SectionHeader number="03 · Paquetes" title="Combos con precio especial" href="/belleza/paquetes" label="Ver todos" />
+                <div class="mt-8 grid gap-6 md:grid-cols-2">
+                    {catalog.packages.slice(0, 2).map((pack, index) => (
+                        <PackageCard pack={pack} whatsapp={salon.whatsapp} index={index} />
+                    ))}
+                </div>
+            </section>
+        )
+    }
 
-    <section class="mx-auto max-w-6xl px-5 py-10 md:px-6">
-        <SectionHeader number="04 · Productos" title="Para tu nécessaire" href="/belleza/productos" label="Ver todos" />
-        <div class="mt-8 grid gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-4">
-            {catalog.products.slice(0, 4).map((product, index) => (
-                <ProductCard product={product} whatsapp={salon.whatsapp} index={index} />
-            ))}
-        </div>
-    </section>
+    {
+        catalog.products.length > 0 && (
+            <section class="mx-auto max-w-6xl px-5 py-10 md:px-6">
+                <SectionHeader number="04 · Productos" title="Para tu nécessaire" href="/belleza/productos" label="Ver todos" />
+                <div class="mt-8 grid gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-4">
+                    {catalog.products.slice(0, 4).map((product, index) => (
+                        <ProductCard product={product} whatsapp={salon.whatsapp} index={index} />
+                    ))}
+                </div>
+            </section>
+        )
+    }
 
     <section class="bg-espresso text-porcelana">
         <div class="mx-auto flex max-w-6xl flex-col items-center gap-5 px-5 py-16 text-center md:px-6 md:py-20">
@@ -153,8 +161,7 @@ const promoHref = (item: BeautyPackage | BeautyService) =>
                 ¿Lista para <em class="text-nude-profundo italic">brillar</em>?
             </h2>
             <p class="reveal max-w-md text-sm text-porcelana/75 md:text-base" style="--i: 2">
-                {featured && `Prueba un ${featured.name.toLowerCase()} o escríbenos por lo que necesites.`} Reservar toma un
-                mensaje.
+                Elige lo que te gusta y escríbenos por lo que necesites. Reservar toma un mensaje.
             </p>
             {wa && (
                 <a

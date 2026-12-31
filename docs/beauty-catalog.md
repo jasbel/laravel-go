@@ -1,90 +1,64 @@
-# Catálogo público del salón — contrato de la API
+# Catálogo del salón — de dónde saca datos el sitio
 
 El sitio del salón (`marielbeautyhousemakeup.asbel.dev`, páginas en
-`vitrina/src/pages/belleza/`) lee un único endpoint:
+`vitrina/src/pages/belleza/`) consume el mismo endpoint público de la reserva:
 
 ```
-GET /api/salon/catalog
+GET /api/salon/config
 ```
 
-Mientras el endpoint no exista, la vitrina muestra los datos de ejemplo de
-`vitrina/src/lib/beauty-mock.ts`; la variable `PUBLIC_BEAUTY_MOCK=1` fuerza el
-mock aunque la API ya responda. Los tipos TypeScript de referencia están en
-`vitrina/src/lib/types.ts` (`Offer`, `BeautyService`, `BeautyPackage`,
-`BeautyProduct`, `BeautyCatalog`).
+Implementado en `handlers/salonpublic` y `storefront/salon.go`. No hay endpoint
+separado de catálogo ni de productos. Los tipos TypeScript de referencia están
+en `vitrina/src/lib/types.ts` (`SalonConfig`, `SalonPackagePublic`, `Offer`,
+`BeautyService`, `BeautyPackage`, `BeautyProduct`, `BeautyCatalog`).
 
-## Forma de la respuesta
+## Forma de la respuesta (lo que el sitio usa)
 
 ```jsonc
 {
-  "salon": {
-    "name": "Mariel Beauty House Makeup",
-    "address": "Cochabamba, Bolivia",
-    "whatsapp": "59168499480",          // dígitos con país, sin «+» ni espacios
-    "instagram": null                    // usuario sin arroba, o null
-  },
-  "services": [                          // solo Active y Public
+  "name": "Mariel Beauty House Makeup",
+  "address": "Cochabamba, Bolivia",
+  "whatsapp": "59168499480",           // dígitos con país, sin «+» ni espacios
+  "services": [                        // solo Active y Public
     {
-      "id": 1,
+      "id": 2,
       "name": "Maquillaje social",
-      "category": "Maquillaje",          // agrupa la grilla de la página /servicios
+      "category": "Maquillaje",        // agrupa la grilla de la página /servicios
       "description": "...",
-      "image": "/storage/...",           // ruta o URL completa; null → placeholder
+      "image": "/storage/...",         // ruta o URL completa; null → placeholder
       "duration_minutes": 45,
-      "price": "250.00",                 // numeric.Decimal viaja como texto
-      "offer": null                      // o la promoción vigente, ver abajo
+      "price": "250.00",               // numeric.Decimal viaja como texto
+      "deposit_amount": "50.00"        // lo usa la reserva, el sitio lo ignora
     }
   ],
-  "packages": [                          // combinación de servicios con precio propio
+  "packages": [                        // solo Active y Public; se reservan por WhatsApp
     {
       "id": 1,
       "name": "Novia completa",
       "description": "...",
       "image": null,
-      "services": [
-        { "name": "Maquillaje de novia", "quantity": 1 },
-        { "name": "Maquillaje social", "quantity": 3 }
-      ],
-      "price": "1200.00",
-      "offer": null
+      "price": "1200.00",              // precio de la protagonista
+      "person_price": "180.00"         // lo que suma cada acompañante; «0» no cobra por persona
     }
   ],
-  "products": [                          // solo Sellable y Active; por ahora solo se miran
-    {
-      "id": 1,
-      "name": "Labial matte SuperStay",
-      "brand": "Maybelline",
-      "line": "SuperStay Matte Ink",     // nullable
-      "shade": "Lover",                  // nullable
-      "category": "Maquillaje",
-      "image": null,
-      "price": "120.00",
-      "offer": null
-    }
-  ]
+  "stylists": [ ... ],                 // lo usa la reserva; el sitio lo ignora
+  "slot_step_minutes": 30,
+  "booking_days": 30,
+  "min_deposit": "50.00"
 }
 ```
 
-## La oferta (la promoción)
+## Lo que la API todavía no publica
 
-```jsonc
-"offer": {
-  "price": "980.00",      // precio de oferta; el real se muestra tachado al lado
-  "label": "Promo de enero",  // rótulo corto, o null
-  "ends_at": "2027-01-31"     // último día, fecha simple YYYY-MM-DD, o null si no vence
-}
-```
+- **Ofertas/promociones**: el frontend ya las sabe mostrar (`Offer`: precio
+  tachado, rótulo y vigencia; ver `PriceTag.astro`). Cuando la API añada un
+  campo `offer` a servicios o paquetes, entran solos en la portada.
+- **Productos**: no hay endpoint público. Mientras la API no traiga un arreglo
+  `products`, la portada omite la sección y la pestaña «Productos» desaparece
+  del menú.
 
-Solo hay oferta si `Number(offer.price) < Number(price)`; la vitrina descarta
-cualquier otro caso. La vigencia la filtra la API: si la promoción ya venció, el
-servicio sale con `offer: null`.
+## Fallback
 
-## Notas para el backend
-
-- El endpoint es público, como `GET /api/salon/config` (`storefront/salon.go`),
-  pero no expone costos de insumos ni porcentajes de comisión.
-- Paquetes y promociones no existen todavía como modelo: ahí está el grueso del
-  trabajo (migraciones, panel en `mariel.asbel.dev` y este endpoint, con tests).
-- Para las imágenes de servicios y productos conviene el mismo mecanismo de
-  `SalonService.ImagePath` + `services.Asset`, que ya devuelve URLs servibles.
-- Tests: los mismos de `salonpublic` alcanzan (`go test ./tests/feature -run Salon`).
+Si `/api/salon/config` no responde, el sitio muestra los datos de ejemplo de
+`vitrina/src/lib/beauty-mock.ts` (que sí incluyen ofertas y productos, como
+avance de la UI). `PUBLIC_BEAUTY_MOCK=1` fuerza el mock aunque la API responda.

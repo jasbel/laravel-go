@@ -11,6 +11,7 @@ const groups = [...servicesByCategory(catalog.services)];
     title="Servicios"
     description={`Maquillaje, peinado, uñas y tratamientos en ${catalog.salon.name}. Elige tu servicio y reserva tu hora por WhatsApp.`}
     salon={catalog.salon}
+    showProducts={catalog.products.length > 0}
 >
     <div class="mx-auto max-w-6xl px-5 py-12 md:px-6 md:py-16">
         <header class="reveal">

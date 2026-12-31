@@ -37,6 +37,7 @@ const chipClass = (active: boolean) =>
     title="Productos"
     description={`Productos de maquillaje, piel y uñas disponibles en ${catalog.salon.name}. Consulta por WhatsApp lo que te interese.`}
     salon={catalog.salon}
+    showProducts={catalog.products.length > 0}
 >
     <div class="mx-auto max-w-6xl px-5 py-12 md:px-6 md:py-16">
         <header class="reveal">
@@ -72,6 +73,11 @@ const chipClass = (active: boolean) =>
                         <ProductCard product={product} whatsapp={catalog.salon.whatsapp} index={index} />
                     ))}
                 </div>
+            ) : catalog.products.length === 0 ? (
+                <p class="mt-10 border border-oro/30 bg-nude/50 p-8 text-center text-espresso-suave">
+                    Pronto publicaremos aquí los productos que vendemos en el salón. Por ahora, escríbenos por WhatsApp y te
+                    cotizamos lo que necesites.
+                </p>
             ) : (
                 <p class="mt-10 border border-oro/30 bg-nude/50 p-8 text-center text-espresso-suave">
                     No hay productos con ese filtro. Prueba con otra categoría o marca.

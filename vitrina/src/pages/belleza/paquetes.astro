@@ -10,6 +10,7 @@ const catalog = await getBeautyCatalog();
     title="Paquetes"
     description={`Paquetes de ${catalog.salon.name}: novia, XV años y más, combinando servicios a precio especial. Reserva por WhatsApp.`}
     salon={catalog.salon}
+    showProducts={catalog.products.length > 0}
 >
     <div class="mx-auto max-w-6xl px-5 py-12 md:px-6 md:py-16">
         <header class="reveal">

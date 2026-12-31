@@ -352,6 +352,8 @@ export type SalonStylist = {
     name: string;
     specialty: string | null;
     color: string;
+    /** Los servicios que hace; vacío es que hace todos. */
+    service_ids?: number[];
 };
 
 export type SalonConfig = {
@@ -365,6 +367,18 @@ export type SalonConfig = {
     booking_days: number;
     /** El anticipo más chico con el que se reserva una hora. */
     min_deposit: string;
+    /** Los paquetes que se muestran en el sitio y se reservan por WhatsApp. */
+    packages: SalonPackagePublic[];
+};
+
+/** Un paquete público del salón, como viene en /api/salon/config. */
+export type SalonPackagePublic = {
+    id: number;
+    name: string;
+    description: string | null;
+    image: string | null;
+    price: string;
+    person_price: string;
 };
 
 /** Un horario libre, con la especialista que lo atendería. */
@@ -463,14 +477,15 @@ export type BeautyService = {
     offer: Offer | null;
 };
 
-/** Un paquete combina servicios del salón con un precio propio, como «Novia + 3 acompañantes». */
+/** Un paquete del salón: un precio por la protagonista y otro por cada acompañante. */
 export type BeautyPackage = {
     id: number;
     name: string;
     description: string | null;
     image: string | null;
-    services: { name: string; quantity: number }[];
     price: string;
+    /** Lo que paga cada acompañante; «0» es que no se cobra por persona. */
+    person_price: string;
     offer: Offer | null;
 };
 
