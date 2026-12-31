@@ -32,6 +32,7 @@ import {
     Wallet,
     X,
     Gift,
+    Shirt,
 } from 'lucide-react';
 
 type Destination = { href: string; label: string; icon: ComponentType<{ className?: string }> };
@@ -93,6 +94,7 @@ const salonDaily: Destination[] = [
 
 const salonSetup: Destination[] = [
     { href: '/salon/packages', label: 'Paquetes', icon: Gift },
+    { href: '/salon/rentals', label: 'Alquiler', icon: Shirt },
     { href: '/salon/commissions', label: 'Comisiones', icon: HandCoins },
     { href: '/salon/clients', label: 'Clientas', icon: Users },
     { href: '/salon/corrections', label: 'Correcciones', icon: History },
@@ -174,7 +176,8 @@ export default function AppLayout({ title, children }: { title: string; children
               : apparelDaily;
     const setup = inSalon
         ? salonSetup.filter(
-              (destination) => !cashier || ['/salon/clients', '/salon/packages'].includes(destination.href),
+              (destination) =>
+                  !cashier || ['/salon/clients', '/salon/packages', '/salon/rentals'].includes(destination.href),
           )
         : inPerfumes
           ? [...perfumesSetup, ...(perfumesCash ? [{ ...cashHub, href: perfumesCash.href, label: 'Caja' }] : [])]

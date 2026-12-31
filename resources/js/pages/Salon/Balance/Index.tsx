@@ -104,6 +104,18 @@ export default function Index({ from, to, report, attendances, closure, settings
                             {Number(report.retained_deposits) > 0 && (
                                 <Money label="Anticipos retenidos (canceladas)" value={report.retained_deposits} />
                             )}
+                            {Number(report.rentals) > 0 && (
+                                <Money label="Alquileres entregados (en ventas)" value={report.rentals} />
+                            )}
+                            {Number(report.deposits_in) > 0 && (
+                                <Money label="Garantías recibidas (no es venta)" value={report.deposits_in} />
+                            )}
+                            {Number(report.deposits_out) > 0 && (
+                                <Money label="Garantías devueltas" value={report.deposits_out} negate />
+                            )}
+                            {Number(report.retained_rentals) > 0 && (
+                                <Money label="Retenido de garantías" value={report.retained_rentals} />
+                            )}
                             {!cashier && (
                                 <Money label="Comisiones devengadas" value={report.commissions_generated} negate />
                             )}
@@ -523,6 +535,8 @@ function balanceSummary(report: SalonReport, settings: SalonSettings, cashier: b
         `Descuentos: ${money(report.total_discounts)}`,
         `Ventas netas: ${money(report.net_sales)}`,
         ...(Number(report.product_sales) > 0 ? [`De eso, productos: ${money(report.product_sales)}`] : []),
+        ...(Number(report.rentals) > 0 ? [`De eso, alquileres: ${money(report.rentals)}`] : []),
+        ...(Number(report.retained_rentals) > 0 ? [`Retenido de garantías: ${money(report.retained_rentals)}`] : []),
         `Gastos: ${money(report.operating_expenses)}`,
         ...(cashier
             ? []

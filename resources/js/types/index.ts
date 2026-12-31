@@ -585,6 +585,10 @@ export type SalonReport = {
     commissions_by_stylist: SalonReportLine[];
     refunds: string;
     retained_deposits: string;
+    rentals: string;
+    deposits_in: string;
+    deposits_out: string;
+    retained_rentals: string;
     by_cashier: SalonReportLine[];
     net_profit: string;
     sources: SalonReportLine[];
@@ -802,6 +806,7 @@ export type SalonProduct = {
     active: boolean;
     commission_kind: 'percent' | 'amount' | null;
     commission_value: string;
+    image_path: string | null;
     created_at: string;
     updated_at: string;
 };
@@ -927,4 +932,61 @@ export type SalonPackageBooking = {
     lines?: SalonPackageLine[];
     payments?: SalonPackagePayment[];
     appointments?: SalonAppointment[];
+};
+
+export type SalonRentalItem = {
+    id: number;
+    name: string;
+    category: string;
+    description: string | null;
+    image_url: string | null;
+    price: string;
+    /** Garantía que se sugiere pedir al entregar. */
+    deposit: string;
+    units: number;
+    active: boolean;
+};
+
+export type SalonRentalStatus = 'reserved' | 'delivered' | 'returned' | 'cancelled';
+
+export type SalonRentalLine = {
+    id: number;
+    item_id: number | null;
+    item_name: string;
+    quantity: number;
+    price: string;
+};
+
+export type SalonRentalPayment = {
+    id: number;
+    kind: 'rent' | 'refund' | 'deposit_in' | 'deposit_out';
+    amount: string;
+    method: SalonMethod;
+    note: string | null;
+    paid_date: string;
+    created_by?: { name: string };
+};
+
+export type SalonRental = {
+    id: number;
+    code: string;
+    client_name: string;
+    client_phone: string;
+    pickup_date: string;
+    due_date: string;
+    delivered_date: string | null;
+    returned_date: string | null;
+    status: SalonRentalStatus;
+    total: string;
+    paid_amount: string;
+    refunded_amount: string;
+    balance: string;
+    late: boolean;
+    deposit_received: string;
+    deposit_returned: string;
+    retained_amount: string;
+    retained_reason: string | null;
+    notes: string | null;
+    lines?: SalonRentalLine[];
+    payments?: SalonRentalPayment[];
 };

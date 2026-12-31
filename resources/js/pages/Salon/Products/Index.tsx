@@ -12,6 +12,8 @@ type Props = {
     products: SalonProduct[];
     methods: SalonMethod[];
     cashier: boolean;
+    /** Dirección de la foto de cada producto que la tiene. */
+    photos: Record<number, string>;
     /** Lo que vale el stock a costo. La cajera no lo recibe. */
     stockValue?: string;
     /** Consumo por especialista del período; solo para la administradora. */
@@ -20,7 +22,7 @@ type Props = {
     to?: string;
 };
 
-export default function Index({ products, methods, cashier, stockValue, usage, from, to }: Props) {
+export default function Index({ products, methods, cashier, photos, stockValue, usage, from, to }: Props) {
     const [search, setSearch] = useState('');
     const [creating, setCreating] = useState(false);
     const [receiving, setReceiving] = useState<number | null>(null);
@@ -99,6 +101,13 @@ export default function Index({ products, methods, cashier, stockValue, usage, f
                             <li key={product.id} className="border border-ink/15 bg-paper p-4">
                                 <div className="flex flex-wrap items-start justify-between gap-3">
                                     <Link href={`/salon/products/${product.id}`} className="min-w-0 hover:underline">
+                                        {photos[product.id] && (
+                                            <img
+                                                src={photos[product.id]}
+                                                alt=""
+                                                className="mb-2 size-16 object-cover"
+                                            />
+                                        )}
                                         <p className="font-semibold">{productLabel(product)}</p>
                                         <p className="mt-0.5 text-sm text-ink-soft">
                                             Envase de {Number(product.package_size)} {product.unit}

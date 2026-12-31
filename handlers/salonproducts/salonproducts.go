@@ -11,6 +11,7 @@ import (
 	"go.laravel.com/inertia"
 	"go.laravel.com/model"
 	"go.laravel.com/numeric"
+	"go.laravel.com/storage"
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
@@ -18,6 +19,7 @@ import (
 	"app/actions"
 	"app/models"
 	"app/rules"
+	"app/services"
 )
 
 // UsageRange es el período del consumo por especialista que mira la dueña.
@@ -47,7 +49,11 @@ func Index(r *web.Request) *web.Response {
 	}
 
 	value := numeric.Decimal{}
+	photos := map[int64]string{}
 	for i, product := range products {
+		if product.ImagePath != nil {
+			photos[product.ID] = services.Asset(r, *product.ImagePath)
+		}
 		value = value.Add(product.Stock.Mul(product.UnitCost()))
 		if user.IsSalonCashier() {
 			products[i] = product.WithoutCosts()
@@ -56,6 +62,7 @@ func Index(r *web.Request) *web.Response {
 
 	props := inertia.Props{
 		"products":   products,
+		"photos":     photos,
 		"categories": models.SalonProductCategories,
 		"units":      models.SalonProductUnits,
 		"methods":    models.SalonOutflowMethods,
@@ -103,7 +110,14 @@ func Show(r *web.Request) *web.Response {
 		}
 	}
 
+	var photo *string
+	if product.ImagePath != nil {
+		url := services.Asset(r, *product.ImagePath)
+		photo = &url
+	}
+
 	return inertia.Render("Salon/Products/Show", inertia.Props{
+		"photo":     photo,
 		"product":   product,
 		"movements": movements,
 		"methods":   models.SalonOutflowMethods,
@@ -129,6 +143,7 @@ type ProductForm struct {
 	// CommissionKind vacío es un producto que no paga comisión por venderlo.
 	CommissionKind  string          `json:"commission_kind"`
 	CommissionValue numeric.Decimal `json:"commission_value"`
+	Image           *web.Upload     `json:"image"`
 }
 
 func (f *ProductForm) Rules() validation.Rules {
@@ -140,6 +155,7 @@ func (f *ProductForm) Rules() validation.Rules {
 		rule.Field(&f.Name, rules.Required, rules.MaxChars(120)).Label("el nombre"),
 		rule.Field(&f.Unit, rules.Required, rules.OneOf(models.SalonProductUnits...)).Label("la unidad"),
 		rule.Field(&f.CommissionKind, rules.OneOf(models.SalonSalePercent, models.SalonSaleAmount)).Label("la comisión por venta"),
+		rule.Field(&f.Image, rules.Image, rules.MaxKB(4096)).Label("la foto del producto"),
 	)
 }
 
@@ -197,6 +213,13 @@ func Store(r *web.Request) *web.Response {
 	product := models.SalonProduct{}
 	form.apply(&product)
 	product.Stock = models.Bolivianos(form.Stock.Mul(product.PackageSize))
+	if form.Image != nil {
+		path, err := form.Image.Store(r, storage.Use("public"), "salon/products")
+		if err != nil {
+			return web.Fail(err)
+		}
+		product.ImagePath = &path
+	}
 
 	err = db.Transaction(r, func(ctx context.Context) error {
 		if err := model.Create(ctx, &product); err != nil {
@@ -223,6 +246,10 @@ func Store(r *web.Request) *web.Response {
 		return model.Create(ctx, &movement)
 	})
 	if err != nil {
+		if product.ImagePath != nil {
+			storage.Use("public").Delete(r, *product.ImagePath)
+		}
+
 		return web.Fail(err)
 	}
 
@@ -247,9 +274,24 @@ func Update(r *web.Request) *web.Response {
 		return web.Invalid(field, message)
 	}
 
+	replaced := product.ImagePath
 	form.apply(&product)
+	if form.Image != nil {
+		path, err := form.Image.Store(r, storage.Use("public"), "salon/products")
+		if err != nil {
+			return web.Fail(err)
+		}
+		product.ImagePath = &path
+	}
 	if err := model.Save(r, &product); err != nil {
+		if form.Image != nil {
+			storage.Use("public").Delete(r, *product.ImagePath)
+		}
+
 		return web.Fail(err)
+	}
+	if form.Image != nil && replaced != nil {
+		storage.Use("public").Delete(r, *replaced)
 	}
 
 	inertia.Flash(r, "toast", product.Label()+" actualizado.")

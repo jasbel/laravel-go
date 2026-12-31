@@ -78,6 +78,13 @@ import (
 	"app/handlers/salonpayments"
 	"app/handlers/salonproducts"
 	"app/handlers/salonrefunds"
+	"app/handlers/salonrentalcancellations"
+	"app/handlers/salonrentaldeliveries"
+	"app/handlers/salonrentalitems"
+	"app/handlers/salonrentalpayments"
+	"app/handlers/salonrentalrefunds"
+	"app/handlers/salonrentalreturns"
+	"app/handlers/salonrentals"
 	"app/handlers/salonreschedules"
 	"app/handlers/salonsalevoids"
 	"app/handlers/salonservices"
@@ -294,6 +301,14 @@ func Web(route *routing.Router, cfg *config.Config) {
 	salon.Delete("/packages/{booking}/lines/{line}", salonpackagelines.Destroy).Name("package-bookings.lines.destroy")
 	salon.Post("/packages/{booking}/cancellation", salonpackagecancellations.Store).Name("package-bookings.cancellation")
 	salon.Post("/packages/{booking}/refunds", salonpackagerefunds.Store).Name("package-bookings.refunds")
+	salon.Get("/rentals", salonrentals.Index).Name("rentals.index")
+	salon.Post("/rentals", salonrentals.Store).Name("rentals.store")
+	salon.Get("/rentals/{rental}", salonrentals.Show).Name("rentals.show")
+	salon.Post("/rentals/{rental}/payments", salonrentalpayments.Store).Name("rentals.payments")
+	salon.Post("/rentals/{rental}/delivery", salonrentaldeliveries.Store).Name("rentals.delivery")
+	salon.Post("/rentals/{rental}/return", salonrentalreturns.Store).Name("rentals.return")
+	salon.Post("/rentals/{rental}/cancellation", salonrentalcancellations.Store).Name("rentals.cancellation")
+	salon.Post("/rentals/{rental}/refunds", salonrentalrefunds.Store).Name("rentals.refunds")
 	salon.Get("/products", salonproducts.Index).Name("products.index")
 	salon.Get("/products/{product}", salonproducts.Show).Name("products.show")
 	salon.Post("/products/{product}/entries", salonstockentries.Store).Name("products.entries")
@@ -340,6 +355,11 @@ func Web(route *routing.Router, cfg *config.Config) {
 	salonOwner.Post("/package-catalog", salonpackages.Store).Name("packages.store")
 	salonOwner.Patch("/package-catalog/{package}", salonpackages.Update).Name("packages.update")
 	salonOwner.Delete("/package-catalog/{package}", salonpackages.Destroy).Name("packages.destroy")
+
+	salonOwner.Get("/rental-items", salonrentalitems.Index).Name("rental-items.index")
+	salonOwner.Post("/rental-items", salonrentalitems.Store).Name("rental-items.store")
+	salonOwner.Patch("/rental-items/{item}", salonrentalitems.Update).Name("rental-items.update")
+	salonOwner.Delete("/rental-items/{item}", salonrentalitems.Destroy).Name("rental-items.destroy")
 
 	salonOwner.Resource("services", routing.Resource{
 		Index:   salonservices.Index,

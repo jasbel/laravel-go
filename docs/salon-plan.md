@@ -459,9 +459,17 @@ Cuatro bloques, entregados y probados por separado. Sin cuentas para las especia
 - **Cancelar:** libera las citas abiertas y permite devolver.
 - **Público:** la página del salón muestra los paquetes marcados, con botón de WhatsApp.
 
-### 10.3 Alquiler (pendiente)
+### 10.3 Alquiler (hecho el 2026-12-31)
 
-Vestidos, accesorios y categorías futuras, siempre fuera del paquete y sin comisión. La garantía es dinero aparte: se devuelve entera o menos daño o atraso, y solo lo retenido es ingreso.
+- **Catálogo** (dueña): foto, categoría libre (propone vestidos y accesorios), precio por alquiler, garantía sugerida y unidades.
+- **Reserva** (dueña y cajera): clienta, día de entrega y de devolución, piezas, cantidad y precio editable. No se promete la misma unidad en fechas que se cruzan; lo entregado y atrasado sigue ocupado.
+- **Entrega:** cobra lo que falte y recibe la garantía. No deja entregar una unidad que todavía no volvió.
+- **Devolución:** devuelve la garantía entera o retiene una parte, con motivo.
+- **Cancelar:** solo antes de entregar; lo pagado se puede devolver con motivo.
+- **Balance:** el alquiler cuenta como venta el día de la entrega. La garantía entra y sale de caja sin ser venta; lo retenido es ingreso (línea propia, suma a la utilidad).
+- **Foto de productos:** `salon_products.image_path`.
+
+Siempre fuera del paquete y sin comisión. El CSV de atenciones no incluye alquileres.
 
 ### 10.4 Avisos (pendiente)
 

@@ -61,7 +61,13 @@ type SalonReport struct {
 
 	// Anticipos devueltos en el rango (ya sumados a las salidas) y lo que el salón
 	// se quedó de citas canceladas o plantones del rango.
-	Refunds          numeric.Decimal `json:"refunds"`
+	Refunds numeric.Decimal `json:"refunds"`
+	// Alquileres entregados en el rango (ya sumados a las ventas), la garantía que
+	// entró y se devolvió (no es venta) y lo que se retuvo de ella.
+	Rentals          numeric.Decimal `json:"rentals"`
+	DepositsIn       numeric.Decimal `json:"deposits_in"`
+	DepositsOut      numeric.Decimal `json:"deposits_out"`
+	RetainedRentals  numeric.Decimal `json:"retained_rentals"`
 	RetainedDeposits numeric.Decimal `json:"retained_deposits"`
 	// Cobrado por cada persona, para que cada cajera cuadre lo suyo.
 	ByCashier []SalonReportLine `json:"by_cashier"`
@@ -219,6 +225,10 @@ func SalonFinanceReport(ctx context.Context, from, to string) (SalonReport, erro
 			report.CardIn = report.CardIn.Add(payment.Amount)
 		}
 	}
+	rentalPayments, err := addSalonRentals(ctx, &report, from, to)
+	if err != nil {
+		return report, err
+	}
 	report.BankIn = report.QRIn.Add(report.TransferIn).Add(report.CardIn)
 
 	expenses, err := model.Query[models.SalonExpense]().
@@ -295,6 +305,21 @@ func SalonFinanceReport(ctx context.Context, from, to string) (SalonReport, erro
 		return report, err
 	}
 	report.RetainedDeposits = report.RetainedDeposits.Add(retained)
+	for _, payment := range rentalPayments {
+		if payment.Incoming() {
+			continue
+		}
+		if payment.Kind == models.SalonRentalRefund {
+			report.Refunds = report.Refunds.Add(payment.Amount)
+		} else {
+			report.DepositsOut = report.DepositsOut.Add(payment.Amount)
+		}
+		if payment.Method == models.SalonCash {
+			report.CashOut = report.CashOut.Add(payment.Amount)
+		} else {
+			report.BankOut = report.BankOut.Add(payment.Amount)
+		}
+	}
 
 	sellers, err := model.Query[models.SalonStockMovement]().
 		WhereEq("kind", models.SalonStockSale).
@@ -312,7 +337,7 @@ func SalonFinanceReport(ctx context.Context, from, to string) (SalonReport, erro
 		}
 	}
 
-	report.ByCashier, err = salonCollectedBy(ctx, payments, salePayments, packagePayments)
+	report.ByCashier, err = salonCollectedBy(ctx, payments, salePayments, packagePayments, rentalPayments)
 	if err != nil {
 		return report, err
 	}
@@ -323,7 +348,7 @@ func SalonFinanceReport(ctx context.Context, from, to string) (SalonReport, erro
 	report.Sources = sortedLines(sources, nil)
 	report.Campaigns = sortedLines(campaigns, nil)
 
-	report.NetProfit = models.Bolivianos(report.NetSales.Sub(report.OperatingExpenses).Sub(report.CommissionsGenerated))
+	report.NetProfit = models.Bolivianos(report.NetSales.Add(report.RetainedRentals).Sub(report.OperatingExpenses).Sub(report.CommissionsGenerated))
 
 	report.GrossSales = models.Bolivianos(report.GrossSales)
 	report.TotalDiscounts = models.Bolivianos(report.TotalDiscounts)
@@ -342,9 +367,71 @@ func SalonFinanceReport(ctx context.Context, from, to string) (SalonReport, erro
 	report.SoldCost = models.Bolivianos(report.SoldCost)
 	report.DyeCost = models.Bolivianos(report.DyeCost)
 	report.Refunds = models.Bolivianos(report.Refunds)
+	report.Rentals = models.Bolivianos(report.Rentals)
+	report.DepositsIn = models.Bolivianos(report.DepositsIn)
+	report.DepositsOut = models.Bolivianos(report.DepositsOut)
+	report.RetainedRentals = models.Bolivianos(report.RetainedRentals)
 	report.RetainedDeposits = models.Bolivianos(report.RetainedDeposits)
 
 	return report, nil
+}
+
+// addSalonRentals suma al balance lo que los alquileres vendieron, retuvieron y
+// metieron en la caja, y devuelve sus movimientos de plata del rango.
+func addSalonRentals(ctx context.Context, report *SalonReport, from, to string) ([]models.SalonRentalPayment, error) {
+	delivered, err := model.Query[models.SalonRental]().WhereBetween("delivered_date", from, to).Get(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, rental := range delivered {
+		report.Rentals = report.Rentals.Add(rental.Total)
+		report.GrossSales = report.GrossSales.Add(rental.Total)
+		report.NetSales = report.NetSales.Add(rental.Total)
+	}
+
+	returned, err := model.Query[models.SalonRental]().WhereBetween("returned_date", from, to).Get(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, rental := range returned {
+		report.RetainedRentals = report.RetainedRentals.Add(rental.RetainedAmount)
+	}
+
+	cancelled, err := model.Query[models.SalonRental]().
+		WhereEq("status", models.SalonRentalCancelled).
+		WhereBetween("pickup_date", from, to).
+		Get(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, rental := range cancelled {
+		report.RetainedDeposits = report.RetainedDeposits.Add(rental.Refundable())
+	}
+
+	payments, err := model.Query[models.SalonRentalPayment]().WhereBetween("paid_date", from, to).Get(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, payment := range payments {
+		if !payment.Incoming() {
+			continue
+		}
+		if payment.Kind == models.SalonRentalDepositIn {
+			report.DepositsIn = report.DepositsIn.Add(payment.Amount)
+		}
+		switch payment.Method {
+		case models.SalonCash:
+			report.CashIn = report.CashIn.Add(payment.Amount)
+		case models.SalonQR:
+			report.QRIn = report.QRIn.Add(payment.Amount)
+		case models.SalonTransfer:
+			report.TransferIn = report.TransferIn.Add(payment.Amount)
+		case models.SalonCard:
+			report.CardIn = report.CardIn.Add(payment.Amount)
+		}
+	}
+
+	return payments, nil
 }
 
 // salonRetainedPackages es lo que el salón se quedó de paquetes cancelados con
@@ -377,7 +464,7 @@ func salonRetainedPackages(ctx context.Context, from, to string) (numeric.Decima
 
 // salonCollectedBy reparte lo que entró según quién lo cobró. Un comprobante QR
 // cuenta para quien lo verificó.
-func salonCollectedBy(ctx context.Context, payments []models.SalonPayment, salePayments []models.SalonSalePayment, packagePayments []models.SalonPackagePayment) ([]SalonReportLine, error) {
+func salonCollectedBy(ctx context.Context, payments []models.SalonPayment, salePayments []models.SalonSalePayment, packagePayments []models.SalonPackagePayment, rentalPayments []models.SalonRentalPayment) ([]SalonReportLine, error) {
 	users, err := model.Query[models.User]().WhereEq("is_admin", true).Get(ctx)
 	if err != nil {
 		return nil, err
@@ -420,6 +507,11 @@ func salonCollectedBy(ctx context.Context, payments []models.SalonPayment, saleP
 	}
 	for _, payment := range packagePayments {
 		if !payment.IsRefund {
+			tally(lines, name(payment.CreatedByID), payment.Amount)
+		}
+	}
+	for _, payment := range rentalPayments {
+		if payment.Incoming() {
 			tally(lines, name(payment.CreatedByID), payment.Amount)
 		}
 	}

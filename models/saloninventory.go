@@ -76,6 +76,7 @@ type SalonProduct struct {
 	Stock        numeric.Decimal `json:"stock" db:",default"`
 	MinStock     numeric.Decimal `json:"min_stock" db:",default"`
 	Active       bool            `json:"active" db:",default"`
+	ImagePath    *string         `json:"image_path"`
 	// CommissionKind y CommissionValue son lo que gana quien lo vende.
 	CommissionKind  *string         `json:"commission_kind"`
 	CommissionValue numeric.Decimal `json:"commission_value" db:",default"`

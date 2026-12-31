@@ -13,9 +13,10 @@ type Props = {
     movements: SalonStockMovement[];
     methods: SalonMethod[];
     cashier: boolean;
+    photo: string | null;
 };
 
-export default function Show({ product, movements, methods, cashier }: Props) {
+export default function Show({ product, movements, methods, cashier, photo }: Props) {
     const [editing, setEditing] = useState(false);
     const label = productLabel(product);
 
@@ -31,6 +32,8 @@ export default function Show({ product, movements, methods, cashier }: Props) {
                     </>
                 }
             />
+
+            {photo && <img src={photo} alt={label} className="mb-6 size-32 object-cover" />}
 
             <div className="mb-6 grid grid-cols-2 gap-4 md:grid-cols-4">
                 <Stat label="Queda" value={stockLabel(product)} />

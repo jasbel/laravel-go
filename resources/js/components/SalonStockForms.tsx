@@ -185,6 +185,10 @@ export function ProductForm({ product, onDone }: { product?: SalonProduct; onDon
                         </div>
                     )}
 
+                    <Field label="Foto (opcional)" error={errors.image}>
+                        <Input name="image" type="file" accept="image/png,image/jpeg,image/webp" />
+                    </Field>
+
                     <Button type="submit" variant="primary" disabled={processing}>
                         <Save className="size-4" aria-hidden />
                         {processing ? 'Guardando…' : editing ? 'Guardar cambios' : 'Agregar producto'}
