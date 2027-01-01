@@ -13,7 +13,7 @@ const shop = Astro.locals.shop;
 const onPerfumesSite = Astro.locals.perfumes;
 const tagline = onPerfumesSite
     ? 'Perfumes originales de Yanbal y otras marcas, con entrega personal en Cochabamba.'
-    : (shop?.tagline ?? 'Camisas y poleras hechas para durar. Pagas con QR desde la app de tu banco.');
+    : (shop?.tagline ?? 'Prendas hechas para durar. Pagas con QR desde la app de tu banco.');
 const { title, description = tagline, categories } = Astro.props;
 const baseName = shop?.name ?? import.meta.env.PUBLIC_STORE_NAME ?? 'Hilo';
 const storeName = onPerfumesSite ? `${baseName} Perfumes` : baseName;
@@ -56,7 +56,7 @@ const socials = socialLinks();
             <div class="mx-auto grid max-w-7xl grid-cols-1 gap-10 px-6 py-12 md:grid-cols-3">
                 <div>
                     <p class="font-display text-3xl font-extrabold tracking-tight">{storeName}<span class="text-thread">.</span></p>
-                    <p class="mt-2 max-w-xs text-sm text-ink-soft">{onPerfumesSite ? tagline : 'Camisas y poleras de tela buena, cortadas para durar más que una temporada.'}</p>
+                    <p class="mt-2 max-w-xs text-sm text-ink-soft">{onPerfumesSite ? tagline : 'Prendas de tela buena, cortadas para durar más que una temporada.'}</p>
                     {
                         socials.length > 0 && (
                             <div class="mt-4 flex flex-wrap gap-2">
@@ -110,7 +110,7 @@ const socials = socialLinks();
                 </div>
             </div>
             <p class="border-t border-ink/10 px-6 py-4 text-center text-xs text-ink-soft">
-                {storeName} · {onPerfumesSite ? 'Entrega personal en Cochabamba.' : 'Camisas y poleras, con entregas en Cochabamba, La Paz, Potosí y envíos a todo el país.'}
+                {storeName} · {onPerfumesSite ? 'Entrega personal en Cochabamba.' : 'Prendas con entregas en Cochabamba, La Paz, Potosí y envíos a todo el país.'}
             </p>
         </footer>
         <BottomNav />

@@ -97,7 +97,7 @@ export default function ProductGallery({ slug, name, kind, images, section }: Pr
     if (!active) {
         return (
             <div
-                className="aspect-[4/5] max-h-[50svh] overflow-hidden bg-linen sm:aspect-[3/4] sm:max-h-none [&>svg]:block [&>svg]:h-full [&>svg]:w-full"
+                className="h-[42svh] w-full overflow-hidden bg-linen sm:aspect-[3/4] sm:h-auto [&>svg]:block [&>svg]:h-full [&>svg]:w-full"
                 style={{ viewTransitionName: `product-${slug}` }}
                 dangerouslySetInnerHTML={{ __html: garment(name, kind, true, section) }}
             />
@@ -188,7 +188,7 @@ export default function ProductGallery({ slug, name, kind, images, section }: Pr
     return (
         <div>
             <div
-                className="group relative aspect-[4/5] max-h-[50svh] overflow-hidden bg-linen select-none sm:aspect-[3/4] sm:max-h-none"
+                className="group relative h-[42svh] w-full overflow-hidden bg-linen select-none sm:aspect-[3/4] sm:h-auto"
                 style={{ viewTransitionName: `product-${slug}` }}
                 onTouchStart={onTouchStart}
                 onTouchEnd={onTouchEnd}
@@ -204,7 +204,7 @@ export default function ProductGallery({ slug, name, kind, images, section }: Pr
                         alt={total > 1 ? `${name}, foto ${index + 1} de ${total}` : name}
                         fetchPriority="high"
                         decoding="async"
-                        className="h-full w-full object-cover"
+                        className="h-full w-full object-contain sm:object-cover"
                     />
                 </button>
 

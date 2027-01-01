@@ -49,6 +49,8 @@ try {
 
 const title = catalog.category?.name ?? (query ? `Resultados para «${query}»` : 'Todos los productos');
 const hasFilters = Boolean(category || query || available || sort);
+// Con pocos productos, ordenar y filtrar solo empujan el catálogo fuera de la pantalla.
+const showsRefinements = catalog.page.total > 8 || Boolean(available || sort);
 // «Todo» reúne la ropa con la perfumería; cuando hay perfumes a la vista se
 // avisa que esos se entregan en persona y el resto se envía. Las ciudades son
 // las que la perfumería configura en el panel, no una lista fija.
@@ -154,6 +156,7 @@ const filterHref = (change: FilterChange) => {
                     <button type="submit" class="btn btn-denim px-4 sm:px-5">Buscar</button>
                 </div>
 
+                {showsRefinements && (
                 <label class="flex items-center gap-2 text-sm font-semibold">
                     <span class="shrink-0 text-ink-soft">Ordenar</span>
                     <select
@@ -167,6 +170,7 @@ const filterHref = (change: FilterChange) => {
                         <option value="price_desc" selected={sort === 'price_desc'}>Mayor precio</option>
                     </select>
                 </label>
+                )}
             </div>
         </form>
 
@@ -200,6 +204,7 @@ const filterHref = (change: FilterChange) => {
                 )}
             </nav>
 
+            {showsRefinements && (
             <nav class="no-scrollbar flex items-center gap-2 overflow-x-auto sm:flex-wrap sm:overflow-visible" aria-label="Disponibilidad">
                 <a
                     href={filterHref({ disponibilidad: '', page: null })}
@@ -220,6 +225,7 @@ const filterHref = (change: FilterChange) => {
                     Por encargo
                 </a>
             </nav>
+            )}
         </div>
 
         {
@@ -254,9 +260,9 @@ const filterHref = (change: FilterChange) => {
                             )
                         }
                     </div>
-                    <div class="mt-3 grid gap-x-6 gap-y-8 sm:mt-4 sm:grid-cols-2 sm:gap-y-10 lg:grid-cols-3 xl:grid-cols-4">
+                    <div class="mt-3 grid grid-cols-2 gap-x-3 gap-y-5 sm:mt-4 sm:gap-x-6 sm:gap-y-10 lg:grid-cols-3 xl:grid-cols-4">
                         {catalog.products.map((product, index) => (
-                            <ProductCard product={product} index={Math.min(index, 8)} headingTag="h2" eager={index < 2} />
+                            <ProductCard product={product} index={Math.min(index, 8)} headingTag="h2" eager={index < 2} compact />
                         ))}
                     </div>
                     {

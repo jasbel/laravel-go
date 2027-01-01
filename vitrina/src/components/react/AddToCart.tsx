@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { ArrowRight, Check, MessageCircle, Package, ShoppingBag } from 'lucide-react';
 import { cart, useCart, type Contents } from '../../lib/cart';
 import { packs as askPacks } from '../../lib/client';
@@ -31,6 +32,8 @@ export default function AddToCart({ product }: { product: Product }) {
     const [addedBanner, setAddedBanner] = useState('');
     const [here, setHere] = useState('');
     const reset = useRef<number | undefined>(undefined);
+    const actions = useRef<HTMLDivElement>(null);
+    const [barShown, setBarShown] = useState(false);
 
     useEffect(() => () => window.clearTimeout(reset.current), []);
     useEffect(() => setHere(window.location.href), []);
@@ -52,6 +55,20 @@ export default function AddToCart({ product }: { product: Product }) {
             wanted = false;
         };
     }, [product.slug, isUnit]);
+
+    // La barra fija sale solo mientras el botón de compra y el pie no se ven.
+    useEffect(() => {
+        const seen = new Map<Element, boolean>();
+        const targets = [actions.current, document.querySelector('footer')].filter((item) => item !== null);
+        const observer = new IntersectionObserver((entries) => {
+            entries.forEach((entry) => seen.set(entry.target, entry.isIntersecting));
+            setBarShown(![...seen.values()].some(Boolean));
+        });
+
+        targets.forEach((target) => observer.observe(target));
+
+        return () => observer.disconnect();
+    }, [byPack, size]);
 
     const wholesale = options.length > 0;
     const pack = options.find((option) => option.units === units) ?? options[options.length - 1] ?? null;
@@ -450,7 +467,7 @@ export default function AddToCart({ product }: { product: Product }) {
                         </div>
                     ) : (
                         <>
-                            <div className="flex flex-wrap items-stretch gap-2.5 sm:gap-3">
+                            <div ref={actions} className="flex flex-wrap items-stretch gap-2.5 sm:gap-3">
                                 <div className="flex h-12 items-center border border-ink/25" role="group" aria-label="Cantidad">
                                     <button
                                         type="button"
@@ -556,6 +573,33 @@ export default function AddToCart({ product }: { product: Product }) {
                     </div>
                 )}
             </div>
+
+            {barShown &&
+                !byPack &&
+                !isVariantOnOrder &&
+                (available > 0 || added) &&
+                createPortal(
+                    <div className="fixed inset-x-0 bottom-[calc(3.5rem+1px+env(safe-area-inset-bottom))] z-30 flex items-center gap-3 border-t border-ink/15 bg-paper px-4 py-2 md:hidden">
+                        <p className="shrink-0 leading-tight">
+                            <span className="block font-display text-lg font-bold tabular-nums">{money(product.price)}</span>
+                            {!single && (
+                                <span className="block text-xs text-ink-soft">
+                                    {isUnit ? 'Modelo' : 'Talla'} {size}
+                                </span>
+                            )}
+                        </p>
+                        {addedBanner && (
+                            <a href="/carrito" className="btn btn-secondary min-h-12 shrink-0 px-3 text-sm">
+                                Ver carrito
+                            </a>
+                        )}
+                        <button type="button" onClick={add} disabled={available === 0} className="btn btn-primary min-h-12 flex-1 px-3">
+                            {added ? <Check className="size-4 shrink-0" aria-hidden /> : <ShoppingBag className="size-4 shrink-0" aria-hidden />}
+                            {added || 'Agregar al carrito'}
+                        </button>
+                    </div>,
+                    document.body,
+                )}
         </div>
     );
 }

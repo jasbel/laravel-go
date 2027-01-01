@@ -227,7 +227,7 @@ const showCategoryStrip = path === '/' && categories.length > 0;
                 type="search"
                 name="q"
                 value={query}
-                placeholder={onPerfumesSite ? 'Buscar perfumes…' : listsPerfumes ? 'Buscar camisas, perfumes…' : 'Buscar camisas…'}
+                placeholder={onPerfumesSite ? 'Buscar perfumes…' : listsPerfumes ? 'Buscar prendas, perfumes…' : 'Buscar prendas…'}
                 aria-label="Buscar productos"
             />
             <button type="submit" class="btn btn-denim px-4">Buscar</button>
@@ -263,6 +263,7 @@ const showCategoryStrip = path === '/' && categories.length > 0;
                     {category.name}
                 </a>
             ))}
+            {!shop && (<>
             <a
                 href="/juguetes"
                 aria-current={isToys ? 'page' : undefined}
@@ -283,6 +284,7 @@ const showCategoryStrip = path === '/' && categories.length > 0;
             >
                 Bazar USA
             </a>
+            </>)}
             {listsPerfumes && (
             <a
                 href="/perfumes"

@@ -15,7 +15,7 @@ import Thumbnail from './Thumbnail';
 import { asset, lineDetail, money, productPath } from '../../lib/format';
 
 /** Un solo carrito para toda la tienda, agrupado por sección cuando hay prendas y perfumes. */
-export default function Cart({ perfumesOnly = false }: { perfumesOnly?: boolean }) {
+export default function Cart({ perfumesOnly = false, brand = false }: { perfumesOnly?: boolean; brand?: boolean }) {
     const contents = useCart();
     const { packs } = contents;
     const clothing = apparelLines(contents);
@@ -46,17 +46,19 @@ export default function Cart({ perfumesOnly = false }: { perfumesOnly?: boolean 
             <div className="mx-auto max-w-xl px-6 py-24 text-center">
                 <ShoppingBag className="mx-auto size-10 text-thread" aria-hidden />
                 <h1 className="mt-4 font-display text-4xl font-extrabold tracking-tight">Tu carrito está vacío</h1>
-                <p className="mt-3 text-ink-soft">Elige {perfumesOnly ? 'tus' : 'prendas o'} perfumes y vuelve aquí para confirmar tu pedido.</p>
+                <p className="mt-3 text-ink-soft">Elige {perfumesOnly ? 'tus perfumes' : brand ? 'tus prendas' : 'prendas o perfumes'} y vuelve aquí para confirmar tu pedido.</p>
                 <div className="mt-8 flex flex-wrap justify-center gap-3">
                     {!perfumesOnly && (
                         <a href="/productos" className="btn btn-primary w-full sm:w-auto">
                             Ver prendas
                         </a>
                     )}
-                    <a href="/perfumes" className="btn btn-secondary w-full sm:w-auto">
-                        <Sparkles className="size-4 text-thread" aria-hidden />
-                        Ver perfumes
-                    </a>
+                    {!brand && (
+                        <a href="/perfumes" className="btn btn-secondary w-full sm:w-auto">
+                            <Sparkles className="size-4 text-thread" aria-hidden />
+                            Ver perfumes
+                        </a>
+                    )}
                 </div>
             </div>
         );
